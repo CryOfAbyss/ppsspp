@@ -556,6 +556,14 @@ void MCLAOverlayView::DoLayoutToggle() {
 }
 
 bool IsMCLARemixGame() {
+#if defined(__arm__) && !defined(__aarch64__)
+	// PPSSPP Classic fork: the custom overlay is NOT offered on
+	// 32-bit ARM builds (e.g. the Helio G35 Realme C11). L.A. Remix
+	// is already too heavy on that hardware; per the project owner's
+	// decision the stock controls stay there. 64-bit builds (and all
+	// other architectures) are unaffected.
+	return false;
+#endif
 	if (!g_paramSFO.IsValid()) {
 		return false;
 	}
