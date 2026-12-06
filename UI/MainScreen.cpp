@@ -473,7 +473,9 @@ void MainScreen::CreateViews() {
 	Button *focusButton = nullptr;
 	if (hasStorageAccess) {
 		CreateBrowserTab(Path(g_Config.currentDirectory), "Games", "How to get games", getGamesUri, BrowseFlags::STANDARD, &g_Config.iGameBrowserView2, &g_Config.fGameListScrollPosition);
-		CreateBrowserTab(GetSysDirectory(DIRECTORY_GAME), "Homebrew & Demos", "How to get homebrew & demos", getHomebrewUri, BrowseFlags::HOMEBREW_STORE, &g_Config.iGameBrowserView3, &g_Config.fHomebrewScrollPosition);
+		// PPSSPP Classic fork: no Homebrew & Demos tab on the main screen
+		// (Stage 3.2 condensed menu: Games / Settings / Exit). Homebrew
+		// games are normal files and still show up in the Games tab.
 
 		if (g_Config.bRemoteTab && !g_Config.sLastRemoteISOServer.empty()) {
 			Path remotePath(FormatRemoteISOUrl(g_Config.sLastRemoteISOServer.c_str(), g_Config.iLastRemoteISOPort, RemoteSubdir().c_str()));
@@ -484,8 +486,9 @@ void MainScreen::CreateViews() {
 		if (g_lastMainScreenTab >= 0 && g_lastMainScreenHadRecent == showRecent) {
 			tabHolder_->SetCurrentTab(g_lastMainScreenTab, true);
 		} else {
-			// 0 is Recent, 1 is Games, 2 is Homebrew & Demos.
-			int defaultTab = std::clamp(g_Config.iDefaultTab, 0, 2);
+			// 0 is Recent, 1 is Games.
+			// PPSSPP Classic fork: clamp to 1, there is no Homebrew tab anymore.
+			int defaultTab = std::clamp(g_Config.iDefaultTab, 0, 1);
 			if (defaultTab == 0 && (!showRecent || !g_recentFiles.HasAny())) {
 				// Nothing to show in Recent.
 				defaultTab = 1;
@@ -495,8 +498,10 @@ void MainScreen::CreateViews() {
 		}
 
 		if (backFromStore_ || showHomebrewTab) {
-			// After Games, which is first if there's no Recent tab.
-			tabHolder_->SetCurrentTab(showRecent ? 2 : 1, true);
+			// PPSSPP Classic fork: this used to land on the Homebrew & Demos
+			// tab; that tab is gone, so land on Games instead (which is
+			// first if there's no Recent tab).
+			tabHolder_->SetCurrentTab(showRecent ? 1 : 0, true);
 			backFromStore_ = false;
 			showHomebrewTab = false;
 		}
@@ -1055,7 +1060,8 @@ void GridSettingsPopupScreen::CreatePopupContents(UI::ViewGroup *parent) {
 	ChoiceGroup *group = groupList->Add(new ChoiceGroup());
 
 	// Same order as GameBrowserViewMode.
-	static const char *defaultTabs[] = { "Recent", "Games", "Homebrew & Demos" };
+	// PPSSPP Classic fork: no Homebrew & Demos entry, the tab no longer exists.
+	static const char *defaultTabs[] = { "Recent", "Games" };
 	group->Add(new PopupMultiChoice(&g_Config.iDefaultTab, sy->T("Default tab"), defaultTabs, 0, ARRAY_SIZE(defaultTabs), I18NCat::MAINMENU, screenManager()));
 
 	ChoiceGroup *iconSizeGroup = groupList->Add(new ChoiceGroup(sy->T("Icon size")));

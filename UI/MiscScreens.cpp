@@ -690,6 +690,10 @@ void CreditsScroller::Draw(UIContext &dc) {
 		"",
 		cr->T("title", "A fast and portable PSP emulator"),
 		"",
+		// PPSSPP Classic fork: rebuild credit, right below the PPSSPP
+		// header lines and above the upstream credits (left untouched).
+		"Rebuild by CryOfAbyssTEAM",
+		"",
 		"",
 		cr->T("created", "Created by"),
 		"Henrik Rydg\xc3\xa5rd",
