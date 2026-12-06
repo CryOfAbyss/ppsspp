@@ -28,12 +28,15 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <map>
 #include <memory>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "Common/Data/Color/RGBAUtil.h"
+#include "Common/Data/Format/IniFile.h"
+#include "Common/File/Path.h"
 #include "Common/Log.h"
 #include "Common/Render/ManagedTexture.h"
 #include "Common/System/System.h"
@@ -60,18 +63,6 @@ static const uint32_t MCLA_ACCENT_DOWN = 0xFFFF9A4D;
 static const uint32_t MCLA_TEXT = 0xFFF5F5F8;
 static const uint32_t MCLA_TEXT_ACCENT = 0xFFF0B27E;
 static const float MCLA_BORDER_WIDTH = 3.0f;
-
-enum class MCLAShape {
-	Circle,
-	RoundRect,
-	Pedal,  // tall rounded rect (gas / brake pedals)
-};
-
-enum class MCLAGlyph {
-	None,         // text label only
-	SquareOutline,  // drawn outline instead of a label (menu SQUARE)
-	CircleRing,   // drawn ring instead of a label (menu O / Circle)
-};
 
 // Draws a filled disc of radius r centered on (cx, cy), built from
 // horizontal strips of UIContext::FillRect. (v1 used DrawBuffer::Circle,
@@ -125,244 +116,203 @@ static void DrawBorderedRoundedRect(UIContext &dc, const Bounds &b, float radius
 	DrawFilledRoundedRect(dc, inner, std::max(1.0f, radius - MCLA_BORDER_WIDTH), fillColor);
 }
 
-// One button of the custom overlay. Touch tracking (including glide and
-// RELEASE_ALL handling) is inherited verbatim from MultiTouchButton; we
-// only replace the drawing and route press edges to the ControlMapper,
-// following the PSPButton/CustomButton/BoolButton patterns in
-// UI/GamepadEmu.cpp.
-class MCLAButton : public MultiTouchButton {
-public:
-	// keyCode1/keyCode2 are PSP key codes (CTRL_* or VIRTKEY_*) sent via
-	// ControlMapper::PSPKey on press/release edges; -1 means "no code".
-	// Two codes make combo buttons (e.g. Hydraulics = D-Pad + L trigger).
-	MCLAButton(std::string_view key, const char *label, MCLAShape shape, bool accent, MCLAGlyph glyph,
-			float width, float height, int keyCode1, int keyCode2, const char *texPath,
-			ControlMapper *controlMapper, UI::LayoutParams *layoutParams)
-		: MultiTouchButton(key, ImageID::invalid(), ImageID::invalid(), ImageID::invalid(), 1.0f, layoutParams),
-		  label_(label), shape_(shape), accent_(accent), glyph_(glyph),
-		  width_(width), height_(height), texPath_(texPath ? texPath : ""), controlMapper_(controlMapper) {
-		if (keyCode1 >= 0) {
-			keyCodes_.push_back(keyCode1);
-		}
-		if (keyCode2 >= 0) {
-			keyCodes_.push_back(keyCode2);
-		}
+MCLAButton::MCLAButton(std::string_view key, const char *label, MCLAShape shape, bool accent, MCLAGlyph glyph,
+		float width, float height, int keyCode1, int keyCode2, const char *texPath,
+		ControlMapper *controlMapper, UI::LayoutParams *layoutParams)
+	: MultiTouchButton(key, ImageID::invalid(), ImageID::invalid(), ImageID::invalid(), 1.0f, layoutParams),
+	  label_(label), shape_(shape), accent_(accent), glyph_(glyph),
+	  width_(width), height_(height), texPath_(texPath ? texPath : ""), controlMapper_(controlMapper) {
+	if (keyCode1 >= 0) {
+		keyCodes_.push_back(keyCode1);
+	}
+	if (keyCode2 >= 0) {
+		keyCodes_.push_back(keyCode2);
+	}
+}
+
+MCLAButton::~MCLAButton() = default;
+
+bool MCLAButton::Touch(const TouchInput &input) {
+	// PPSSPP Classic fork: in the layout editor the buttons are inert;
+	// the editor screen hit-tests and drags them itself.
+	if (editMode_) {
+		return false;
 	}
 
-	// BoolButton semantics: the bool is written on every down-state
-	// change (used for the gear button, which drives EmuScreen's
-	// pauseTrigger_ exactly like the stock pause BoolButton).
-	void SetBoolValue(bool *value) { boolValue_ = value; }
+	bool lastDown = pointerDownMask_ != 0;
+	bool retval = MultiTouchButton::Touch(input);
+	bool down = pointerDownMask_ != 0;
 
-	// Called on every press/release edge, after the key codes are sent.
-	void SetEdgeCallback(std::function<void(bool down)> callback) { edgeCallback_ = std::move(callback); }
-
-	// Like the stock pause button: keep the gear findable even when the
-	// other controls have faded out. (MultiTouchButton's own
-	// minimumAlpha_ is private, so we track our own floor here.)
-	void SetOpacityFloor(float floor) { opacityFloor_ = floor; }
-
-	bool Touch(const TouchInput &input) override {
-		bool lastDown = pointerDownMask_ != 0;
-		bool retval = MultiTouchButton::Touch(input);
-		bool down = pointerDownMask_ != 0;
-
-		if (down != lastDown) {
-			if (down && g_Config.bHapticFeedback) {
-				System_Vibrate(HAPTIC_VIRTUAL_KEY);
-			}
-			if (boolValue_) {
-				*boolValue_ = down;
-			}
-			if (down) {
-				if (keyCodes_.size() == 2) {
-					// Combo (e.g. D-Pad + L): the game checks for the
-					// direction while the modifier is ALREADY held, so
-					// send the modifier now and the main code next
-					// frame (see Update). Sending both in the same
-					// instant made << / >> track-skip a no-op.
-					controlMapper_->PSPKey(DEVICE_ID_TOUCH, keyCodes_[1], KeyInputFlags::DOWN);
-					pendingCode_ = keyCodes_[0];
-				} else {
-					for (int code : keyCodes_) {
-						controlMapper_->PSPKey(DEVICE_ID_TOUCH, code, KeyInputFlags::DOWN);
-					}
-				}
+	if (down != lastDown) {
+		if (down && g_Config.bHapticFeedback) {
+			System_Vibrate(HAPTIC_VIRTUAL_KEY);
+		}
+		if (boolValue_) {
+			*boolValue_ = down;
+		}
+		if (down) {
+			if (keyCodes_.size() == 2) {
+				// Combo (e.g. D-Pad + L): the game checks for the
+				// direction while the modifier is ALREADY held, so
+				// send the modifier now and the main code next
+				// frame (see Update). Sending both in the same
+				// instant made << / >> track-skip a no-op.
+				controlMapper_->PSPKey(DEVICE_ID_TOUCH, keyCodes_[1], KeyInputFlags::DOWN);
+				pendingCode_ = keyCodes_[0];
 			} else {
-				if (keyCodes_.size() == 2) {
-					if (pendingCode_ >= 0) {
-						pendingCode_ = -1;  // released before the staggered code fired
-					} else {
-						controlMapper_->PSPKey(DEVICE_ID_TOUCH, keyCodes_[0], KeyInputFlags::UP);
-					}
-					controlMapper_->PSPKey(DEVICE_ID_TOUCH, keyCodes_[1], KeyInputFlags::UP);
-				} else {
-					for (int code : keyCodes_) {
-						controlMapper_->PSPKey(DEVICE_ID_TOUCH, code, KeyInputFlags::UP);
-					}
+				for (int code : keyCodes_) {
+					controlMapper_->PSPKey(DEVICE_ID_TOUCH, code, KeyInputFlags::DOWN);
 				}
 			}
-			if (edgeCallback_) {
-				edgeCallback_(down);
+		} else {
+			if (keyCodes_.size() == 2) {
+				if (pendingCode_ >= 0) {
+					pendingCode_ = -1;  // released before the staggered code fired
+				} else {
+					controlMapper_->PSPKey(DEVICE_ID_TOUCH, keyCodes_[0], KeyInputFlags::UP);
+				}
+				controlMapper_->PSPKey(DEVICE_ID_TOUCH, keyCodes_[1], KeyInputFlags::UP);
+			} else {
+				for (int code : keyCodes_) {
+					controlMapper_->PSPKey(DEVICE_ID_TOUCH, code, KeyInputFlags::UP);
+				}
 			}
 		}
-		return retval;
-	}
-
-	void Update() override {
-		UI::View::Update();
-		if (pendingCode_ >= 0) {
-			controlMapper_->PSPKey(DEVICE_ID_TOUCH, pendingCode_, KeyInputFlags::DOWN);
-			pendingCode_ = -1;
+		if (edgeCallback_) {
+			edgeCallback_(down);
 		}
 	}
+	return retval;
+}
 
-	bool IsDownVisually() const override { return pointerDownMask_ != 0; }
-
-	void GetContentDimensions(const UIContext &dc, float &w, float &h) const override {
-		(void)dc;  // Fixed sizes from the design table; no atlas involved.
-		w = width_;
-		h = height_;
+void MCLAButton::Update() {
+	UI::View::Update();
+	if (pendingCode_ >= 0) {
+		controlMapper_->PSPKey(DEVICE_ID_TOUCH, pendingCode_, KeyInputFlags::DOWN);
+		pendingCode_ = -1;
 	}
+}
 
-	void Draw(UIContext &dc) override {
-		float opacity = std::max(GamepadGetOpacity(), opacityFloor_);
+void MCLAButton::GetContentDimensions(const UIContext &dc, float &w, float &h) const {
+	(void)dc;  // Fixed sizes from the design table; no atlas involved.
+	// PPSSPP Classic fork: the layout editor's per-button size scale.
+	w = width_ * sizeScale_;
+	h = height_ * sizeScale_;
+}
+
+void MCLAButton::Draw(UIContext &dc) {
+	float opacity;
+	if (editMode_) {
+		// PPSSPP Classic fork: in the layout editor the game is not
+		// driving the touch-control fade, so use fixed opacities;
+		// edit-hidden buttons stay findable at 25%.
+		opacity = editHidden_ ? 0.25f : 1.0f;
+	} else {
+		opacity = std::max(GamepadGetOpacity(), opacityFloor_);
 		if (opacity <= 0.0f) {
 			return;
 		}
-		const bool down = IsDownVisually();
+	}
+	const bool down = IsDownVisually();
 
-		// Preferred rendering: the approved art package's PNG, shipped
-		// inside the APK (see the unpackMclaUiAssets Gradle task) and
-		// loaded through VFS by ManagedTexture. While it is still
-		// loading (or if it ever fails), fall through to the procedural
-		// drawing below so the button never disappears.
-		if (!texPath_.empty()) {
-			if (!tex_) {
-				tex_ = std::make_unique<ManagedTexture>(dc.GetDrawContext(), texPath_);
+	// Preferred rendering: the approved art package's PNG, shipped
+	// inside the APK (see the unpackMclaUiAssets Gradle task) and
+	// loaded through VFS by ManagedTexture. While it is still
+	// loading (or if it ever fails), fall through to the procedural
+	// drawing below so the button never disappears.
+	if (!texPath_.empty()) {
+		if (!tex_) {
+			tex_ = std::make_unique<ManagedTexture>(dc.GetDrawContext(), texPath_);
+		}
+		if (Draw::Texture *texture = tex_->GetTexture()) {
+			Bounds b = bounds_;
+			if (down) {
+				const float growW = b.w * 0.04f;
+				const float growH = b.h * 0.04f;
+				b.x -= growW * 0.5f;
+				b.y -= growH * 0.5f;
+				b.w += growW;
+				b.h += growH;
 			}
-			if (Draw::Texture *texture = tex_->GetTexture()) {
-				Bounds b = bounds_;
-				if (down) {
-					const float growW = b.w * 0.04f;
-					const float growH = b.h * 0.04f;
-					b.x -= growW * 0.5f;
-					b.y -= growH * 0.5f;
-					b.w += growW;
-					b.h += growH;
-				}
-				const uint32_t color = colorAlpha(0xFFFFFFFF, opacity);
-				dc.Flush();
-				dc.GetDrawContext()->BindTexture(0, texture);
-				dc.Draw()->Rect(b.x, b.y, b.w, b.h, color);
-				dc.Flush();
-				dc.RebindTexture();
-				return;
-			}
-		}
-		const uint32_t fill = colorAlpha(down ? MCLA_FILL_DOWN : MCLA_FILL, opacity);
-		const uint32_t border = colorAlpha(accent_
-			? (down ? MCLA_ACCENT_DOWN : MCLA_ACCENT)
-			: (down ? MCLA_EDGE_DOWN : MCLA_EDGE), opacity);
-		const uint32_t textColor = colorAlpha(accent_ ? MCLA_TEXT_ACCENT : MCLA_TEXT, opacity);
-
-		const float cx = bounds_.centerX();
-		const float cy = bounds_.centerY();
-
-		switch (shape_) {
-		case MCLAShape::Circle: {
-			const float r = std::min(bounds_.w, bounds_.h) * 0.5f;
-			DrawFilledDisc(dc, cx, cy, r, border);
-			DrawFilledDisc(dc, cx, cy, r - MCLA_BORDER_WIDTH, fill);
-			break;
-		}
-		case MCLAShape::RoundRect:
-			DrawBorderedRoundedRect(dc, bounds_, 14.0f, fill, border);
-			break;
-		case MCLAShape::Pedal:
-			DrawBorderedRoundedRect(dc, bounds_, 18.0f, fill, border);
-			break;
-		}
-
-		switch (glyph_) {
-		case MCLAGlyph::SquareOutline: {
-			const float s = std::min(bounds_.w, bounds_.h) * 0.40f;
-			const float th = 2.5f;
-			const UI::Drawable bar(textColor);
-			dc.FillRect(bar, Bounds(cx - s * 0.5f, cy - s * 0.5f, s, th));
-			dc.FillRect(bar, Bounds(cx - s * 0.5f, cy + s * 0.5f - th, s, th));
-			dc.FillRect(bar, Bounds(cx - s * 0.5f, cy - s * 0.5f, th, s));
-			dc.FillRect(bar, Bounds(cx + s * 0.5f - th, cy - s * 0.5f, th, s));
-			break;
-		}
-		case MCLAGlyph::CircleRing: {
-			const float r = std::min(bounds_.w, bounds_.h) * 0.20f;
-			DrawRing(dc, cx, cy, r, textColor, fill);
-			break;
-		}
-		case MCLAGlyph::None:
-			break;
-		}
-
-		if (!label_.empty()) {
-			// Fit the label inside the button: measure at scale 1, then
-			// shrink (never grow past the art package's look) to fit.
-			float tw = 0.0f, th = 0.0f;
-			dc.MeasureText(dc.GetTheme().uiFont, 1.0f, 1.0f, label_, &tw, &th);
-			float scale = 1.0f;
-			if (tw > 0.0f) {
-				scale = std::min(scale, (bounds_.w * 0.84f) / tw);
-			}
-			if (th > 0.0f) {
-				scale = std::min(scale, (bounds_.h * 0.62f) / th);
-			}
-			dc.SetFontScale(scale, scale);
-			dc.DrawText(dc.GetTheme().uiFont, label_, cx, cy, textColor, ALIGN_CENTER);
-			dc.SetFontScale(1.0f, 1.0f);
+			const uint32_t color = colorAlpha(0xFFFFFFFF, opacity);
+			dc.Flush();
+			dc.GetDrawContext()->BindTexture(0, texture);
+			dc.Draw()->Rect(b.x, b.y, b.w, b.h, color);
+			dc.Flush();
+			dc.RebindTexture();
+			return;
 		}
 	}
+	const uint32_t fill = colorAlpha(down ? MCLA_FILL_DOWN : MCLA_FILL, opacity);
+	const uint32_t border = colorAlpha(accent_
+		? (down ? MCLA_ACCENT_DOWN : MCLA_ACCENT)
+		: (down ? MCLA_EDGE_DOWN : MCLA_EDGE), opacity);
+	const uint32_t textColor = colorAlpha(accent_ ? MCLA_TEXT_ACCENT : MCLA_TEXT, opacity);
 
-private:
-	std::string label_;
-	MCLAShape shape_;
-	bool accent_;
-	MCLAGlyph glyph_;
-	float width_;
-	float height_;
-	std::vector<int> keyCodes_;
-	int pendingCode_ = -1;
-	std::string texPath_;
-	std::unique_ptr<ManagedTexture> tex_;
-	ControlMapper *controlMapper_;
-	bool *boolValue_ = nullptr;
-	std::function<void(bool down)> edgeCallback_;
-	float opacityFloor_ = 0.0f;
-};
+	const float cx = bounds_.centerX();
+	const float cy = bounds_.centerY();
+
+	switch (shape_) {
+	case MCLAShape::Circle: {
+		const float r = std::min(bounds_.w, bounds_.h) * 0.5f;
+		DrawFilledDisc(dc, cx, cy, r, border);
+		DrawFilledDisc(dc, cx, cy, r - MCLA_BORDER_WIDTH, fill);
+		break;
+	}
+	case MCLAShape::RoundRect:
+		DrawBorderedRoundedRect(dc, bounds_, 14.0f, fill, border);
+		break;
+	case MCLAShape::Pedal:
+		DrawBorderedRoundedRect(dc, bounds_, 18.0f, fill, border);
+		break;
+	}
+
+	switch (glyph_) {
+	case MCLAGlyph::SquareOutline: {
+		const float s = std::min(bounds_.w, bounds_.h) * 0.40f;
+		const float th = 2.5f;
+		const UI::Drawable bar(textColor);
+		dc.FillRect(bar, Bounds(cx - s * 0.5f, cy - s * 0.5f, s, th));
+		dc.FillRect(bar, Bounds(cx - s * 0.5f, cy + s * 0.5f - th, s, th));
+		dc.FillRect(bar, Bounds(cx - s * 0.5f, cy - s * 0.5f, th, s));
+		dc.FillRect(bar, Bounds(cx + s * 0.5f - th, cy - s * 0.5f, th, s));
+		break;
+	}
+	case MCLAGlyph::CircleRing: {
+		const float r = std::min(bounds_.w, bounds_.h) * 0.20f;
+		DrawRing(dc, cx, cy, r, textColor, fill);
+		break;
+	}
+	case MCLAGlyph::None:
+		break;
+	}
+
+	if (!label_.empty()) {
+		// Fit the label inside the button: measure at scale 1, then
+		// shrink (never grow past the art package's look) to fit.
+		float tw = 0.0f, th = 0.0f;
+		dc.MeasureText(dc.GetTheme().uiFont, 1.0f, 1.0f, label_, &tw, &th);
+		float scale = 1.0f;
+		if (tw > 0.0f) {
+			scale = std::min(scale, (bounds_.w * 0.84f) / tw);
+		}
+		if (th > 0.0f) {
+			scale = std::min(scale, (bounds_.h * 0.62f) / th);
+		}
+		dc.SetFontScale(scale, scale);
+		dc.DrawText(dc.GetTheme().uiFont, label_, cx, cy, textColor, ALIGN_CENTER);
+		dc.SetFontScale(1.0f, 1.0f);
+	}
+}
+
+MCLAButton *CreateMCLAButton(const MCLAButtonDef &def, ControlMapper *controlMapper, UI::LayoutParams *layoutParams) {
+	auto *button = new MCLAButton(def.key, def.label, def.shape, def.accent, def.glyph,
+		def.w, def.h, def.keyCode1, def.keyCode2, def.tex, controlMapper, layoutParams);
+	button->SetDef(&def);
+	return button;
+}
 
 namespace {
-
-enum class MCLARole {
-	Keys,        // send keyCode1/keyCode2 on edges
-	SteerLeft,   // drives the left analog stick's X axis (with SteerRight)
-	SteerRight,
-	StartToggle, // (legacy) sends CTRL_START and flips the layout
-	LayoutToggle, // flips RACE <-> MAIN_MENU layout only, sends no keys
-	Gear,        // writes the pause bool (stock pause-button idiom)
-};
-
-struct MCLAButtonDef {
-	const char *key;
-	const char *label;
-	MCLAShape shape;
-	bool accent;
-	MCLAGlyph glyph;
-	MCLARole role;
-	float x, y;    // center, as a fraction of the layout size
-	float w, h;    // size in dp
-	int keyCode1;
-	int keyCode2;
-	const char *tex;  // APK asset path of the package PNG, "" = procedural
-};
 
 // Positions/sizes: DESIGN.md section (e). Mapping: DESIGN.md section (d),
 // taken from the game's own in-game Controls screen.
@@ -407,6 +357,165 @@ const MCLAButtonDef g_menuButtons[] = {
 
 }  // namespace
 
+const MCLAButtonDef *GetMCLAButtonDefs(MCLALayoutGroup group, int &count) {
+	if (group == MCLALayoutGroup::Race) {
+		count = (int)(sizeof(g_raceButtons) / sizeof(g_raceButtons[0]));
+		return g_raceButtons;
+	}
+	count = (int)(sizeof(g_menuButtons) / sizeof(g_menuButtons[0]));
+	return g_menuButtons;
+}
+
+// ---------------------------------------------------------------------------
+// PPSSPP Classic fork: layout override store.
+//
+// Overrides live in memory (two maps keyed by the def key) and persist
+// to a small INI file, mcla_layout.ini, in the SYSTEM directory (next
+// to ppsspp.ini). The file is loaded lazily on first use; a missing
+// file or key simply means "compiled-in defaults". On save the file is
+// rewritten from the in-memory maps, so a group whose overrides were
+// cleared disappears from the file entirely.
+//
+// File format (see EDITOR_NOTES.md): sections [RACE] / [MENU], one set
+// of keys per overridden button. The INI key is the def key with spaces
+// replaced by underscores, plus a suffix: .x / .y (center fractions),
+// .scale (size multiplier), .hidden ("True"/"False"). A third section,
+// [Editor], holds the layout editor's snap/grid preferences.
+// ---------------------------------------------------------------------------
+namespace {
+
+struct MCLAStore {
+	bool loaded = false;
+	std::map<std::string, MCLALayoutOverride> race;
+	std::map<std::string, MCLALayoutOverride> menu;
+	bool editorSnap = false;
+	int editorGridSize = 32;
+};
+
+MCLAStore g_mclaStore;
+
+std::map<std::string, MCLALayoutOverride> &MCLAStoreMap(MCLALayoutGroup group) {
+	return group == MCLALayoutGroup::Race ? g_mclaStore.race : g_mclaStore.menu;
+}
+
+Path MCLAStorePath() {
+	return GetSysDirectory(DIRECTORY_SYSTEM) / "mcla_layout.ini";
+}
+
+std::string MCLAIniKey(const char *key) {
+	std::string result(key);
+	for (char &c : result) {
+		if (c == ' ') {
+			c = '_';
+		}
+	}
+	return result;
+}
+
+void MCLAEnsureStoreLoaded() {
+	if (g_mclaStore.loaded) {
+		return;
+	}
+	g_mclaStore.loaded = true;
+
+	IniFile ini;
+	if (!ini.Load(MCLAStorePath())) {
+		return;  // No file yet: all defaults.
+	}
+	if (const Section *editor = ini.GetSection("Editor")) {
+		editor->Get("SnapToGrid", &g_mclaStore.editorSnap);
+		editor->Get("GridSize", &g_mclaStore.editorGridSize);
+	}
+	for (int g = 0; g < 2; g++) {
+		const MCLALayoutGroup group = g == 0 ? MCLALayoutGroup::Race : MCLALayoutGroup::Menu;
+		const Section *section = ini.GetSection(group == MCLALayoutGroup::Race ? "RACE" : "MENU");
+		if (!section) {
+			continue;
+		}
+		int count = 0;
+		const MCLAButtonDef *defs = GetMCLAButtonDefs(group, count);
+		for (int i = 0; i < count; i++) {
+			const std::string base = MCLAIniKey(defs[i].key);
+			MCLALayoutOverride ov;
+			ov.x = defs[i].x;
+			ov.y = defs[i].y;
+			bool any = false;
+			any = section->Get(base + ".x", &ov.x) || any;
+			any = section->Get(base + ".y", &ov.y) || any;
+			any = section->Get(base + ".scale", &ov.scale) || any;
+			any = section->Get(base + ".hidden", &ov.hidden) || any;
+			if (any) {
+				MCLAStoreMap(group)[defs[i].key] = ov;
+			}
+		}
+	}
+}
+
+}  // namespace
+
+bool MCLAGetOverride(MCLALayoutGroup group, const char *key, MCLALayoutOverride &out) {
+	MCLAEnsureStoreLoaded();
+	const auto &map = MCLAStoreMap(group);
+	auto it = map.find(key);
+	if (it == map.end()) {
+		return false;
+	}
+	out = it->second;
+	return true;
+}
+
+void MCLASetOverride(MCLALayoutGroup group, const char *key, const MCLALayoutOverride &ov) {
+	MCLAEnsureStoreLoaded();
+	MCLAStoreMap(group)[key] = ov;
+}
+
+void MCLAClearGroupOverrides(MCLALayoutGroup group) {
+	MCLAEnsureStoreLoaded();
+	MCLAStoreMap(group).clear();
+}
+
+void MCLASaveLayoutStore() {
+	MCLAEnsureStoreLoaded();
+	IniFile ini;
+	Section *editor = ini.GetOrCreateSection("Editor");
+	editor->Set("SnapToGrid", g_mclaStore.editorSnap);
+	editor->Set("GridSize", g_mclaStore.editorGridSize);
+	for (int g = 0; g < 2; g++) {
+		const MCLALayoutGroup group = g == 0 ? MCLALayoutGroup::Race : MCLALayoutGroup::Menu;
+		const auto &map = MCLAStoreMap(group);
+		if (map.empty()) {
+			continue;
+		}
+		Section *section = ini.GetOrCreateSection(group == MCLALayoutGroup::Race ? "RACE" : "MENU");
+		for (const auto &entry : map) {
+			const std::string base = MCLAIniKey(entry.first.c_str());
+			section->Set(base + ".x", entry.second.x);
+			section->Set(base + ".y", entry.second.y);
+			section->Set(base + ".scale", entry.second.scale);
+			section->Set(base + ".hidden", entry.second.hidden);
+		}
+	}
+	if (!ini.Save(MCLAStorePath())) {
+		WARN_LOG(Log::System, "MCLAOverlay: failed to save mcla_layout.ini");
+	}
+}
+
+bool MCLAGetEditorSnap() {
+	MCLAEnsureStoreLoaded();
+	return g_mclaStore.editorSnap;
+}
+
+int MCLAGetEditorGridSize() {
+	MCLAEnsureStoreLoaded();
+	return g_mclaStore.editorGridSize;
+}
+
+void MCLASetEditorPrefs(bool snap, int gridSize) {
+	MCLAEnsureStoreLoaded();
+	g_mclaStore.editorSnap = snap;
+	g_mclaStore.editorGridSize = gridSize;
+}
+
 // Root view of the custom overlay. Holds the RACE and MAIN_MENU button
 // sets as two child AnchorLayouts, exactly one of them visible at a
 // time. START (present in both sets) flips between them; the flip is
@@ -422,7 +531,7 @@ public:
 	void RequestLayoutToggle() { pendingToggle_ = true; }
 
 private:
-	MCLAButton *AddButton(UI::AnchorLayout *group, const MCLAButtonDef &def);
+	MCLAButton *AddButton(UI::AnchorLayout *group, MCLALayoutGroup layoutGroup, const MCLAButtonDef &def);
 	void DoLayoutToggle();
 	void ReleaseGroup(UI::AnchorLayout *group);
 	void UpdateSteering();
@@ -454,10 +563,10 @@ MCLAOverlayView::MCLAOverlayView(float xres, float yres, bool *pause, ControlMap
 	raceGroup_->SetVisibility(V_GONE);  // MAIN_MENU layout is the initial one
 
 	for (const MCLAButtonDef &def : g_raceButtons) {
-		AddButton(raceGroup_, def);
+		AddButton(raceGroup_, MCLALayoutGroup::Race, def);
 	}
 	for (const MCLAButtonDef &def : g_menuButtons) {
-		AddButton(menuGroup_, def);
+		AddButton(menuGroup_, MCLALayoutGroup::Menu, def);
 	}
 }
 
@@ -467,14 +576,26 @@ MCLAOverlayView::~MCLAOverlayView() {
 	__CtrlSetAnalogXY(CTRL_STICK_LEFT, 0.0f, 0.0f);
 }
 
-MCLAButton *MCLAOverlayView::AddButton(UI::AnchorLayout *group, const MCLAButtonDef &def) {
+MCLAButton *MCLAOverlayView::AddButton(UI::AnchorLayout *group, MCLALayoutGroup layoutGroup, const MCLAButtonDef &def) {
 	using namespace UI;
+
+	// PPSSPP Classic fork: apply the layout editor's stored override
+	// (position / size / hidden) for this button, if any.
+	MCLALayoutOverride ov;
+	const bool hasOverride = MCLAGetOverride(layoutGroup, def.key, ov);
+	if (hasOverride && ov.hidden) {
+		return nullptr;
+	}
+	const float cx = hasOverride ? ov.x : def.x;
+	const float cy = hasOverride ? ov.y : def.y;
 
 	// Mirrors the buttonLayoutParams lambda in GamepadEmuView's ctor:
 	// positions are fractions of the layout size, centered on the point.
-	auto *params = new AnchorLayoutParams(def.x * xres_, def.y * yres_, NONE, NONE, Centering::Both);
-	auto *button = new MCLAButton(def.key, def.label, def.shape, def.accent, def.glyph,
-		def.w, def.h, def.keyCode1, def.keyCode2, def.tex, controlMapper_, params);
+	auto *params = new AnchorLayoutParams(cx * xres_, cy * yres_, NONE, NONE, Centering::Both);
+	auto *button = CreateMCLAButton(def, controlMapper_, params);
+	if (hasOverride) {
+		button->SetSizeScale(ov.scale);
+	}
 
 	switch (def.role) {
 	case MCLARole::Gear:

@@ -106,6 +106,8 @@ list(APPEND UISource
 	GamepadEmu.cpp
 	MCLAOverlay.h
 	MCLAOverlay.cpp
+	MCLALayoutEditor.h
+	MCLALayoutEditor.cpp
 	JoystickHistoryView.h
 	JoystickHistoryView.cpp
 	LoadStateConfirmScreen.h

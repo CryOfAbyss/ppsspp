@@ -71,6 +71,9 @@
 #include "UI/DisplayLayoutScreen.h"
 #include "UI/RetroAchievementScreens.h"
 #include "UI/TouchControlLayoutScreen.h"
+// PPSSPP Classic fork: MC L.A. Remix overlay + its layout editor.
+#include "UI/MCLAOverlay.h"
+#include "UI/MCLALayoutEditor.h"
 #include "UI/BackgroundAudio.h"
 #include "UI/MiscViews.h"
 #include "UI/AdhocServerScreen.h"
@@ -807,6 +810,17 @@ void GamePauseScreen::CreateViews() {
 		mainGroup->Add(new Choice(co->T("Edit touch control layout"), ImageID("I_CONTROLLER")))->OnClick.Add([this](UI::EventParams &) -> void {
 			screenManager()->push(new TouchControlLayoutScreen(gamePath_));
 		});
+		// PPSSPP Classic fork: layout editors for the MC L.A. Remix
+		// custom overlay, directly below the stock editor entry and
+		// only while that game is running.
+		if (IsMCLARemixGame()) {
+			mainGroup->Add(new Choice("Edit MC L.A. Remix RACE layout", ImageID("I_CONTROLLER")))->OnClick.Add([this](UI::EventParams &) -> void {
+				screenManager()->push(new MCLALayoutEditorScreen(gamePath_, MCLALayoutGroup::Race));
+			});
+			mainGroup->Add(new Choice("Edit MC L.A. Remix MENU layout", ImageID("I_CONTROLLER")))->OnClick.Add([this](UI::EventParams &) -> void {
+				screenManager()->push(new MCLALayoutEditorScreen(gamePath_, MCLALayoutGroup::Menu));
+			});
+		}
 	}
 
 	if (g_Config.bEnableCheats && PSP_CoreParameter().fileType != IdentifiedFileType::PPSSPP_GE_DUMP) {
