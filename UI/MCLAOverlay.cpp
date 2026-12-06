@@ -28,12 +28,14 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "Common/Data/Color/RGBAUtil.h"
 #include "Common/Log.h"
+#include "Common/Render/ManagedTexture.h"
 #include "Common/System/System.h"
 #include "Common/UI/Context.h"
 #include "Common/UI/ViewGroup.h"
@@ -134,11 +136,11 @@ public:
 	// ControlMapper::PSPKey on press/release edges; -1 means "no code".
 	// Two codes make combo buttons (e.g. Hydraulics = D-Pad + L trigger).
 	MCLAButton(std::string_view key, const char *label, MCLAShape shape, bool accent, MCLAGlyph glyph,
-			float width, float height, int keyCode1, int keyCode2,
+			float width, float height, int keyCode1, int keyCode2, const char *texPath,
 			ControlMapper *controlMapper, UI::LayoutParams *layoutParams)
 		: MultiTouchButton(key, ImageID::invalid(), ImageID::invalid(), ImageID::invalid(), 1.0f, layoutParams),
 		  label_(label), shape_(shape), accent_(accent), glyph_(glyph),
-		  width_(width), height_(height), controlMapper_(controlMapper) {
+		  width_(width), height_(height), texPath_(texPath ? texPath : ""), controlMapper_(controlMapper) {
 		if (keyCode1 >= 0) {
 			keyCodes_.push_back(keyCode1);
 		}
@@ -172,14 +174,47 @@ public:
 			if (boolValue_) {
 				*boolValue_ = down;
 			}
-			for (int code : keyCodes_) {
-				controlMapper_->PSPKey(DEVICE_ID_TOUCH, code, down ? KeyInputFlags::DOWN : KeyInputFlags::UP);
+			if (down) {
+				if (keyCodes_.size() == 2) {
+					// Combo (e.g. D-Pad + L): the game checks for the
+					// direction while the modifier is ALREADY held, so
+					// send the modifier now and the main code next
+					// frame (see Update). Sending both in the same
+					// instant made << / >> track-skip a no-op.
+					controlMapper_->PSPKey(DEVICE_ID_TOUCH, keyCodes_[1], KeyInputFlags::DOWN);
+					pendingCode_ = keyCodes_[0];
+				} else {
+					for (int code : keyCodes_) {
+						controlMapper_->PSPKey(DEVICE_ID_TOUCH, code, KeyInputFlags::DOWN);
+					}
+				}
+			} else {
+				if (keyCodes_.size() == 2) {
+					if (pendingCode_ >= 0) {
+						pendingCode_ = -1;  // released before the staggered code fired
+					} else {
+						controlMapper_->PSPKey(DEVICE_ID_TOUCH, keyCodes_[0], KeyInputFlags::UP);
+					}
+					controlMapper_->PSPKey(DEVICE_ID_TOUCH, keyCodes_[1], KeyInputFlags::UP);
+				} else {
+					for (int code : keyCodes_) {
+						controlMapper_->PSPKey(DEVICE_ID_TOUCH, code, KeyInputFlags::UP);
+					}
+				}
 			}
 			if (edgeCallback_) {
 				edgeCallback_(down);
 			}
 		}
 		return retval;
+	}
+
+	void Update() override {
+		UI::View::Update();
+		if (pendingCode_ >= 0) {
+			controlMapper_->PSPKey(DEVICE_ID_TOUCH, pendingCode_, KeyInputFlags::DOWN);
+			pendingCode_ = -1;
+		}
 	}
 
 	bool IsDownVisually() const override { return pointerDownMask_ != 0; }
@@ -196,6 +231,35 @@ public:
 			return;
 		}
 		const bool down = IsDownVisually();
+
+		// Preferred rendering: the approved art package's PNG, shipped
+		// inside the APK (see the unpackMclaUiAssets Gradle task) and
+		// loaded through VFS by ManagedTexture. While it is still
+		// loading (or if it ever fails), fall through to the procedural
+		// drawing below so the button never disappears.
+		if (!texPath_.empty()) {
+			if (!tex_) {
+				tex_ = std::make_unique<ManagedTexture>(dc.GetDrawContext(), texPath_);
+			}
+			if (Draw::Texture *texture = tex_->GetTexture()) {
+				Bounds b = bounds_;
+				if (down) {
+					const float growW = b.w * 0.04f;
+					const float growH = b.h * 0.04f;
+					b.x -= growW * 0.5f;
+					b.y -= growH * 0.5f;
+					b.w += growW;
+					b.h += growH;
+				}
+				const uint32_t color = colorAlpha(0xFFFFFFFF, opacity);
+				dc.Flush();
+				dc.GetDrawContext()->BindTexture(0, texture);
+				dc.Draw()->Rect(b.x, b.y, b.w, b.h, color);
+				dc.Flush();
+				dc.RebindTexture();
+				return;
+			}
+		}
 		const uint32_t fill = colorAlpha(down ? MCLA_FILL_DOWN : MCLA_FILL, opacity);
 		const uint32_t border = colorAlpha(accent_
 			? (down ? MCLA_ACCENT_DOWN : MCLA_ACCENT)
@@ -266,6 +330,9 @@ private:
 	float width_;
 	float height_;
 	std::vector<int> keyCodes_;
+	int pendingCode_ = -1;
+	std::string texPath_;
+	std::unique_ptr<ManagedTexture> tex_;
 	ControlMapper *controlMapper_;
 	bool *boolValue_ = nullptr;
 	std::function<void(bool down)> edgeCallback_;
@@ -278,7 +345,8 @@ enum class MCLARole {
 	Keys,        // send keyCode1/keyCode2 on edges
 	SteerLeft,   // drives the left analog stick's X axis (with SteerRight)
 	SteerRight,
-	StartToggle, // sends CTRL_START and flips RACE <-> MAIN_MENU layout
+	StartToggle, // (legacy) sends CTRL_START and flips the layout
+	LayoutToggle, // flips RACE <-> MAIN_MENU layout only, sends no keys
 	Gear,        // writes the pause bool (stock pause-button idiom)
 };
 
@@ -293,47 +361,48 @@ struct MCLAButtonDef {
 	float w, h;    // size in dp
 	int keyCode1;
 	int keyCode2;
+	const char *tex;  // APK asset path of the package PNG, "" = procedural
 };
 
 // Positions/sizes: DESIGN.md section (e). Mapping: DESIGN.md section (d),
 // taken from the game's own in-game Controls screen.
 const MCLAButtonDef g_raceButtons[] = {
-	{ "MCLA function shift", "SHIFT", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.055f, 0.15f, 68.0f, 68.0f, CTRL_LTRIGGER, -1 },
-	{ "MCLA headlights", "LIGHT", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.140f, 0.15f, 54.0f, 54.0f, CTRL_UP, -1 },
-	{ "MCLA look left", "LOOK <", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.800f, 0.15f, 54.0f, 54.0f, CTRL_LEFT, -1 },
-	{ "MCLA look back", "LOOK v", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.862f, 0.15f, 54.0f, 54.0f, CTRL_DOWN, -1 },
-	{ "MCLA look right", "LOOK >", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.924f, 0.15f, 54.0f, 54.0f, CTRL_RIGHT, -1 },
-	{ "MCLA settings", "MENU", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Gear, 0.500f, 0.085f, 50.0f, 50.0f, -1, -1 },
-	{ "MCLA layout switch", "UI", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::StartToggle, 0.578f, 0.085f, 46.0f, 46.0f, -1, -1 },
-	{ "MCLA steer left", "<", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::SteerLeft, 0.085f, 0.79f, 88.0f, 88.0f, -1, -1 },
-	{ "MCLA steer right", ">", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::SteerRight, 0.195f, 0.79f, 88.0f, 88.0f, -1, -1 },
-	{ "MCLA hydraulics left", "HYD <", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.062f, 0.53f, 58.0f, 58.0f, CTRL_LEFT, CTRL_LTRIGGER },
-	{ "MCLA hydraulics right", "HYD >", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.168f, 0.53f, 58.0f, 58.0f, CTRL_RIGHT, CTRL_LTRIGGER },
-	{ "MCLA previous track", "<<", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.295f, 0.90f, 48.0f, 48.0f, CTRL_LEFT, CTRL_LTRIGGER },
-	{ "MCLA gps", "GPS", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.368f, 0.90f, 52.0f, 52.0f, CTRL_SELECT, -1 },
-	{ "MCLA start", "START", MCLAShape::RoundRect, false, MCLAGlyph::None, MCLARole::StartToggle, 0.500f, 0.90f, 84.0f, 44.0f, CTRL_START, -1 },
-	{ "MCLA change camera", "CAM", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.632f, 0.90f, 52.0f, 52.0f, CTRL_CIRCLE, CTRL_LTRIGGER },
-	{ "MCLA next track", ">>", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.705f, 0.90f, 48.0f, 48.0f, CTRL_RIGHT, CTRL_LTRIGGER },
-	{ "MCLA handbrake", "HBRAKE", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.688f, 0.76f, 74.0f, 74.0f, CTRL_RTRIGGER, -1 },
-	{ "MCLA nitro", "NOS", MCLAShape::Circle, true, MCLAGlyph::None, MCLARole::Keys, 0.782f, 0.52f, 78.0f, 78.0f, CTRL_SQUARE, -1 },
-	{ "MCLA special ability", "ABILITY", MCLAShape::Circle, true, MCLAGlyph::None, MCLARole::Keys, 0.898f, 0.48f, 78.0f, 78.0f, CTRL_CIRCLE, -1 },
-	{ "MCLA brake pedal", "BRAKE", MCLAShape::Pedal, false, MCLAGlyph::None, MCLARole::Keys, 0.812f, 0.76f, 60.0f, 108.0f, CTRL_TRIANGLE, -1 },
-	{ "MCLA gas pedal", "GAS", MCLAShape::Pedal, true, MCLAGlyph::None, MCLARole::Keys, 0.905f, 0.73f, 60.0f, 124.0f, CTRL_CROSS, -1 },
+	{ "MCLA function shift", "SHIFT", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.055f, 0.15f, 68.0f, 68.0f, CTRL_LTRIGGER, -1 , "mcla_ui/RACE/BUTTON_FUNCTION_SHIFT.png" },
+	{ "MCLA headlights", "LIGHT", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.140f, 0.15f, 54.0f, 54.0f, CTRL_UP, -1 , "mcla_ui/RACE/BUTTON_HEADLIGHTS.png" },
+	{ "MCLA look left", "LOOK <", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.800f, 0.15f, 54.0f, 54.0f, CTRL_LEFT, -1 , "mcla_ui/RACE/BUTTON_LOOK_LEFT.png" },
+	{ "MCLA look back", "LOOK v", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.862f, 0.15f, 54.0f, 54.0f, CTRL_DOWN, -1 , "mcla_ui/RACE/BUTTON_LOOK_BACK.png" },
+	{ "MCLA look right", "LOOK >", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.924f, 0.15f, 54.0f, 54.0f, CTRL_RIGHT, -1 , "mcla_ui/RACE/BUTTON_LOOK_RIGHT.png" },
+	{ "MCLA settings", "MENU", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Gear, 0.500f, 0.085f, 50.0f, 50.0f, -1, -1 , "mcla_ui/RACE/BUTTON_SETTINGS.png" },
+	{ "MCLA layout switch", "UI", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::LayoutToggle, 0.578f, 0.085f, 46.0f, 46.0f, -1, -1 , "" },
+	{ "MCLA steer left", "<", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::SteerLeft, 0.085f, 0.79f, 88.0f, 88.0f, -1, -1 , "mcla_ui/RACE/BUTTON_STEER_LEFT.png" },
+	{ "MCLA steer right", ">", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::SteerRight, 0.195f, 0.79f, 88.0f, 88.0f, -1, -1 , "mcla_ui/RACE/BUTTON_STEER_RIGHT.png" },
+	{ "MCLA hydraulics left", "HYD <", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.062f, 0.53f, 58.0f, 58.0f, CTRL_LEFT, CTRL_LTRIGGER , "mcla_ui/RACE/BUTTON_HYDRAULICS_LEFT.png" },
+	{ "MCLA hydraulics right", "HYD >", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.168f, 0.53f, 58.0f, 58.0f, CTRL_RIGHT, CTRL_LTRIGGER , "mcla_ui/RACE/BUTTON_HYDRAULICS_RIGHT.png" },
+	{ "MCLA previous track", "<<", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.295f, 0.90f, 48.0f, 48.0f, CTRL_LEFT, CTRL_LTRIGGER , "mcla_ui/RACE/BUTTON_PREVIOUS_MUSIC_TRACK.png" },
+	{ "MCLA gps", "GPS", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.368f, 0.90f, 52.0f, 52.0f, CTRL_SELECT, -1 , "mcla_ui/RACE/BUTTON_GPS.png" },
+	{ "MCLA start", "START", MCLAShape::RoundRect, false, MCLAGlyph::None, MCLARole::Keys, 0.500f, 0.90f, 84.0f, 44.0f, CTRL_START, -1 , "mcla_ui/RACE/BUTTON_START.png" },
+	{ "MCLA change camera", "CAM", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.632f, 0.90f, 52.0f, 52.0f, CTRL_CIRCLE, CTRL_LTRIGGER , "mcla_ui/RACE/BUTTON_CHANGE_CAMERA.png" },
+	{ "MCLA next track", ">>", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.705f, 0.90f, 48.0f, 48.0f, CTRL_RIGHT, CTRL_LTRIGGER , "mcla_ui/RACE/BUTTON_NEXT_MUSIC_TRACK.png" },
+	{ "MCLA handbrake", "HBRAKE", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.688f, 0.76f, 74.0f, 74.0f, CTRL_RTRIGGER, -1 , "mcla_ui/RACE/BUTTON_HANDBRAKE.png" },
+	{ "MCLA nitro", "NOS", MCLAShape::Circle, true, MCLAGlyph::None, MCLARole::Keys, 0.782f, 0.52f, 78.0f, 78.0f, CTRL_SQUARE, -1 , "mcla_ui/RACE/BUTTON_NOS.png" },
+	{ "MCLA special ability", "ABILITY", MCLAShape::Circle, true, MCLAGlyph::None, MCLARole::Keys, 0.898f, 0.48f, 78.0f, 78.0f, CTRL_CIRCLE, -1 , "mcla_ui/RACE/BUTTON_SPECIAL_ABILITY.png" },
+	{ "MCLA brake pedal", "BRAKE", MCLAShape::Pedal, false, MCLAGlyph::None, MCLARole::Keys, 0.812f, 0.76f, 60.0f, 108.0f, CTRL_TRIANGLE, -1 , "mcla_ui/RACE/BUTTON_REVERSE_BRAKE.png" },
+	{ "MCLA gas pedal", "GAS", MCLAShape::Pedal, true, MCLAGlyph::None, MCLARole::Keys, 0.905f, 0.73f, 60.0f, 124.0f, CTRL_CROSS, -1 , "mcla_ui/RACE/BUTTON_GAS.png" },
 };
 
 const MCLAButtonDef g_menuButtons[] = {
-	{ "MCLA menu dpad up", "^", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.090f, 0.60f, 56.0f, 56.0f, CTRL_UP, -1 },
-	{ "MCLA menu dpad left", "<", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.042f, 0.73f, 56.0f, 56.0f, CTRL_LEFT, -1 },
-	{ "MCLA menu dpad right", ">", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.138f, 0.73f, 56.0f, 56.0f, CTRL_RIGHT, -1 },
-	{ "MCLA menu dpad down", "v", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.090f, 0.86f, 56.0f, 56.0f, CTRL_DOWN, -1 },
-	{ "MCLA menu triangle", "TRI", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.888f, 0.52f, 64.0f, 64.0f, CTRL_TRIANGLE, -1 },
-	{ "MCLA menu square", "", MCLAShape::Circle, false, MCLAGlyph::SquareOutline, MCLARole::Keys, 0.838f, 0.65f, 64.0f, 64.0f, CTRL_SQUARE, -1 },
-	{ "MCLA menu circle", "", MCLAShape::Circle, false, MCLAGlyph::CircleRing, MCLARole::Keys, 0.938f, 0.65f, 64.0f, 64.0f, CTRL_CIRCLE, -1 },
-	{ "MCLA menu cross", "X", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.888f, 0.78f, 64.0f, 64.0f, CTRL_CROSS, -1 },
-	{ "MCLA menu select", "SELECT", MCLAShape::RoundRect, false, MCLAGlyph::None, MCLARole::Keys, 0.440f, 0.90f, 76.0f, 40.0f, CTRL_SELECT, -1 },
-	{ "MCLA menu start", "START", MCLAShape::RoundRect, false, MCLAGlyph::None, MCLARole::StartToggle, 0.560f, 0.90f, 76.0f, 40.0f, CTRL_START, -1 },
-	{ "MCLA menu settings", "MENU", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Gear, 0.500f, 0.085f, 50.0f, 50.0f, -1, -1 },
-	{ "MCLA menu layout switch", "UI", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::StartToggle, 0.578f, 0.085f, 46.0f, 46.0f, -1, -1 },
+	{ "MCLA menu dpad up", "^", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.090f, 0.60f, 56.0f, 56.0f, CTRL_UP, -1 , "mcla_ui/MAIN_MENU/DPAD_UP.png" },
+	{ "MCLA menu dpad left", "<", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.042f, 0.73f, 56.0f, 56.0f, CTRL_LEFT, -1 , "mcla_ui/MAIN_MENU/DPAD_LEFT.png" },
+	{ "MCLA menu dpad right", ">", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.138f, 0.73f, 56.0f, 56.0f, CTRL_RIGHT, -1 , "mcla_ui/MAIN_MENU/DPAD_RIGHT.png" },
+	{ "MCLA menu dpad down", "v", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.090f, 0.86f, 56.0f, 56.0f, CTRL_DOWN, -1 , "mcla_ui/MAIN_MENU/DPAD_DOWN.png" },
+	{ "MCLA menu triangle", "TRI", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.888f, 0.52f, 64.0f, 64.0f, CTRL_TRIANGLE, -1 , "mcla_ui/MAIN_MENU/BUTTON_TRIANGLE.png" },
+	{ "MCLA menu square", "", MCLAShape::Circle, false, MCLAGlyph::SquareOutline, MCLARole::Keys, 0.838f, 0.65f, 64.0f, 64.0f, CTRL_SQUARE, -1 , "mcla_ui/MAIN_MENU/BUTTON_SQUARE.png" },
+	{ "MCLA menu circle", "", MCLAShape::Circle, false, MCLAGlyph::CircleRing, MCLARole::Keys, 0.938f, 0.65f, 64.0f, 64.0f, CTRL_CIRCLE, -1 , "mcla_ui/MAIN_MENU/BUTTON_O.png" },
+	{ "MCLA menu cross", "X", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.888f, 0.78f, 64.0f, 64.0f, CTRL_CROSS, -1 , "mcla_ui/MAIN_MENU/BUTTON_X.png" },
+	{ "MCLA menu select", "SELECT", MCLAShape::RoundRect, false, MCLAGlyph::None, MCLARole::Keys, 0.440f, 0.90f, 76.0f, 40.0f, CTRL_SELECT, -1 , "mcla_ui/MAIN_MENU/BUTTON_SELECT.png" },
+	{ "MCLA menu start", "START", MCLAShape::RoundRect, false, MCLAGlyph::None, MCLARole::Keys, 0.560f, 0.90f, 76.0f, 40.0f, CTRL_START, -1 , "mcla_ui/MAIN_MENU/BUTTON_START.png" },
+	{ "MCLA menu settings", "MENU", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Gear, 0.500f, 0.085f, 50.0f, 50.0f, -1, -1 , "mcla_ui/MAIN_MENU/BUTTON_SETTINGS.png" },
+	{ "MCLA menu layout switch", "UI", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::LayoutToggle, 0.578f, 0.085f, 46.0f, 46.0f, -1, -1 , "" },
 };
 
 }  // namespace
@@ -405,7 +474,7 @@ MCLAButton *MCLAOverlayView::AddButton(UI::AnchorLayout *group, const MCLAButton
 	// positions are fractions of the layout size, centered on the point.
 	auto *params = new AnchorLayoutParams(def.x * xres_, def.y * yres_, NONE, NONE, Centering::Both);
 	auto *button = new MCLAButton(def.key, def.label, def.shape, def.accent, def.glyph,
-		def.w, def.h, def.keyCode1, def.keyCode2, controlMapper_, params);
+		def.w, def.h, def.keyCode1, def.keyCode2, def.tex, controlMapper_, params);
 
 	switch (def.role) {
 	case MCLARole::Gear:
@@ -425,6 +494,7 @@ MCLAButton *MCLAOverlayView::AddButton(UI::AnchorLayout *group, const MCLAButton
 		});
 		break;
 	case MCLARole::StartToggle:
+	case MCLARole::LayoutToggle:
 		button->SetEdgeCallback([this](bool down) {
 			if (down) {
 				RequestLayoutToggle();
