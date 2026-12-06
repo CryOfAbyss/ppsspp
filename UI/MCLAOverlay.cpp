@@ -304,6 +304,7 @@ const MCLAButtonDef g_raceButtons[] = {
 	{ "MCLA look back", "LOOK v", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.862f, 0.15f, 54.0f, 54.0f, CTRL_DOWN, -1 },
 	{ "MCLA look right", "LOOK >", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.924f, 0.15f, 54.0f, 54.0f, CTRL_RIGHT, -1 },
 	{ "MCLA settings", "MENU", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Gear, 0.500f, 0.085f, 50.0f, 50.0f, -1, -1 },
+	{ "MCLA layout switch", "UI", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::StartToggle, 0.578f, 0.085f, 46.0f, 46.0f, -1, -1 },
 	{ "MCLA steer left", "<", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::SteerLeft, 0.085f, 0.79f, 88.0f, 88.0f, -1, -1 },
 	{ "MCLA steer right", ">", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::SteerRight, 0.195f, 0.79f, 88.0f, 88.0f, -1, -1 },
 	{ "MCLA hydraulics left", "HYD <", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.062f, 0.53f, 58.0f, 58.0f, CTRL_LEFT, CTRL_LTRIGGER },
@@ -332,6 +333,7 @@ const MCLAButtonDef g_menuButtons[] = {
 	{ "MCLA menu select", "SELECT", MCLAShape::RoundRect, false, MCLAGlyph::None, MCLARole::Keys, 0.440f, 0.90f, 76.0f, 40.0f, CTRL_SELECT, -1 },
 	{ "MCLA menu start", "START", MCLAShape::RoundRect, false, MCLAGlyph::None, MCLARole::StartToggle, 0.560f, 0.90f, 76.0f, 40.0f, CTRL_START, -1 },
 	{ "MCLA menu settings", "MENU", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Gear, 0.500f, 0.085f, 50.0f, 50.0f, -1, -1 },
+	{ "MCLA menu layout switch", "UI", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::StartToggle, 0.578f, 0.085f, 46.0f, 46.0f, -1, -1 },
 };
 
 }  // namespace
@@ -362,7 +364,7 @@ private:
 	float yres_;
 	UI::AnchorLayout *raceGroup_ = nullptr;
 	UI::AnchorLayout *menuGroup_ = nullptr;
-	bool menuMode_ = false;
+	bool menuMode_ = true;  // games boot to their menu first
 	bool pendingToggle_ = false;
 	bool steerLeftDown_ = false;
 	bool steerRightDown_ = false;
@@ -380,7 +382,7 @@ MCLAOverlayView::MCLAOverlayView(float xres, float yres, bool *pause, ControlMap
 
 	raceGroup_ = Add(new AnchorLayout(new LayoutParams(FILL_PARENT, FILL_PARENT)));
 	menuGroup_ = Add(new AnchorLayout(new LayoutParams(FILL_PARENT, FILL_PARENT)));
-	menuGroup_->SetVisibility(V_GONE);
+	raceGroup_->SetVisibility(V_GONE);  // MAIN_MENU layout is the initial one
 
 	for (const MCLAButtonDef &def : g_raceButtons) {
 		AddButton(raceGroup_, def);
