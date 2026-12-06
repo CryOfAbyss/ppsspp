@@ -650,6 +650,21 @@ static int DefaultBloomHack() {
 #endif
 }
 
+// PPSSPP Classic fork: upstream defaults anisotropic filtering to
+// 4 (16x) on every platform, arguing most low-end mobile GPUs do
+// not support it - but the target PowerVR GE8320 does (up to 16x),
+// so the C11 pays full texture-bandwidth cost for a feature the
+// real PSP does not even have. Default it Off on 32-bit ARM; the
+// setting stays fully available (worst case is softer distant
+// textures). Audit: stage33/OPTIMIZATION_AUDIT.md.
+static int DefaultAnisotropyLevel() {
+#if PPSSPP_ARCH(ARM)
+	return 0;
+#else
+	return 4;
+#endif
+}
+
 static int DefaultFrameSkip() {
 #if PPSSPP_ARCH(ARM)
 	return 1;
@@ -1074,7 +1089,7 @@ static constexpr ConfigSetting graphicsSettings[] = {
 #endif
 
 	// Most low-performance (and many high performance) mobile GPUs do not support aniso anyway so defaulting to 4 is fine.
-	ConfigSetting("AnisotropyLevel", SETTING(g_Config, iAnisotropyLevel), 4, CfgFlag::PER_GAME)
+	ConfigSetting("AnisotropyLevel", SETTING(g_Config, iAnisotropyLevel), &DefaultAnisotropyLevel, CfgFlag::PER_GAME)
 		.Label(I18NCat::GRAPHICS, "Anisotropic Filtering").Choices(anisotropyLevelNames).OnChanged(&OnGPUConfigChanged),
 	ConfigSetting("MultiSampleLevel", SETTING(g_Config, iMultiSampleLevel), 0, CfgFlag::PER_GAME)  // Number of samples is 1 << iMultiSampleLevel
 		.Label(I18NCat::GRAPHICS, "Antialiasing (MSAA)").Choices(msaaLevelNames).OnChanged(&OnRenderResizingChanged),
