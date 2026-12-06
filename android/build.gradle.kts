@@ -318,23 +318,32 @@ tasks.withType<JavaCompile> {
 // PNGs ship inside the APK, where the overlay will load them via VFS.
 tasks.register("unpackMclaUiAssets") {
 	doLast {
-		val packFile = rootProject.file("../mcla_ui/pack.b64")
-		if (packFile.exists()) {
-			val zipBytes = Base64.getMimeDecoder().decode(packFile.readText())
-			val destDir = rootProject.file("../assets")
-			ZipInputStream(zipBytes.inputStream()).use { zip ->
-				var entry = zip.nextEntry
-				while (entry != null) {
-					if (!entry.isDirectory) {
-						val outFile = File(destDir, entry.name)
-						outFile.parentFile.mkdirs()
-						outFile.outputStream().use { out -> zip.copyTo(out) }
-					}
-					zip.closeEntry()
-					entry = zip.nextEntry
+		// Anchor on this module's own directory (android/), whose parent
+		// is the repo root. (v1 used rootProject, which is NOT the
+		// android dir in this build, so the pack was silently skipped
+		// and the APK shipped without the art.)
+		val repoRoot = projectDir.parentFile
+		val packFile = File(repoRoot, "mcla_ui/pack.b64")
+		if (!packFile.exists()) {
+			throw GradleException("unpackMclaUiAssets: pack not found at ${packFile.absolutePath}")
+		}
+		val zipBytes = Base64.getMimeDecoder().decode(packFile.readText())
+		val destDir = File(repoRoot, "assets")
+		var count = 0
+		ZipInputStream(zipBytes.inputStream()).use { zip ->
+			var entry = zip.nextEntry
+			while (entry != null) {
+				if (!entry.isDirectory) {
+					val outFile = File(destDir, entry.name)
+					outFile.parentFile.mkdirs()
+					outFile.outputStream().use { out -> zip.copyTo(out) }
+					count++
 				}
+				zip.closeEntry()
+				entry = zip.nextEntry
 			}
 		}
+		println("unpackMclaUiAssets: unpacked $count files into ${destDir.absolutePath}")
 	}
 }
 
