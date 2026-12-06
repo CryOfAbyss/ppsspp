@@ -215,6 +215,66 @@ bool CreateSysDirectories() {
 			File::CreateEmptyFile(path / ".nomedia");
 		}
 	}
+
+	// PPSSPP Classic fork: bundle 60 FPS CWCheat patches for two of the
+	// target games, written into the Cheats folder when it is set up.
+	// Both ship disabled (_C0); the player enables them per game in the
+	// pause menu's Cheats screen. Existing files are never overwritten,
+	// so changes the player makes (the cheat screen writes the on/off
+	// state back to the file) survive app updates.
+	// Codes: PPSSPP forums 60 FPS master list (see STAGE4_NOTES.md).
+	{
+		struct BundledCheat {
+			const char *fileName;
+			std::string_view contents;
+		};
+		static const char juicedEliminatorCheats[] =
+			"// Bundled by PPSSPP Classic (Rebuild by CryOfAbyssTEAM): 60 FPS patch from the PPSSPP forums 60 FPS master list.\n"
+			"_S ULUS-10090\n"
+			"_G Juiced Eliminator [USA]\n"
+			"_C0 60 FPS\n"
+			"_L 0x201AEB74 0x00000000\n";
+		static const char mcLARemixCheats[] =
+			"// Bundled by PPSSPP Classic (Rebuild by CryOfAbyssTEAM): codes from the PPSSPP forums 60 FPS master list.\n"
+			"// Midnight Club L.A. Remix is a native 60 FPS game: \"60 FPS [Default]\" restores/forces the original 60 FPS values, \"30 FPS\" caps it for weak hardware.\n"
+			"_S ULUS-10383\n"
+			"_G Midnight Club L.A. Remix [USA]\n"
+			"_C0 60 FPS [Default]\n"
+			"_L 0xE005003C 0x10003800\n"
+			"_L 0x10003800 0x0000003C\n"
+			"_L 0x50003450 0x00000018\n"
+			"_L 0x00003804 0x00000000\n"
+			"_L 0x202ACFEC 0x0E2AB395\n"
+			"_L 0x202ACFF4 0x8F84A258\n"
+			"_C0 30 FPS\n"
+			"_L 0xE009001E 0x10003800\n"
+			"_L 0x10003800 0x0000001E\n"
+			"_L 0x20003804 0x0E2AB395\n"
+			"_L 0x20003808 0x00000000\n"
+			"_L 0x2000380C 0x0E2F232A\n"
+			"_L 0x20003810 0x00000000\n"
+			"_L 0x20003814 0x0A2AB3FE\n"
+			"_L 0x20003818 0x8F84A258\n"
+			"_L 0x202ACFEC 0x0A200E01\n"
+			"_L 0x202ACFF4 0x00000000\n";
+		static const BundledCheat bundledCheats[] = {
+			{ "ULUS10090.ini", juicedEliminatorCheats },
+			{ "ULUS10383.ini", mcLARemixCheats },
+		};
+		const Path cheatsDir = GetSysDirectory(DIRECTORY_CHEATS);
+		for (const BundledCheat &cheat : bundledCheats) {
+			const Path cheatPath = cheatsDir / cheat.fileName;
+			if (File::Exists(cheatPath)) {
+				continue;
+			}
+			FILE *f = File::OpenCFile(cheatPath, "wb");
+			if (f) {
+				fwrite(cheat.contents.data(), 1, cheat.contents.size(), f);
+				fclose(f);
+				INFO_LOG(Log::IO, "Wrote bundled cheat file '%s'", cheatPath.c_str());
+			}
+		}
+	}
 	return true;
 }
 

@@ -381,7 +381,11 @@ static constexpr ConfigSetting generalSettings[] = {
 	ConfigSetting("DisableHTTPS", SETTING(g_Config, bDisableHTTPS), false, CfgFlag::DONT_SAVE),
 	ConfigSetting("AutoLoadSaveState", SETTING(g_Config, iAutoLoadSaveState), 0, CfgFlag::PER_GAME)
 		.Label(I18NCat::SYSTEM, "Auto load savestate").Choices(autoLoadSaveStateNames),
-	ConfigSetting("EnableCheats", SETTING(g_Config, bEnableCheats), false, CfgFlag::PER_GAME | CfgFlag::REPORT)
+	// PPSSPP Classic fork: cheats system ON by default so the bundled
+	// cheat files (Stage 4) are reachable in the pause menu without
+	// hunting for this toggle. Every cheat itself still ships
+	// disabled (_C0) and must be ticked per game by the player.
+	ConfigSetting("EnableCheats", SETTING(g_Config, bEnableCheats), true, CfgFlag::PER_GAME | CfgFlag::REPORT)
 		.Label(I18NCat::SYSTEM, "Enable Cheats"),
 	ConfigSetting("EnablePlugins", SETTING(g_Config, bEnablePlugins), true, CfgFlag::PER_GAME | CfgFlag::REPORT)
 		.Label(I18NCat::SYSTEM, "Enable plugins"),
