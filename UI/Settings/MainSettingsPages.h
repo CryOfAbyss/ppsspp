@@ -32,6 +32,8 @@ void BuildGraphicsSettings(SettingsPage *page);
 void BuildControlsSettings(SettingsPage *page);
 void BuildAudioSettings(SettingsPage *page);
 void BuildNetworkingSettings(SettingsPage *page);
+// PPSSPP Classic fork: simplified multiplayer setup page (Indonesian).
+void BuildMultiplayerSettings(SettingsPage *page);
 void BuildToolsSettings(SettingsPage *page);
 void BuildVRSettings(SettingsPage *page);
 

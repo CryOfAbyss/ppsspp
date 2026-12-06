@@ -78,6 +78,7 @@ list(APPEND UISource
 	Settings/ControlsPage.cpp
 	Settings/AudioPage.cpp
 	Settings/NetworkingPage.cpp
+	Settings/MultiplayerPage.cpp
 	Settings/GeneralPage.cpp
 	Settings/SystemPage.cpp
 	Settings/ToolsPage.cpp
