@@ -681,6 +681,13 @@ static int DefaultGPUBackend() {
 		return (int)GPUBackend::VULKAN;
 	}
 #else
+#if PPSSPP_ARCH(ARM)
+	// PPSSPP Classic fork: 32-bit ARM is our low-end target (PowerVR GE8320
+	// and similar GPUs). Their Vulkan drivers are too unreliable - a real
+	// C11 on Android 11 defaulted to Vulkan and stuttered - so always start
+	// on OpenGL there. Users can still switch to Vulkan in Settings.
+	return (int)GPUBackend::OPENGL;
+#endif
 	// There are some newer devices that benefit from Vulkan as default, but are 32-bit. Example: Redmi 9A.
 	// Let's only allow the very newest generation though.
 	if (System_GetPropertyInt(SYSPROP_SYSTEMVERSION) >= 30) {
