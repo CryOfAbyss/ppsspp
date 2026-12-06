@@ -217,13 +217,15 @@ bool CreateSysDirectories() {
 		}
 	}
 
-	// PPSSPP Classic fork: bundle 60 FPS CWCheat patches for two of the
-	// target games, written into the Cheats folder when it is set up.
-	// Both ship disabled (_C0); the player enables them per game in the
-	// pause menu's Cheats screen. Existing files are never overwritten,
-	// so changes the player makes (the cheat screen writes the on/off
+	// PPSSPP Classic fork: bundle CWCheat files for the target games,
+	// written into the Cheats folder when it is set up. All ship
+	// disabled (_C0); the player enables them per game in the pause
+	// menu's Cheats screen. Existing files are never overwritten, so
+	// changes the player makes (the cheat screen writes the on/off
 	// state back to the file) survive app updates.
-	// Codes: PPSSPP forums 60 FPS master list (see STAGE4_NOTES.md).
+	// Codes: PPSSPP forums 60 FPS master list (see STAGE4_NOTES.md);
+	// the Juiced 2 [USA] file is owner-requested, from the public
+	// CWCheat database (etherealgames mirror / libretro cheat db).
 	{
 		struct BundledCheat {
 			const char *fileName;
@@ -258,9 +260,25 @@ bool CreateSysDirectories() {
 			"_L 0x20003818 0x8F84A258\n"
 			"_L 0x202ACFEC 0x0A200E01\n"
 			"_L 0x202ACFF4 0x00000000\n";
+		static const char juiced2USACheats[] =
+			"// Bundled by PPSSPP Classic (Rebuild by CryOfAbyssTEAM): owner-requested codes for Juiced 2 HIN [USA], from the public CWCheat database.\\n"
+			"// Cash writes the canonical profile cash slot with exactly 999999 (0x000F423F). The two NOS variants use different mechanisms; use the one that works.\\n"
+			"_S ULUS-10312\n"
+			"_G Juiced 2: Hot Import Nights [USA]\n"
+			"_C0 Cash 999,999\n"
+			"_L 0x21543D8C 0x000F423F\n"
+			"_C0 Unlimited NOS\n"
+			"_L 0x2020F29C 0x00000000\n"
+			"_C0 Unlimited NOS (Alt)\n"
+			"_L 0x20CB8ADC 0x75948456\n"
+			"_C0 99 Prototype Points\n"
+			"_L 0x21544334 0x00000063\n"
+			"_C0 99 Visual Points\n"
+			"_L 0x01544326 0x00000063\n";
 		static const BundledCheat bundledCheats[] = {
 			{ "ULUS10090.ini", juicedEliminatorCheats },
 			{ "ULUS10383.ini", mcLARemixCheats },
+			{ "ULUS10312.ini", juiced2USACheats },
 		};
 		const Path cheatsDir = GetSysDirectory(DIRECTORY_CHEATS);
 		for (const BundledCheat &cheat : bundledCheats) {
