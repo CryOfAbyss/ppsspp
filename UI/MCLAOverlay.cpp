@@ -26,6 +26,7 @@
 // will be swapped in later without changing the layout or input logic.
 
 #include <algorithm>
+#include <cmath>
 #include <functional>
 #include <string>
 #include <utility>
@@ -70,14 +71,33 @@ enum class MCLAGlyph {
 	CircleRing,   // drawn ring instead of a label (menu O / Circle)
 };
 
-// Draws a filled disc of radius r centered on (cx, cy). DrawBuffer::Circle
-// builds a ring between (radius - thickness/2) and (radius + thickness/2),
-// so radius = r/2 with thickness = r spans 0..r, i.e. a solid disc.
+// Draws a filled disc of radius r centered on (cx, cy), built from
+// horizontal strips of UIContext::FillRect. (v1 used DrawBuffer::Circle,
+// whose UV mapping sampled a transparent atlas texel at u_mul=0 - the
+// discs rendered nothing on device, leaving cross-shaped buttons.
+// FillRect with a solid-color Drawable is the proven path.)
 static void DrawFilledDisc(UIContext &dc, float cx, float cy, float r, uint32_t color) {
-	if (r <= 0.0f) {
+	if (r <= 0.0f || (color & 0xFF000000) == 0) {
 		return;
 	}
-	dc.Draw()->Circle(cx, cy, r * 0.5f, r, 48, 0.0f, color, 0.0f);
+	const int strips = 24;
+	const UI::Drawable drawable(color);
+	for (int i = 0; i < strips; i++) {
+		const float y0 = cy - r + (2.0f * r * (float)i) / (float)strips;
+		const float y1 = cy - r + (2.0f * r * (float)(i + 1)) / (float)strips;
+		const float dy = (y0 + y1) * 0.5f - cy;
+		const float half = std::sqrt(std::max(0.0f, r * r - dy * dy));
+		if (half > 0.0f) {
+			dc.FillRect(drawable, Bounds(cx - half, y0, 2.0f * half, (y1 - y0) + 0.5f));
+		}
+	}
+}
+
+// Draws a ring (used for the menu Circle glyph): an outer disc in the
+// ring color with an inner disc in the button's fill color on top.
+static void DrawRing(UIContext &dc, float cx, float cy, float r, uint32_t ringColor, uint32_t innerColor) {
+	DrawFilledDisc(dc, cx, cy, r, ringColor);
+	DrawFilledDisc(dc, cx, cy, r - 2.5f, innerColor);
 }
 
 // Draws a filled rounded rect (square corners replaced by quarter discs).
@@ -203,13 +223,17 @@ public:
 		switch (glyph_) {
 		case MCLAGlyph::SquareOutline: {
 			const float s = std::min(bounds_.w, bounds_.h) * 0.40f;
-			dc.Draw()->RectOutline(cx - s * 0.5f, cy - s * 0.5f, s, s, textColor);
-			dc.Draw()->RectOutline(cx - s * 0.5f + 1.0f, cy - s * 0.5f + 1.0f, s - 2.0f, s - 2.0f, textColor);
+			const float th = 2.5f;
+			const UI::Drawable bar(textColor);
+			dc.FillRect(bar, Bounds(cx - s * 0.5f, cy - s * 0.5f, s, th));
+			dc.FillRect(bar, Bounds(cx - s * 0.5f, cy + s * 0.5f - th, s, th));
+			dc.FillRect(bar, Bounds(cx - s * 0.5f, cy - s * 0.5f, th, s));
+			dc.FillRect(bar, Bounds(cx + s * 0.5f - th, cy - s * 0.5f, th, s));
 			break;
 		}
 		case MCLAGlyph::CircleRing: {
 			const float r = std::min(bounds_.w, bounds_.h) * 0.20f;
-			dc.Draw()->Circle(cx, cy, r, 2.5f, 40, 0.0f, textColor, 0.0f);
+			DrawRing(dc, cx, cy, r, textColor, fill);
 			break;
 		}
 		case MCLAGlyph::None:
@@ -280,8 +304,8 @@ const MCLAButtonDef g_raceButtons[] = {
 	{ "MCLA look back", "LOOK v", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.862f, 0.15f, 54.0f, 54.0f, CTRL_DOWN, -1 },
 	{ "MCLA look right", "LOOK >", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.924f, 0.15f, 54.0f, 54.0f, CTRL_RIGHT, -1 },
 	{ "MCLA settings", "MENU", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Gear, 0.500f, 0.085f, 50.0f, 50.0f, -1, -1 },
-	{ "MCLA steer left", "<", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::SteerLeft, 0.070f, 0.79f, 88.0f, 88.0f, -1, -1 },
-	{ "MCLA steer right", ">", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::SteerRight, 0.180f, 0.79f, 88.0f, 88.0f, -1, -1 },
+	{ "MCLA steer left", "<", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::SteerLeft, 0.085f, 0.79f, 88.0f, 88.0f, -1, -1 },
+	{ "MCLA steer right", ">", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::SteerRight, 0.195f, 0.79f, 88.0f, 88.0f, -1, -1 },
 	{ "MCLA hydraulics left", "HYD <", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.062f, 0.53f, 58.0f, 58.0f, CTRL_LEFT, CTRL_LTRIGGER },
 	{ "MCLA hydraulics right", "HYD >", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.168f, 0.53f, 58.0f, 58.0f, CTRL_RIGHT, CTRL_LTRIGGER },
 	{ "MCLA previous track", "<<", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.295f, 0.90f, 48.0f, 48.0f, CTRL_LEFT, CTRL_LTRIGGER },
@@ -293,7 +317,7 @@ const MCLAButtonDef g_raceButtons[] = {
 	{ "MCLA nitro", "NOS", MCLAShape::Circle, true, MCLAGlyph::None, MCLARole::Keys, 0.782f, 0.52f, 78.0f, 78.0f, CTRL_SQUARE, -1 },
 	{ "MCLA special ability", "ABILITY", MCLAShape::Circle, true, MCLAGlyph::None, MCLARole::Keys, 0.898f, 0.48f, 78.0f, 78.0f, CTRL_CIRCLE, -1 },
 	{ "MCLA brake pedal", "BRAKE", MCLAShape::Pedal, false, MCLAGlyph::None, MCLARole::Keys, 0.812f, 0.76f, 60.0f, 108.0f, CTRL_TRIANGLE, -1 },
-	{ "MCLA gas pedal", "GAS", MCLAShape::Pedal, true, MCLAGlyph::None, MCLARole::Keys, 0.922f, 0.73f, 60.0f, 124.0f, CTRL_CROSS, -1 },
+	{ "MCLA gas pedal", "GAS", MCLAShape::Pedal, true, MCLAGlyph::None, MCLARole::Keys, 0.905f, 0.73f, 60.0f, 124.0f, CTRL_CROSS, -1 },
 };
 
 const MCLAButtonDef g_menuButtons[] = {
