@@ -599,6 +599,12 @@ static int DefaultInternalResolution() {
 	if (System_GetPropertyInt(SYSPROP_DEVICE_TYPE) == DEVICE_TYPE_VR) {
 		return 4;
 	}
+#if PPSSPP_ARCH(ARM)
+	// PPSSPP Classic fork: 32-bit ARM devices are the low-end target
+	// (e.g. Helio G35 / PowerVR GE8320). 1x PSP resolution is the only
+	// sane default there; users can still raise it in Settings.
+	return 1;
+#endif
 	int longestDisplaySide = std::max(System_GetPropertyInt(SYSPROP_DISPLAY_XRES), System_GetPropertyInt(SYSPROP_DISPLAY_YRES));
 	int scale = longestDisplaySide >= 1000 ? 2 : 1;
 	INFO_LOG(Log::Config, "Longest display side: %d pixels. Choosing scale %d", longestDisplaySide, scale);
@@ -607,6 +613,25 @@ static int DefaultInternalResolution() {
 	return 2;
 #else
 	return 0;
+#endif
+}
+
+// PPSSPP Classic fork: on 32-bit ARM (low-end target devices), default to
+// frameskip 1 with Auto FrameSkip on so demanding games stay full-speed.
+// Everywhere else, keep the upstream behavior (no frameskip by default).
+static int DefaultFrameSkip() {
+#if PPSSPP_ARCH(ARM)
+	return 1;
+#else
+	return 0;
+#endif
+}
+
+static bool DefaultAutoFrameSkip() {
+#if PPSSPP_ARCH(ARM)
+	return true;
+#else
+	return false;
 #endif
 }
 
@@ -989,9 +1014,9 @@ static constexpr ConfigSetting graphicsSettings[] = {
 	ConfigSetting("AndroidHwScale", SETTING(g_Config, iAndroidHwScale), 0, CfgFlag::DEFAULT)
 		.Label(I18NCat::GRAPHICS, "Display Resolution (HW scaler)").Choices(androidHwScaleNames).OnChanged(&OnAndroidHwScaleChanged),
 	ConfigSetting("HighQualityDepth", SETTING(g_Config, bHighQualityDepth), true, CfgFlag::PER_GAME | CfgFlag::REPORT),
-	ConfigSetting("FrameSkip", SETTING(g_Config, iFrameSkip), 0, CfgFlag::PER_GAME | CfgFlag::REPORT)
+	ConfigSetting("FrameSkip", SETTING(g_Config, iFrameSkip), &DefaultFrameSkip, CfgFlag::PER_GAME | CfgFlag::REPORT)
 		.Label(I18NCat::GRAPHICS, "Frame Skipping").Choices(frameSkipNames),
-	ConfigSetting("AutoFrameSkip", SETTING(g_Config, bAutoFrameSkip), false, CfgFlag::PER_GAME | CfgFlag::REPORT)
+	ConfigSetting("AutoFrameSkip", SETTING(g_Config, bAutoFrameSkip), &DefaultAutoFrameSkip, CfgFlag::PER_GAME | CfgFlag::REPORT)
 		.Label(I18NCat::GRAPHICS, "Auto FrameSkip").OnChanged(&OnAutoFrameSkipChanged),
 	ConfigSetting("StereoRendering", SETTING(g_Config, bStereoRendering), false, CfgFlag::PER_GAME)
 		.Label(I18NCat::GRAPHICS, "Stereo rendering"),
