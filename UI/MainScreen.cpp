@@ -767,6 +767,7 @@ void MainScreen::OnLoadFile(UI::EventParams &e) {
 }
 
 void MainScreen::DrawBackground(UIContext &dc) {
+	using namespace UI;
 	// PPSSPP Classic fork: watermark at the bottom-left of the main screen.
 	// It must be drawn at screen level like this: views are scissored to
 	// their own bounds, so drawing it from the header's LogoView (whose
