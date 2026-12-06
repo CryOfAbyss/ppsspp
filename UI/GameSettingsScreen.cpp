@@ -143,7 +143,7 @@ static const PageDef pageDefs[] = {
 	// PPSSPP Classic fork: simplified multiplayer setup page, right after the
 	// stock Networking page (which stays untouched). The title is Indonesian
 	// on purpose; it falls back to the literal string in every language.
-	{ "GameSettingsMultiplayer", "Konfigurasi Multiplayer", "I_WIFI", nullptr, I18NCat::NETWORKING, &BuildMultiplayerSettings },
+	{ "GameSettingsMultiplayer", "Konfigurasi Multiplayer", "I_CHAT", nullptr, I18NCat::NETWORKING, &BuildMultiplayerSettings },
 	{ "GameSettingsTools", "Tools", "I_TOOLS", "tools", I18NCat::MAINSETTINGS, &BuildToolsSettings, nullptr, true },
 	{ "GameSettingsVR", "VR", "I_VR", nullptr, I18NCat::VR, &BuildVRSettings},
 };

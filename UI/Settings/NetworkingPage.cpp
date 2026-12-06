@@ -158,10 +158,15 @@ void BuildNetworkingSettings(SettingsPage *page) {
 		}
 	};
 
-	page->Setting(&g_Config.bEnableWlan).OnChange(requestLocalNetwork);
+	// PPSSPP Classic fork: hidden here - lives on the Konfigurasi Multiplayer page.
+	if (false) {
+		page->Setting(&g_Config.bEnableWlan).OnChange(requestLocalNetwork);
+	}
 
 	page->Header("Ad Hoc multiplayer");
 
+	// PPSSPP Classic fork: hidden here - lives on the Konfigurasi Multiplayer page.
+	if (false) {
 	page->Custom("Ad hoc server address", [host](UI::ViewGroup *parent) -> UI::View * {
 		auto n = GetI18NCategory(I18NCat::NETWORKING);
 		auto launchAdhocServerScreen = [host](UI::EventParams &) {
@@ -190,9 +195,11 @@ void BuildNetworkingSettings(SettingsPage *page) {
 		choice->OnClick.Add(launchAdhocServerScreen);
 		return choice;
 	});
+	}
 
 	AdhocServerListEntry serverEntry;
-	if (!AdhocServerNameIsCustom() && !g_Config.sProAdhocServer.empty() && AdhocGetServerByHost(g_Config.sProAdhocServer, &serverEntry)) {
+	// PPSSPP Classic fork: hidden here - lives on the Konfigurasi Multiplayer page.
+	if (false && !AdhocServerNameIsCustom() && !g_Config.sProAdhocServer.empty() && AdhocGetServerByHost(g_Config.sProAdhocServer, &serverEntry)) {
 		page->Custom("Server status: %1", [host, serverEntry](UI::ViewGroup *parent) -> UI::View * {
 			Choice *status = parent->Add(new Choice(ApplySafeSubstitutions(T(I18NCat::NETWORKING, "Server status: %1"), serverEntry.name)));
 			status->SetIconLeft(ImageID("I_INFO"));
@@ -207,11 +214,17 @@ void BuildNetworkingSettings(SettingsPage *page) {
 		return !PSP_IsInited();
 	}).Hint({ I18NCat::NETWORKING, "PacketRelayHint", "Available on servers that provide 'aemu_postoffice' packet relay, like socom.cc. Disable this for LAN or VPN play. Can be more reliable, but sometimes slower." });
 
-	page->Custom({ I18NCat::SYSTEM, "Nickname" }, [host](UI::ViewGroup *parent) {
-		return AddNicknameChoice(host, parent);
-	}).Hint("Try to pick a unique nickname for ad hoc play");
+	// PPSSPP Classic fork: hidden here - lives on the Konfigurasi Multiplayer page.
+	if (false) {
+		page->Custom({ I18NCat::SYSTEM, "Nickname" }, [host](UI::ViewGroup *parent) {
+			return AddNicknameChoice(host, parent);
+		}).Hint("Try to pick a unique nickname for ad hoc play");
+	}
 
-	page->Setting(&g_Config.bEnableAdhocServer).OnChange(requestLocalNetwork);
+	// PPSSPP Classic fork: hidden here - lives on the Konfigurasi Multiplayer page.
+	if (false) {
+		page->Setting(&g_Config.bEnableAdhocServer).OnChange(requestLocalNetwork);
+	}
 
 	page->Setting(&g_Config.bAdhocUseUdp).EnabledFunc([] {
 		return !PSP_IsInited();
@@ -279,7 +292,10 @@ void BuildNetworkingSettings(SettingsPage *page) {
 			wlanChannelChoice->HideChoice(i + 7);
 		}
 	});
-	page->Setting(&g_Config.iPortOffset).Hint("PortOffsetHint");
+	// PPSSPP Classic fork: hidden here - lives on the Konfigurasi Multiplayer page.
+	if (false) {
+		page->Setting(&g_Config.iPortOffset).Hint("PortOffsetHint");
+	}
 	page->Setting(&g_Config.iMinTimeout);
 	page->Setting(&g_Config.bForcedFirstConnect);
 	page->Setting(&g_Config.bAllowSpeedControlWhileConnected);
