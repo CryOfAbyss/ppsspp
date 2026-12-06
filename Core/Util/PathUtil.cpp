@@ -4,6 +4,7 @@
 #include "Common/File/Path.h"
 #include "Common/File/DirListing.h"
 #include "Common/File/FileUtil.h"
+#include "Common/File/VFS/VFS.h"
 #include "Common/StringUtils.h"
 #include "Common/System/System.h"
 #include "Common/Log.h"
@@ -272,6 +273,36 @@ bool CreateSysDirectories() {
 				fwrite(cheat.contents.data(), 1, cheat.contents.size(), f);
 				fclose(f);
 				INFO_LOG(Log::IO, "Wrote bundled cheat file '%s'", cheatPath.c_str());
+			}
+		}
+
+		// PPSSPP Classic fork: also place the owner's full CWCheat
+		// database (79 games, 235 cheats) in the Cheats folder as
+		// cheat.db - the exact path the cheat screen's "Import from
+		// PSP/Cheats/cheat.db" action reads (GetGlobalCheatFilePath in
+		// UI/CwCheatScreen.cpp), so every game in the database is one
+		// tap away with zero file management. The database ships as
+		// the APK asset assets/cheat.db (the repo assets/ folder is
+		// packaged into the APK); on Android the asset VFS is
+		// registered before NativeInit runs (android/jni/app-android.cpp),
+		// and CreateSysDirectories is only called from NativeInit's
+		// PostLoadConfig onwards, so g_VFS can read it here. On
+		// platforms without the asset this simply skips. Written only
+		// if missing, like the .ini files above: a database the player
+		// downloads in-app lands on this same path and must never be
+		// clobbered.
+		const Path cheatDbPath = cheatsDir / "cheat.db";
+		if (!File::Exists(cheatDbPath)) {
+			size_t cheatDbSize = 0;
+			uint8_t *cheatDbData = g_VFS.ReadFile("cheat.db", &cheatDbSize);
+			if (cheatDbData) {
+				FILE *f = File::OpenCFile(cheatDbPath, "wb");
+				if (f) {
+					fwrite(cheatDbData, 1, cheatDbSize, f);
+					fclose(f);
+					INFO_LOG(Log::IO, "Wrote bundled cheat database '%s'", cheatDbPath.c_str());
+				}
+				delete[] cheatDbData;
 			}
 		}
 	}
