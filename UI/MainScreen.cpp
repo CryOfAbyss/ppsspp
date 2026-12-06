@@ -335,9 +335,12 @@ public:
 			bounds_.y + logoImg->h + (tiny ? 8 : 6),
 			dc.GetTheme().infoStyle.fgColor);
 
-		// PPSSPP Classic fork: watermark at the top-right of the main screen.
-		dc.DrawText(*GetTextStyle(dc, TextSize::Small), "CryOfAbyssTEAM",
-			bounds_.x2() - 12, bounds_.y + 8, dc.GetTheme().infoStyle.fgColor, ALIGN_TOPRIGHT);
+		// PPSSPP Classic fork: watermark at the bottom-left of the main screen
+		// (the top-right is taken by the PPSSPP logo and hid it). Bright icy
+		// blue with a shadow so it stands out on the dark blue background.
+		const Bounds &screenBounds = dc.GetBounds();
+		dc.DrawTextShadow(*GetTextStyle(dc, TextSize::Small), "CryOfAbyssTEAM",
+			screenBounds.x + 14, screenBounds.y2() - 10, 0xFFBFE3F2, ALIGN_BOTTOMLEFT);
 	}
 
 	void GetContentDimensions(const UIContext &dc, float &w, float &h) const override {
