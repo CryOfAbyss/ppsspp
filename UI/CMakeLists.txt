@@ -104,6 +104,8 @@ list(APPEND UISource
 	TouchControlVisibilityScreen.cpp
 	GamepadEmu.h
 	GamepadEmu.cpp
+	MCLAOverlay.h
+	MCLAOverlay.cpp
 	JoystickHistoryView.h
 	JoystickHistoryView.cpp
 	LoadStateConfirmScreen.h

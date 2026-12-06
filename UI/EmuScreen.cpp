@@ -81,6 +81,7 @@ using namespace std::placeholders;
 
 #include "UI/BackgroundAudio.h"
 #include "UI/GamepadEmu.h"
+#include "UI/MCLAOverlay.h"
 #include "UI/PauseScreen.h"
 #include "UI/LoadStateConfirmScreen.h"
 #include "UI/MainScreen.h"
@@ -1304,7 +1305,15 @@ void EmuScreen::CreateViews() {
 
 	InitPadLayout(&touch, deviceOrientation, bounds.w, bounds.h);
 
-	root_ = CreatePadLayout(touch, bounds.w, bounds.h, &pauseTrigger_, &g_controlMapper);
+	// PPSSPP Classic fork (Stage 3.3): Midnight Club: L.A. Remix gets a
+	// custom touch overlay; every other game keeps the stock pad layout.
+	// Pre-boot this runs with an invalid paramSFO (stock layout), and
+	// bootComplete()'s RecreateViews() rebuilds us once DISC_ID is known.
+	if (IsMCLARemixGame()) {
+		root_ = CreateMCLAOverlay(bounds.w, bounds.h, &pauseTrigger_, &g_controlMapper);
+	} else {
+		root_ = CreatePadLayout(touch, bounds.w, bounds.h, &pauseTrigger_, &g_controlMapper);
+	}
 	if (g_Config.bShowDeveloperMenu) {
 		Button *devMenuButton = root_->Add(new Button(dev->T("DevMenu"), new AnchorLayoutParams(12, 12, NONE, NONE)));
 		devMenuButton->OnClick.Handle(this, &EmuScreen::OnDevTools);
