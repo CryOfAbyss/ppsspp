@@ -1,3 +1,6 @@
+import java.util.Base64
+import java.util.zip.ZipInputStream
+
 plugins {
 	id("com.android.application")
 	id("com.google.protobuf")
@@ -317,9 +320,9 @@ tasks.register("unpackMclaUiAssets") {
 	doLast {
 		val packFile = rootProject.file("../mcla_ui/pack.b64")
 		if (packFile.exists()) {
-			val zipBytes = java.util.Base64.getMimeDecoder().decode(packFile.readText())
+			val zipBytes = Base64.getMimeDecoder().decode(packFile.readText())
 			val destDir = rootProject.file("../assets")
-			java.util.zip.ZipInputStream(zipBytes.inputStream()).use { zip ->
+			ZipInputStream(zipBytes.inputStream()).use { zip ->
 				var entry = zip.nextEntry
 				while (entry != null) {
 					if (!entry.isDirectory) {
