@@ -212,6 +212,16 @@ void GameBrowser::LayoutChange(UI::EventParams &e) {
 }
 
 void GameBrowser::LastClick(UI::EventParams &e) {
+	// PPSSPP Classic fork: if a confirmation gate is installed for
+	// this button (the Games tab's "Download game" warning dialog),
+	// the link only opens when the gate accepts.
+	if (lastClickConfirm_) {
+		std::string link = lastLink_;
+		lastClickConfirm_([link]() {
+			System_LaunchUrl(LaunchUrlType::BROWSER_URL, link.c_str());
+		});
+		return;
+	}
 	System_LaunchUrl(LaunchUrlType::BROWSER_URL, lastLink_.c_str());
 }
 

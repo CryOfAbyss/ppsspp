@@ -58,6 +58,14 @@ public:
 		homePath_ = path;
 	}
 
+	// PPSSPP Classic fork: optional confirmation gate for the bottom
+	// link button (the one labelled lastText_). When set, LastClick
+	// runs the gate instead of opening the link directly; the gate
+	// opens the link only by invoking the accept callback it is given.
+	void SetLastClickConfirm(std::function<void(std::function<void()> onAccept)> confirm) {
+		lastClickConfirm_ = confirm;
+	}
+
 protected:
 	virtual bool HasSpecialFiles(std::vector<Path> &filenames);
 	virtual Path HomePath();
@@ -95,6 +103,8 @@ private:
 	BrowseFlags browseFlags_;
 	std::string lastText_;
 	std::string lastLink_;
+	// PPSSPP Classic fork: see SetLastClickConfirm.
+	std::function<void(std::function<void()> onAccept)> lastClickConfirm_;
 
 	ViewSearch search_{};
 

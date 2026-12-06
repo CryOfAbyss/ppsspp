@@ -475,7 +475,23 @@ void MainScreen::CreateViews() {
 
 	Button *focusButton = nullptr;
 	if (hasStorageAccess) {
-		CreateBrowserTab(Path(g_Config.currentDirectory), "Games", "How to get games", getGamesUri, BrowseFlags::STANDARD, &g_Config.iGameBrowserView2, &g_Config.fGameListScrollPosition);
+		// PPSSPP Classic fork: the Games tab's link button is labelled
+		// "Download game" (was "How to get games") and is gated behind
+		// a warning dialog: the getgames page only opens after the
+		// user accepts that this app ships no games and that only
+		// Redump dumps of legally owned games may be used.
+		GameBrowser *gamesBrowser = CreateBrowserTab(Path(g_Config.currentDirectory), "Games", "Download game", getGamesUri, BrowseFlags::STANDARD, &g_Config.iGameBrowserView2, &g_Config.fGameListScrollPosition);
+		ScreenManager *sm = screenManager();
+		gamesBrowser->SetLastClickConfirm([sm](std::function<void()> onAccept) {
+			sm->push(new UI::MessagePopupScreen("Download game",
+				"This app does not include any games.\nOnly use Redump-verified dumps of games you legally own.\nDownloading games you do not own is piracy.",
+				"Accept", "Decline",
+				[onAccept](bool accepted) {
+					if (accepted) {
+						onAccept();
+					}
+				}));
+		});
 		// PPSSPP Classic fork: no Homebrew & Demos tab on the main screen
 		// (Stage 3.2 condensed menu: Games / Settings / Exit). Homebrew
 		// games are normal files and still show up in the Games tab.
