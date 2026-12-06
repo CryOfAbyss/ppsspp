@@ -603,6 +603,13 @@ static bool CPU_Init(FileLoader *fileLoader, IdentifiedFileType type, std::strin
 	g_fileLoggingWasEnabled = g_logManager.GetOutputsEnabled() & LogOutput::File;
 	g_logManager.EnableOutput(LogOutput::File, g_Config.bEnableFileLogging || g_fileLoggingWasEnabled);
 
+	// PPSSPP Classic fork: session banner for the auto log. The file is
+	// opened in append mode, so each game boot adds one of these lines,
+	// identifying the fork and the exact build a log was sent from.
+	if (g_logManager.GetOutputsEnabled() & LogOutput::File) {
+		NOTICE_LOG(Log::Boot, "=== CryOfAbyssTEAM auto log: PPSSPP %s (Rebuild by CryOfAbyssTEAM) ===", PPSSPP_GIT_VERSION);
+	}
+
 	if ((g_logManager.GetOutputsEnabled() & LogOutput::File) && !g_logManager.GetLogFilePath().empty()) {
 		auto dev = GetI18NCategory(I18NCat::DEVELOPER);
 

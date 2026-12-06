@@ -346,7 +346,10 @@ static constexpr ConfigSetting generalSettings[] = {
 	ConfigSetting("FirstRun", SETTING(g_Config, bFirstRun), true, CfgFlag::DEFAULT),
 	ConfigSetting("RunCount", SETTING(g_Config, iRunCount), 0, CfgFlag::DEFAULT),
 	ConfigSetting("Enable Logging", SETTING(g_Config, bEnableLogging), true, CfgFlag::PER_GAME),
-	ConfigSetting("FileLogging", SETTING(g_Config, bEnableFileLogging), false, CfgFlag::PER_GAME)
+	// PPSSPP Classic fork: file logging ON by default, so the app always
+	// writes an auto log (see UI/NativeApp.cpp for the path and
+	// Core/System.cpp for the session banner).
+	ConfigSetting("FileLogging", SETTING(g_Config, bEnableFileLogging), true, CfgFlag::PER_GAME)
 		.Label(I18NCat::DEVELOPER, "Log to file"),
 	ConfigSetting("AutoRun", SETTING(g_Config, bAutoRun), true, CfgFlag::DEFAULT),
 	ConfigSetting("IgnoreBadMemAccess", SETTING(g_Config, bIgnoreBadMemAccess), true, CfgFlag::DEFAULT)

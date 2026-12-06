@@ -285,7 +285,8 @@ bool SwitchMemstickFolderTo(Path newMemstickFolder) {
 	// once, so without this a first run that picks the folder had flash0 at "/PSP/NAND" until restarted.
 	const bool nandInMemstick = g_Config.nandRootDirectory == GetSysDirectory(DIRECTORY_NAND);
 	// The same for the log file, unless --log put it elsewhere.
-	const bool logInMemstick = g_logManager.GetLogFilePath() == GetSysDirectory(DIRECTORY_DUMP) / "log.txt";
+	// PPSSPP Classic fork: default log path changed in UI/NativeApp.cpp.
+	const bool logInMemstick = g_logManager.GetLogFilePath() == GetSysDirectory(DIRECTORY_SYSTEM) / "CryOfAbyssTEAM.log";
 
 	// Save so the settings, at least, are transferred.
 	g_Config.memStickDirectory = newMemstickFolder;
@@ -293,7 +294,7 @@ bool SwitchMemstickFolderTo(Path newMemstickFolder) {
 		g_Config.nandRootDirectory = GetSysDirectory(DIRECTORY_NAND);
 	}
 	if (logInMemstick) {
-		g_logManager.SetFileLogPath(GetSysDirectory(DIRECTORY_DUMP) / "log.txt");
+		g_logManager.SetFileLogPath(GetSysDirectory(DIRECTORY_SYSTEM) / "CryOfAbyssTEAM.log");
 	}
 	g_Config.SetSearchPath(GetSysDirectory(DIRECTORY_SYSTEM));
 	g_Config.UpdateIniLocation();
