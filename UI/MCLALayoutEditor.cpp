@@ -32,6 +32,8 @@
 #include "Common/Data/Text/I18n.h"
 #include "Common/Math/math_util.h"
 #include "Common/UI/Context.h"
+#include "Common/UI/ScreenManager.h"
+#include "Common/UI/ScrollView.h"
 #include "Common/UI/TabHolder.h"
 #include "Common/UI/View.h"
 #include "Common/UI/ViewGroup.h"
