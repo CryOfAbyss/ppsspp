@@ -74,6 +74,9 @@
 // PPSSPP Classic fork: MC L.A. Remix overlay + its layout editor.
 #include "UI/MCLAOverlay.h"
 #include "UI/MCLALayoutEditor.h"
+// PPSSPP Classic fork: Juiced 2 overlay + its layout editor.
+#include "UI/JU2Overlay.h"
+#include "UI/JU2LayoutEditor.h"
 #include "UI/BackgroundAudio.h"
 #include "UI/MiscViews.h"
 #include "UI/AdhocServerScreen.h"
@@ -819,6 +822,16 @@ void GamePauseScreen::CreateViews() {
 			});
 			mainGroup->Add(new Choice("Edit MC L.A. Remix MENU layout", ImageID("I_CONTROLLER")))->OnClick.Add([this](UI::EventParams &) -> void {
 				screenManager()->push(new MCLALayoutEditorScreen(gamePath_, MCLALayoutGroup::Menu));
+			});
+		}
+		// PPSSPP Classic fork: layout editors for the Juiced 2 custom
+		// overlay, only while that game (ULUS10312) is running.
+		if (IsJuiced2Game()) {
+			mainGroup->Add(new Choice("Edit Juiced 2 RACE layout", ImageID("I_CONTROLLER")))->OnClick.Add([this](UI::EventParams &) -> void {
+				screenManager()->push(new JU2LayoutEditorScreen(gamePath_, JU2LayoutGroup::Race));
+			});
+			mainGroup->Add(new Choice("Edit Juiced 2 MENU layout", ImageID("I_CONTROLLER")))->OnClick.Add([this](UI::EventParams &) -> void {
+				screenManager()->push(new JU2LayoutEditorScreen(gamePath_, JU2LayoutGroup::Menu));
 			});
 		}
 	}

@@ -347,7 +347,39 @@ tasks.register("unpackMclaUiAssets") {
 	}
 }
 
-tasks.named("preBuild") { dependsOn("unpackMclaUiAssets") }
+// PPSSPP Classic fork: same treatment for the Juiced 2 HIN button art
+// (ju2_ui/pack.b64 in the repo root) - unpacked into assets/ju2_ui/ so
+// the Juiced 2 overlay can load the PNGs via VFS.
+tasks.register("unpackJu2UiAssets") {
+	doLast {
+		// Anchor on this module's own directory (android/), whose parent
+		// is the repo root (same fix as unpackMclaUiAssets).
+		val repoRoot = projectDir.parentFile
+		val packFile = File(repoRoot, "ju2_ui/pack.b64")
+		if (!packFile.exists()) {
+			throw GradleException("unpackJu2UiAssets: pack not found at ${packFile.absolutePath}")
+		}
+		val zipBytes = Base64.getMimeDecoder().decode(packFile.readText())
+		val destDir = File(repoRoot, "assets")
+		var count = 0
+		ZipInputStream(zipBytes.inputStream()).use { zip ->
+			var entry = zip.nextEntry
+			while (entry != null) {
+				if (!entry.isDirectory) {
+					val outFile = File(destDir, entry.name)
+					outFile.parentFile.mkdirs()
+					outFile.outputStream().use { out -> zip.copyTo(out) }
+					count++
+				}
+				zip.closeEntry()
+				entry = zip.nextEntry
+			}
+		}
+		println("unpackJu2UiAssets: unpacked $count files into ${destDir.absolutePath}")
+	}
+}
+
+tasks.named("preBuild") { dependsOn("unpackMclaUiAssets", "unpackJu2UiAssets") }
 
 // PPSSPP Classic fork: name the built APK file after the rebuild,
 // so downloads are recognizable (the workflow packages *.apk by

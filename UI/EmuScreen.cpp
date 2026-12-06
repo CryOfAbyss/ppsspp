@@ -82,6 +82,7 @@ using namespace std::placeholders;
 #include "UI/BackgroundAudio.h"
 #include "UI/GamepadEmu.h"
 #include "UI/MCLAOverlay.h"
+#include "UI/JU2Overlay.h"
 #include "UI/PauseScreen.h"
 #include "UI/LoadStateConfirmScreen.h"
 #include "UI/MainScreen.h"
@@ -1311,6 +1312,9 @@ void EmuScreen::CreateViews() {
 	// bootComplete()'s RecreateViews() rebuilds us once DISC_ID is known.
 	if (IsMCLARemixGame()) {
 		root_ = CreateMCLAOverlay(bounds.w, bounds.h, &pauseTrigger_, &g_controlMapper);
+	} else if (IsJuiced2Game()) {
+		// PPSSPP Classic fork: Juiced 2 HIN (USA) gets its own overlay.
+		root_ = CreateJU2Overlay(bounds.w, bounds.h, &pauseTrigger_, &g_controlMapper);
 	} else {
 		root_ = CreatePadLayout(touch, bounds.w, bounds.h, &pauseTrigger_, &g_controlMapper);
 	}

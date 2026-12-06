@@ -109,6 +109,10 @@ list(APPEND UISource
 	MCLAOverlay.cpp
 	MCLALayoutEditor.h
 	MCLALayoutEditor.cpp
+	JU2Overlay.h
+	JU2Overlay.cpp
+	JU2LayoutEditor.h
+	JU2LayoutEditor.cpp
 	JoystickHistoryView.h
 	JoystickHistoryView.cpp
 	LoadStateConfirmScreen.h
