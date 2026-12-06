@@ -637,6 +637,19 @@ static bool DefaultVSync() {
 #endif
 }
 
+// PPSSPP Classic fork: "Lower resolution for effects" (BloomHack) renders
+// bloom-type effects at a reduced resolution - a real, visible speedup on
+// weak GPUs with minimal quality loss at the Safe level. It was part of
+// the accepted field profile for the target C11 (MC3 at ~80% speed), so
+// default it to Safe (1) on 32-bit ARM; Off elsewhere, as upstream.
+static int DefaultBloomHack() {
+#if PPSSPP_ARCH(ARM)
+	return 1;
+#else
+	return 0;
+#endif
+}
+
 static int DefaultFrameSkip() {
 #if PPSSPP_ARCH(ARM)
 	return 1;
@@ -1106,7 +1119,7 @@ static constexpr ConfigSetting graphicsSettings[] = {
 		.Label(I18NCat::GRAPHICS, "VSync"),
 	ConfigSetting("LowLatencyPresent", SETTING(g_Config, bLowLatencyPresent), false, CfgFlag::PER_GAME)
 		.Label(I18NCat::GRAPHICS, "Low latency display"),
-	ConfigSetting("BloomHack", SETTING(g_Config, iBloomHack), 0, CfgFlag::PER_GAME | CfgFlag::REPORT)
+	ConfigSetting("BloomHack", SETTING(g_Config, iBloomHack), &DefaultBloomHack, CfgFlag::PER_GAME | CfgFlag::REPORT)
 		.Label(I18NCat::GRAPHICS, "Lower resolution for effects").Choices(bloomHackNames),
 
 	ConfigSetting("TextureShader", SETTING(g_Config, sTextureShaderName), "Off", CfgFlag::PER_GAME),
