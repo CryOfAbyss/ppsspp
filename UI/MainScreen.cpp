@@ -335,12 +335,6 @@ public:
 			bounds_.y + logoImg->h + (tiny ? 8 : 6),
 			dc.GetTheme().infoStyle.fgColor);
 
-		// PPSSPP Classic fork: watermark at the bottom-left of the main screen
-		// (the top-right is taken by the PPSSPP logo and hid it). Bright icy
-		// blue with a shadow so it stands out on the dark blue background.
-		const Bounds &screenBounds = dc.GetBounds();
-		dc.DrawTextShadow(*GetTextStyle(dc, TextSize::Small), "CryOfAbyssTEAM",
-			screenBounds.x + 14, screenBounds.y2() - 10, 0xFFBFE3F2, ALIGN_BOTTOMLEFT);
 	}
 
 	void GetContentDimensions(const UIContext &dc, float &w, float &h) const override {
@@ -773,6 +767,16 @@ void MainScreen::OnLoadFile(UI::EventParams &e) {
 }
 
 void MainScreen::DrawBackground(UIContext &dc) {
+	// PPSSPP Classic fork: watermark at the bottom-left of the main screen.
+	// It must be drawn at screen level like this: views are scissored to
+	// their own bounds, so drawing it from the header's LogoView (whose
+	// bounds are the logo area) clipped it away entirely (run #7 check).
+	// Bright icy blue with a shadow, standing out on the dark background.
+	const Bounds &screenBounds = dc.GetBounds();
+	dc.DrawTextShadow(*GetTextStyle(dc, TextSize::Small), "CryOfAbyssTEAM",
+		screenBounds.x + 14, screenBounds.y2() - 10, 0xFFBFE3F2, ALIGN_BOTTOMLEFT);
+	dc.Flush();
+
 	if (highlightedBackgrounds_.empty()) {
 		return;
 	}
