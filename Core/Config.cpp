@@ -619,6 +619,17 @@ static int DefaultInternalResolution() {
 // PPSSPP Classic fork: on 32-bit ARM (low-end target devices), default to
 // frameskip 1 with Auto FrameSkip on so demanding games stay full-speed.
 // Everywhere else, keep the upstream behavior (no frameskip by default).
+// PPSSPP Classic fork: VSync on can strangle weak GPUs (field report: on
+// the target C11, VSync + duplicate-frame rendering held a light game at
+// 70% speed; turning VSync off restored 99%). Default it off on 32-bit ARM.
+static bool DefaultVSync() {
+#if PPSSPP_ARCH(ARM)
+	return false;
+#else
+	return true;
+#endif
+}
+
 static int DefaultFrameSkip() {
 #if PPSSPP_ARCH(ARM)
 	return 1;
@@ -1084,7 +1095,7 @@ static constexpr ConfigSetting graphicsSettings[] = {
 	ConfigSetting("TexDeposterize", SETTING(g_Config, bTexDeposterize), false, CfgFlag::PER_GAME | CfgFlag::REPORT)
 		.Label(I18NCat::GRAPHICS, "Deposterize"),
 	ConfigSetting("TexHardwareScaling", SETTING(g_Config, bTexHardwareScaling), false, CfgFlag::PER_GAME | CfgFlag::REPORT),
-	ConfigSetting("VerticalSync", SETTING(g_Config, bVSync), true, CfgFlag::PER_GAME)
+	ConfigSetting("VerticalSync", SETTING(g_Config, bVSync), &DefaultVSync, CfgFlag::PER_GAME)
 		.Label(I18NCat::GRAPHICS, "VSync"),
 	ConfigSetting("LowLatencyPresent", SETTING(g_Config, bLowLatencyPresent), false, CfgFlag::PER_GAME)
 		.Label(I18NCat::GRAPHICS, "Low latency display"),
