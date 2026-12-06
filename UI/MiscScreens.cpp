@@ -529,6 +529,10 @@ void LogoScreen::DrawForeground(UIContext &dc) {
 	dc.DrawText(dc.GetTheme().uiFont, apiName, bounds.centerX(), startY + 200, textColor, ALIGN_CENTER);
 #endif
 
+	// PPSSPP Classic fork: rebuild credit below the upstream credits
+	// (requested by the user; upstream credit lines above stay untouched).
+	dc.DrawText(dc.GetTheme().uiFont, "Rebuild by CryOfAbyssTEAM", bounds.centerX(), startY + 240, textColor, ALIGN_CENTER);
+
 	dc.Flush();
 }
 
