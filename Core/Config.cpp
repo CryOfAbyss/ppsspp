@@ -472,7 +472,7 @@ static constexpr ConfigSetting generalSettings[] = {
 		.Label(I18NCat::SYSTEM, "Ask for exit confirmation after seconds").Range(0, 1200).Units("seconds").ZeroLabel("Off"),
 
 #if PPSSPP_PLATFORM(ANDROID) || PPSSPP_PLATFORM(IOS)
-	ConfigSetting("ScreenRotation", SETTING(g_Config, iScreenRotation), ROTATION_AUTO, CfgFlag::DEFAULT),
+	ConfigSetting("ScreenRotation", SETTING(g_Config, iScreenRotation), ROTATION_LOCKED_HORIZONTAL, CfgFlag::DEFAULT), // PPSSPP Classic fork: whole app starts in landscape (user decision); still changeable in Settings
 #endif
 
 	ConfigSetting("BackgroundAnimation", SETTING(g_Config, iBackgroundAnimation), (int)BackgroundAnimation::WAVE, CfgFlag::DEFAULT)

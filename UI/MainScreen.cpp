@@ -336,6 +336,10 @@ public:
 			dc.GetTheme().infoStyle.fgColor);
 	}
 
+	// PPSSPP Classic fork: watermark at the top-right of the main screen.
+	dc.DrawText(*GetTextStyle(dc, TextSize::Small), "CryOfAbyssTEAM",
+		bounds_.x2() - 12, bounds_.y + 8, dc.GetTheme().infoStyle.fgColor, ALIGN_TOPRIGHT);
+
 	void GetContentDimensions(const UIContext &dc, float &w, float &h) const override {
 		const AtlasImage *iconImg = dc.Draw()->GetAtlas()->getImage(GetIconID());
 		w = iconImg->w;
