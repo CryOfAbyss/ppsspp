@@ -653,12 +653,13 @@ static int DefaultBloomHack() {
 // PPSSPP Classic fork: upstream defaults anisotropic filtering to
 // 4 (16x) on every platform, arguing most low-end mobile GPUs do
 // not support it - but the target PowerVR GE8320 does (up to 16x),
-// so the C11 pays full texture-bandwidth cost for a feature the
-// real PSP does not even have. Default it Off on 32-bit ARM; the
-// setting stays fully available (worst case is softer distant
-// textures). Audit: stage33/OPTIMIZATION_AUDIT.md.
+// so weak phones pay full texture-bandwidth cost for a feature
+// the real PSP does not even have. Default it Off on ARM builds
+// (32-bit and 64-bit alike, per the owner's "optimize everything"
+// instruction); the setting stays fully available (worst case is
+// softer distant textures). Audit: stage33/OPTIMIZATION_AUDIT.md.
 static int DefaultAnisotropyLevel() {
-#if PPSSPP_ARCH(ARM)
+#if PPSSPP_ARCH(ARM) || PPSSPP_ARCH(ARM64)
 	return 0;
 #else
 	return 4;
