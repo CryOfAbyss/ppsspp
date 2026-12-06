@@ -153,12 +153,17 @@ bool MCLAButton::Touch(const TouchInput &input) {
 		if (down) {
 			if (keyCodes_.size() == 2) {
 				// Combo (e.g. D-Pad + L): the game checks for the
-				// direction while the modifier is ALREADY held, so
-				// send the modifier now and the main code next
-				// frame (see Update). Sending both in the same
-				// instant made << / >> track-skip a no-op.
+				// direction while the modifier is ALREADY held. The
+				// v1 one-frame stagger still left << / >> track-skip
+				// dead (owner report, run #17), so the chord is now
+				// delivered wide by the state machine in Update:
+				// modifier down here, main code a few frames later,
+				// and the main code stays down for a minimum span
+				// even if the tap itself is shorter than that.
 				controlMapper_->PSPKey(DEVICE_ID_TOUCH, keyCodes_[1], KeyInputFlags::DOWN);
-				pendingCode_ = keyCodes_[0];
+				comboStage_ = 1;
+				comboFrames_ = 0;
+				comboReleased_ = false;
 			} else {
 				for (int code : keyCodes_) {
 					controlMapper_->PSPKey(DEVICE_ID_TOUCH, code, KeyInputFlags::DOWN);
@@ -166,12 +171,10 @@ bool MCLAButton::Touch(const TouchInput &input) {
 			}
 		} else {
 			if (keyCodes_.size() == 2) {
-				if (pendingCode_ >= 0) {
-					pendingCode_ = -1;  // released before the staggered code fired
-				} else {
-					controlMapper_->PSPKey(DEVICE_ID_TOUCH, keyCodes_[0], KeyInputFlags::UP);
-				}
-				controlMapper_->PSPKey(DEVICE_ID_TOUCH, keyCodes_[1], KeyInputFlags::UP);
+				// The state machine in Update finishes the chord
+				// (main UP, then modifier UP) once the minimum hold
+				// has elapsed; nothing is released here.
+				comboReleased_ = true;
 			} else {
 				for (int code : keyCodes_) {
 					controlMapper_->PSPKey(DEVICE_ID_TOUCH, code, KeyInputFlags::UP);
@@ -187,9 +190,24 @@ bool MCLAButton::Touch(const TouchInput &input) {
 
 void MCLAButton::Update() {
 	UI::View::Update();
-	if (pendingCode_ >= 0) {
-		controlMapper_->PSPKey(DEVICE_ID_TOUCH, pendingCode_, KeyInputFlags::DOWN);
-		pendingCode_ = -1;
+	// PPSSPP Classic fork: combo delivery state machine. Lead-in:
+	// hold the modifier alone for a few frames so the game clearly
+	// sees it held; then press the main code and keep it down for a
+	// minimum span (a quick tap must still register as a real press).
+	if (comboStage_ == 1) {
+		if (++comboFrames_ >= 3) {
+			controlMapper_->PSPKey(DEVICE_ID_TOUCH, keyCodes_[0], KeyInputFlags::DOWN);
+			comboStage_ = 2;
+			comboFrames_ = 0;
+		}
+	} else if (comboStage_ == 2) {
+		comboFrames_++;
+		if (comboReleased_ && comboFrames_ >= 5) {
+			controlMapper_->PSPKey(DEVICE_ID_TOUCH, keyCodes_[0], KeyInputFlags::UP);
+			controlMapper_->PSPKey(DEVICE_ID_TOUCH, keyCodes_[1], KeyInputFlags::UP);
+			comboStage_ = 0;
+			comboReleased_ = false;
+		}
 	}
 }
 

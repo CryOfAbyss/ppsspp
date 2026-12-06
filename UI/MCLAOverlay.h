@@ -152,7 +152,12 @@ private:
 	float width_;
 	float height_;
 	std::vector<int> keyCodes_;
-	int pendingCode_ = -1;
+	// PPSSPP Classic fork: combo delivery state machine (see Touch /
+	// Update in the .cpp): stage 1 = modifier held, lead-in running;
+	// stage 2 = main code held, waiting out the minimum hold.
+	int comboStage_ = 0;
+	int comboFrames_ = 0;
+	bool comboReleased_ = false;
 	std::string texPath_;
 	std::unique_ptr<ManagedTexture> tex_;
 	ControlMapper *controlMapper_;
