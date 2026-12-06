@@ -307,3 +307,32 @@ tasks.withType<JavaCompile> {
 	options.compilerArgs.addAll(listOf("-Xlint:deprecation"))
 }
 */
+
+// PPSSPP Classic fork (Stage 3.3 v2 prep): the MC L.A. Remix button art
+// is stored in the repo as base64 text (mcla_ui/pack.b64 in the repo
+// root) because the fork's contribution pipe cannot carry binary files.
+// Unpack it into assets/mcla_ui/ before the asset merge step so the
+// PNGs ship inside the APK, where the overlay will load them via VFS.
+tasks.register("unpackMclaUiAssets") {
+	doLast {
+		val packFile = rootProject.file("../mcla_ui/pack.b64")
+		if (packFile.exists()) {
+			val zipBytes = java.util.Base64.getMimeDecoder().decode(packFile.readText())
+			val destDir = rootProject.file("../assets")
+			java.util.zip.ZipInputStream(zipBytes.inputStream()).use { zip ->
+				var entry = zip.nextEntry
+				while (entry != null) {
+					if (!entry.isDirectory) {
+						val outFile = File(destDir, entry.name)
+						outFile.parentFile.mkdirs()
+						outFile.outputStream().use { out -> zip.copyTo(out) }
+					}
+					zip.closeEntry()
+					entry = zip.nextEntry
+				}
+			}
+		}
+	}
+}
+
+tasks.named("preBuild") { dependsOn("unpackMclaUiAssets") }
