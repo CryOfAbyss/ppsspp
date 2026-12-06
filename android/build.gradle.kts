@@ -348,3 +348,15 @@ tasks.register("unpackMclaUiAssets") {
 }
 
 tasks.named("preBuild") { dependsOn("unpackMclaUiAssets") }
+
+// PPSSPP Classic fork: name the built APK file after the rebuild,
+// so downloads are recognizable (the workflow packages *.apk by
+// glob, so the rename is safe). The app name on the phone is not
+// affected - this is only the file name.
+androidComponents {
+	onVariants { variant ->
+		for (output in variant.outputs) {
+			output.outputFileName.set("PPSSPP-Rebuild-by-CryOfAbyssTEAM.apk")
+		}
+	}
+}
