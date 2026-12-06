@@ -614,7 +614,9 @@ void CreditsScreen::CreateDialogViews(UI::ViewGroup *parent) {
 	}
 
 	int rightYOffset = 0;
-	if (!System_GetPropertyBool(SYSPROP_APP_GOLD)) {
+	// PPSSPP Classic fork: the About screen's Buy PPSSPP Gold button
+	// is hidden in this rebuild (owner request).
+	if (false && !System_GetPropertyBool(SYSPROP_APP_GOLD)) {
 		ScreenManager *sm = screenManager();
 		Choice *gold = new Choice(mm->T("Buy PPSSPP Gold"));
 		gold->SetIconRight(ImageID("I_ICON_GOLD"), 0.5f);

@@ -366,7 +366,10 @@ void MainScreen::CreateMainButtons(UI::LinearLayout *parent, bool portrait) {
 	using namespace UI;
 	auto mm = GetI18NCategory(I18NCat::MAINMENU);
 	auto di = GetI18NCategory(I18NCat::DIALOG);
-	const bool showGold = System_GetPropertyInt(SYSPROP_DEVICE_TYPE) != DEVICE_TYPE_VR;
+	// PPSSPP Classic fork: never show the Buy PPSSPP Gold button in
+	// this rebuild (owner request) - covers both the portrait icon
+	// button and the landscape menu entry below.
+	const bool showGold = false;
 	// Previously we hid the gold button when you already had gold, by setting showGold to this:
 	// !System_GetPropertyBool(SYSPROP_APP_GOLD) && (System_GetPropertyInt(SYSPROP_DEVICE_TYPE) != DEVICE_TYPE_VR);
 
