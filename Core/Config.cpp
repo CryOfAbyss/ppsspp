@@ -1730,6 +1730,8 @@ static const ConfigSectionMeta g_sectionMeta[] = {
 	{ &g_Config.displayLayoutPortrait, displayLayoutSettings, ARRAY_SIZE(displayLayoutSettings), "DisplayLayout.Portrait"},  // These we don't want to read from the old settings, since for most people, those settings will be bad.
 	{ &g_Config.touchControlsLandscape, touchControlSettings, ARRAY_SIZE(touchControlSettings), "TouchControls.Landscape", "Control" },  // We read the old settings from [Control], since most people played in landscape before.
 	{ &g_Config.touchControlsPortrait, touchControlSettings, ARRAY_SIZE(touchControlSettings), "TouchControls.Portrait"},  // These we don't want to read from the old settings, since for most people, those settings will be bad.
+	{ &g_Config.touchControls2Landscape, touchControlSettings, ARRAY_SIZE(touchControlSettings), "TouchControls2.Landscape" },  // PPSSPP Classic fork: second touch layout, same keys, own sections.
+	{ &g_Config.touchControls2Portrait, touchControlSettings, ARRAY_SIZE(touchControlSettings), "TouchControls2.Portrait" },
 	{ &g_Config.gestureControls[0], gestureControlSettings, ARRAY_SIZE(gestureControlSettings), "GestureControls.Left", "General"},  // We read the old settings from [General], since most of them used to be there (except the analog stuff).
 	{ &g_Config.gestureControls[1], gestureControlSettings, ARRAY_SIZE(gestureControlSettings), "GestureControls.Right", "General"},  // We read the old settings from [General], since most of them used to be there (except the analog stuff).
 };
@@ -1953,6 +1955,17 @@ void Config::Load(const char *iniFileName, const char *controllerIniFilename) {
 	}
 
 	ReadAllSettings(iniFile);
+
+	// PPSSPP Classic fork: dual touch layouts. If the Layout 2 sections
+	// have never been saved, start Layout 2 as a copy of Layout 1, so
+	// existing users keep their customized layout in both slots. Once
+	// saved, the two layouts evolve independently.
+	if (!iniFile.HasSection("TouchControls2.Landscape")) {
+		touchControls2Landscape = touchControlsLandscape;
+	}
+	if (!iniFile.HasSection("TouchControls2.Portrait")) {
+		touchControls2Portrait = touchControlsPortrait;
+	}
 
 	iRunCount++;
 
@@ -2646,6 +2659,16 @@ void Config::UnloadGameConfig() {
 	iniFile.Load(iniFilename_);
 
 	ReadAllSettings(iniFile);
+
+	// PPSSPP Classic fork: same Layout 2 migration as in Load() - this
+	// reload of the main ini must not reset Layout 2 to stock defaults
+	// before its sections have ever been saved.
+	if (!iniFile.HasSection("TouchControls2.Landscape")) {
+		touchControls2Landscape = touchControlsLandscape;
+	}
+	if (!iniFile.HasSection("TouchControls2.Portrait")) {
+		touchControls2Portrait = touchControlsPortrait;
+	}
 
 	auto postShaderSetting = iniFile.GetOrCreateSection("PostShaderSetting")->ToMap();
 	mPostShaderSetting.clear();

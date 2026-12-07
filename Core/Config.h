@@ -568,6 +568,15 @@ public:
 	TouchControlConfig touchControlsLandscape;
 	TouchControlConfig touchControlsPortrait;
 
+	// PPSSPP Classic fork: second touch layout ("Dual Layout"). Same
+	// struct, own ini sections (TouchControls2.*); see Config.cpp.
+	TouchControlConfig touchControls2Landscape;
+	TouchControlConfig touchControls2Portrait;
+
+	// Which of the two touch layouts the on-screen "UI" switch shows
+	// (1 or 2). Runtime only, never saved: sessions start on Layout 1.
+	int iActiveTouchLayout = 1;
+
 	// These are shared between portrait and landscape, just the positions aren't.
 	ConfigCustomButton CustomButton[TouchControlConfig::CUSTOM_BUTTON_COUNT];
 
@@ -868,6 +877,18 @@ public:
 	}
 	TouchControlConfig &GetTouchControlsConfig(DeviceOrientation orientation) {
 		return orientation == DeviceOrientation::Portrait ? touchControlsPortrait : touchControlsLandscape;
+	}
+	const TouchControlConfig &GetTouchControlsConfig2(DeviceOrientation orientation) const {
+		return orientation == DeviceOrientation::Portrait ? touchControls2Portrait : touchControls2Landscape;
+	}
+	TouchControlConfig &GetTouchControlsConfig2(DeviceOrientation orientation) {
+		return orientation == DeviceOrientation::Portrait ? touchControls2Portrait : touchControls2Landscape;
+	}
+	const TouchControlConfig &GetActiveTouchControlsConfig(DeviceOrientation orientation) const {
+		return iActiveTouchLayout == 2 ? GetTouchControlsConfig2(orientation) : GetTouchControlsConfig(orientation);
+	}
+	TouchControlConfig &GetActiveTouchControlsConfig(DeviceOrientation orientation) {
+		return iActiveTouchLayout == 2 ? GetTouchControlsConfig2(orientation) : GetTouchControlsConfig(orientation);
 	}
 
 	// Finds the setting a pointer into g_Config (or one of its blocks) points to. Null if it isn't one.
