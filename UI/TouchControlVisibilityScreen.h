@@ -36,7 +36,9 @@ struct TouchButtonToggle {
 
 class TouchControlVisibilityScreen : public UISimpleBaseDialogScreen {
 public:
-	TouchControlVisibilityScreen(const Path &gamePath) : UISimpleBaseDialogScreen(gamePath, SimpleDialogFlags::ContentsCanScroll | SimpleDialogFlags::CustomContextMenu) {}
+	// PPSSPP Classic fork: layoutSlot selects which of the two touch
+	// layout profiles is edited (1 or 2, default 1 as before).
+	TouchControlVisibilityScreen(const Path &gamePath, int layoutSlot = 1) : UISimpleBaseDialogScreen(gamePath, SimpleDialogFlags::ContentsCanScroll | SimpleDialogFlags::CustomContextMenu), layoutSlot_(layoutSlot) {}
 	void CreateDialogViews(UI::ViewGroup *parent) override;
 	void CreateContextMenu(UI::ViewGroup *parent) override;
 	void onFinish(DialogResult result) override;
@@ -46,13 +48,16 @@ public:
 	std::string_view GetTitle() const override;
 private:
 	std::vector<TouchButtonToggle> toggles_;
+	int layoutSlot_ = 1;
 };
 
 class RightAnalogMappingScreen : public UISimpleBaseDialogScreen {
 public:
-	RightAnalogMappingScreen(const Path &gamePath) : UISimpleBaseDialogScreen(gamePath, SimpleDialogFlags::ContentsCanScroll) {}
+	RightAnalogMappingScreen(const Path &gamePath, int layoutSlot = 1) : UISimpleBaseDialogScreen(gamePath, SimpleDialogFlags::ContentsCanScroll), layoutSlot_(layoutSlot) {}
 	void CreateDialogViews(UI::ViewGroup *parent) override;
 	std::string_view GetTitle() const override;
 
 	const char *tag() const override { return "RightAnalogMapping"; }
+private:
+	int layoutSlot_ = 1;
 };

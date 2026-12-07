@@ -348,10 +348,16 @@ private:
 
 class DragDropButton;
 
+// PPSSPP Classic fork: the editor edits one of the two touch layout
+// profiles; this picks the config block for the selected slot.
+static TouchControlConfig &TouchConfigForSlot(int slot, DeviceOrientation orientation) {
+	return slot == 2 ? g_Config.GetTouchControlsConfig2(orientation) : g_Config.GetTouchControlsConfig(orientation);
+}
+
 class ControlLayoutView : public UI::AnchorLayout {
 public:
-	ControlLayoutView(DeviceOrientation orientation, UI::LayoutParams *layoutParams)
-		: UI::AnchorLayout(layoutParams), deviceOrientation_(orientation) {
+	ControlLayoutView(DeviceOrientation orientation, int layoutSlot, UI::LayoutParams *layoutParams)
+		: UI::AnchorLayout(layoutParams), deviceOrientation_(orientation), layoutSlot_(layoutSlot) {
 		SetClip(true);
 	}
 
@@ -379,6 +385,7 @@ private:
 	float startSpacing_ = -1.0f;
 
 	DeviceOrientation deviceOrientation_;
+	int layoutSlot_;
 };
 
 static Point2D ClampTo(const Point2D &p, const Bounds &b) {
@@ -476,7 +483,7 @@ void ControlLayoutView::CreateViews() {
 	}
 
 	// Create all the subviews.
-	TouchControlConfig &touch = g_Config.GetTouchControlsConfig(deviceOrientation_);
+	TouchControlConfig &touch = TouchConfigForSlot(layoutSlot_, deviceOrientation_);
 
 	if (touch.bShowTouchCircle || touch.bShowTouchCross || touch.bShowTouchTriangle || touch.bShowTouchSquare) {
 		PSPActionButtons *actionButtons = new PSPActionButtons(touch.touchActionButtonCenter, "Action buttons", touch.fActionButtonSpacing, bounds);
@@ -601,7 +608,7 @@ void TouchControlLayoutScreen::OnReset(UI::EventParams &e) {
 
 		const Bounds &bounds = GetLayoutBounds(*screenManager()->getUIContext());
 		const DeviceOrientation orientation = GetDeviceOrientation();
-		TouchControlConfig &touch = g_Config.GetTouchControlsConfig(orientation);
+		TouchControlConfig &touch = TouchConfigForSlot(layoutSlot_, orientation);
 		touch.ResetLayout();
 		InitPadLayout(&touch, orientation, bounds.w, bounds.h);
 		RecreateViews();
@@ -633,7 +640,12 @@ void TouchControlLayoutScreen::CreateViews() {
 	// setup g_Config for button layout
 	const Bounds &bounds = GetLayoutBounds(*screenManager()->getUIContext());
 	const DeviceOrientation orientation = GetDeviceOrientation();
-	InitPadLayout(&g_Config.GetTouchControlsConfig(orientation), orientation, bounds.w, bounds.h);
+	// PPSSPP Classic fork: seed the edited profile from the layout the
+	// in-game "UI" switch is showing, the first time we are created.
+	if (layoutSlot_ == 0) {
+		layoutSlot_ = g_Config.iActiveTouchLayout;
+	}
+	InitPadLayout(&TouchConfigForSlot(layoutSlot_, orientation), orientation, bounds.w, bounds.h);
 
 	// const bool portrait = GetDeviceOrientation() == DeviceOrientation::Portrait;
 
@@ -655,6 +667,24 @@ void TouchControlLayoutScreen::CreateViews() {
 	// More compact spacing since this is not a full on settings view.
 	leftColumn->SetSpacing(12.0f);
 
+	// PPSSPP Classic fork: pick which of the two touch layout profiles
+	// is being edited. Switching rebuilds the preview against the other
+	// profile's config block; edits only ever touch the selected one.
+	layoutStrip_ = new ChoiceStrip(ORIENT_VERTICAL);
+	layoutStrip_->AddChoice("Layout 1");
+	layoutStrip_->AddChoice("Layout 2");
+	layoutStrip_->SetSelection(layoutSlot_ - 1, false);
+	layoutStrip_->OnChoice.Add([this](UI::EventParams &e) {
+		int slot = layoutStrip_->GetSelection() + 1;
+		if (slot != layoutSlot_) {
+			layoutSlot_ = slot;
+			RecreateViews();
+		}
+	});
+	layoutStrip_->SetRoundCorners();
+
+	leftColumn->Add(layoutStrip_);
+
 	mode_ = new ChoiceStrip(ORIENT_VERTICAL);
 	mode_->AddChoice(di->T("Move"), ImageID("I_MOVE"));
 	mode_->AddChoice(di->T("Resize"), ImageID("I_RESIZE"));
@@ -669,7 +699,7 @@ void TouchControlLayoutScreen::CreateViews() {
 
 	leftColumn->Add(mode_);
 	leftColumn->Add(new Choice(co->T("Customize")))->OnClick.Add([this](UI::EventParams &e) {
-		screenManager()->push(new TouchControlVisibilityScreen(gamePath_));
+		screenManager()->push(new TouchControlVisibilityScreen(gamePath_, layoutSlot_));
 	});
 
 	ChoiceGroup *gridControls = leftColumn->Add(new ChoiceGroup());
@@ -688,5 +718,5 @@ void TouchControlLayoutScreen::CreateViews() {
 	rightColumn->Add(new TextView(co->T(DeviceOrientationToString(orientation))))->SetTextSize(TextSize::Small);
 	rightColumn->Add(new Spacer(new LinearLayoutParams(1.0)));
 	float previewHeight = bounds.h * layoutAreaScale;
-	layoutView_ = rightColumn->Add(new ControlLayoutView(GetDeviceOrientation(), new LinearLayoutParams(FILL_PARENT, previewHeight)));
+	layoutView_ = rightColumn->Add(new ControlLayoutView(GetDeviceOrientation(), layoutSlot_, new LinearLayoutParams(FILL_PARENT, previewHeight)));
 }

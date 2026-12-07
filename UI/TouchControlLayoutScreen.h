@@ -46,5 +46,11 @@ protected:
 
 private:
 	UI::ChoiceStrip *mode_ = nullptr;
+	UI::ChoiceStrip *layoutStrip_ = nullptr;
 	ControlLayoutView *layoutView_ = nullptr;
+
+	// PPSSPP Classic fork: which touch layout profile is being edited
+	// (1 or 2). 0 = not seeded yet; the first CreateViews() seeds it
+	// from the layout the in-game "UI" switch is currently showing.
+	int layoutSlot_ = 0;
 };
