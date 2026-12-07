@@ -93,11 +93,10 @@ void JU2EditAreaView::CreateButtons() {
 	const JU2ButtonDef *defs = GetJU2ButtonDefs(group_, count);
 	for (int i = 0; i < count; i++) {
 		const JU2ButtonDef &def = defs[i];
-		// The gear (pause) and the layout-switch pseudo-button are not
-		// editable: they keep their fixed spots in the overlay.
-		if (def.role == JU2Role::Gear || def.role == JU2Role::LayoutToggle) {
-			continue;
-		}
+		// PPSSPP Classic fork: every def is editable, including the
+		// gear (pause) and layout-switch buttons - the overlay applies
+		// their stored overrides (position / scale / hidden) exactly
+		// like it does for the game buttons.
 		JU2LayoutOverride ov;
 		const bool hasOverride = JU2GetOverride(group_, def.key, ov);
 		const float cx = hasOverride ? ov.x : def.x;
