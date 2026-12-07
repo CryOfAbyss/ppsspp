@@ -16,11 +16,13 @@
 // https://github.com/hrydgard/ppsspp and http://www.ppsspp.org/.
 
 #include <algorithm>
+#include <memory>
 
 #include "Common/Data/Color/RGBAUtil.h"
 #include "Common/Data/Text/I18n.h"
 #include "Common/System/Display.h"
 #include "Common/System/System.h"
+#include "Common/Render/ManagedTexture.h"
 #include "Common/Render/TextureAtlas.h"
 #include "Common/Math/math_util.h"
 #include "Common/UI/Context.h"
@@ -1014,6 +1016,24 @@ void InitPadLayout(TouchControlConfig *config, DeviceOrientation orientation, fl
 	}
 }
 
+// PPSSPP Classic fork: default position for the Dual Layout "UI"
+// switch button. Mirrors InitPadLayout's initTouchPos: only an
+// uninitialized (-1) position is filled, and not before the screen
+// size is real. The default centre is the button's historical fixed
+// spot, (xres/2 + 58, 36), beside the pause button. Scale is not
+// touched here - the persisted value (default 0.92, the pause
+// button's scale) rules.
+void InitLayoutSwitchPos(float xres, float yres) {
+	if (xres <= 0.0f || yres <= 0.0f) {
+		return;
+	}
+	ConfigTouchPos &pos = g_Config.touchLayoutSwitchKey;
+	if (pos.x == -1.0f || pos.y == -1.0f) {
+		pos.x = (xres * 0.5f + 58.0f) / xres;
+		pos.y = std::max(36.0f, 20.0f * 1.15f) / yres;
+	}
+}
+
 ViewLayoutMode TouchControlsLayoutMode() {
 	// The only control the defaults put in the top third is the centered menu button.
 	const float sideInsetsBottom = System_GetPropertyFloat(SYSPROP_DISPLAY_SIDE_INSETS_BOTTOM);
@@ -1032,8 +1052,8 @@ UI::ViewGroup *CreatePadLayout(const TouchControlConfig &config, float xres, flo
 // stock controls, in all games. The container below holds one stock
 // GamepadEmuView per layout; only the active one is VISIBLE, and a
 // V_GONE ViewGroup child receives no touches, draws nothing and is not
-// updated, so the hidden layout costs nothing per frame. The fixed
-// "UI" button flips between the two.
+// updated, so the hidden layout costs nothing per frame. The "UI"
+// button flips between the two.
 
 // Draws a filled disc of radius r centered on (cx, cy), built from
 // horizontal strips of UIContext::FillRect. (DrawBuffer::Circle samples
@@ -1056,14 +1076,20 @@ static void DrawFilledDisc(UIContext &dc, float cx, float cy, float r, uint32_t 
 	}
 }
 
-// The fixed "UI" switch button. It deliberately sends no PSP input: a
+// The "UI" switch button. It deliberately sends no PSP input: a
 // press only raises a flag that the parent container consumes in
 // Update(), so the visibility flip never happens inside touch dispatch
 // (the same lesson as the MCLA overlay's layout toggle).
+// Its position/scale are the one global persisted value
+// (g_Config.touchLayoutSwitchKey, movable/resizable in the touch
+// layout editor), and it renders the owner's PNG art. I_ROUND is
+// passed as the background image only so the inherited
+// GetContentDimensions gives it the stock pause button's geometry
+// (atlas size * scale) - Draw below is fully custom.
 class LayoutSwitchButton : public MultiTouchButton {
 public:
-	LayoutSwitchButton(bool *switchFlag, UI::LayoutParams *layoutParams)
-		: MultiTouchButton("Layout switch button", ImageID::invalid(), ImageID::invalid(), ImageID::invalid(), 1.0f, layoutParams), switchFlag_(switchFlag) {
+	LayoutSwitchButton(bool *switchFlag, float scale, UI::LayoutParams *layoutParams)
+		: MultiTouchButton("Layout switch button", ImageID("I_ROUND"), ImageID("I_ROUND"), ImageID::invalid(), scale, layoutParams), switchFlag_(switchFlag) {
 	}
 
 	bool Touch(const TouchInput &input) override {
@@ -1081,12 +1107,6 @@ public:
 
 	bool IsDownVisually() const override { return pointerDownMask_ != 0; }
 
-	void GetContentDimensions(const UIContext &dc, float &w, float &h) const override {
-		(void)dc;  // Fixed size; no atlas image involved.
-		w = 44.0f;
-		h = 44.0f;
-	}
-
 	void Draw(UIContext &dc) override {
 		// Same 0.1 opacity floor as the pause button, so the switch
 		// stays findable when the other controls have faded out.
@@ -1095,6 +1115,35 @@ public:
 			return;
 		}
 		const bool down = IsDownVisually();
+
+		// Preferred rendering: the owner's PNG art, shipped inside
+		// the APK (see the unpackDualUiAssets Gradle task) and loaded
+		// through VFS by ManagedTexture - the MCLA overlay's pattern.
+		// While it is still loading (or if it ever fails), fall
+		// through to the procedural drawing below so the button never
+		// disappears.
+		if (!tex_) {
+			tex_ = std::make_unique<ManagedTexture>(dc.GetDrawContext(), "dual_ui/BUTTON_UI.png");
+		}
+		if (Draw::Texture *texture = tex_->GetTexture()) {
+			Bounds b = bounds_;
+			if (down) {
+				const float growW = b.w * 0.04f;
+				const float growH = b.h * 0.04f;
+				b.x -= growW * 0.5f;
+				b.y -= growH * 0.5f;
+				b.w += growW;
+				b.h += growH;
+			}
+			const uint32_t color = colorAlpha(0xFFFFFFFF, opacity);
+			dc.Flush();
+			dc.GetDrawContext()->BindTexture(0, texture);
+			dc.Draw()->Rect(b.x, b.y, b.w, b.h, color);
+			dc.Flush();
+			dc.RebindTexture();
+			return;
+		}
+
 		const uint32_t fill = colorAlpha(down ? 0xD818161A : 0xB818161A, opacity);
 		const uint32_t border = colorAlpha(down ? 0xFFFFFFFF : 0xFFF5F5F8, opacity);
 		const uint32_t textColor = colorAlpha(0xFFF5F5F8, opacity);
@@ -1121,6 +1170,7 @@ public:
 
 private:
 	bool *switchFlag_;
+	std::unique_ptr<ManagedTexture> tex_;
 };
 
 class DualPadLayoutView : public UI::AnchorLayout {
@@ -1132,10 +1182,13 @@ public:
 		pad2_ = Add(new GamepadEmuView(config2, xres, yres, pause, controlMapper, new LayoutParams(FILL_PARENT, FILL_PARENT)));
 		ApplyActiveLayout();
 		if (g_Config.bShowTouchControls) {
-			// Fixed spot beside the pause button's stock top-center
-			// position (center x = xres/2, y = 36 in InitPadLayout);
-			// not part of either editable layout.
-			Add(new LayoutSwitchButton(&pendingSwitch_, new AnchorLayoutParams(xres * 0.5f + 58.0f, 36.0f, NONE, NONE, Centering::Both)));
+			// Position/scale are the one global persisted value
+			// (movable/resizable in the touch layout editor); the
+			// default filled by InitLayoutSwitchPos is beside the
+			// pause button's stock top-center position. The button
+			// belongs to neither editable layout profile.
+			const ConfigTouchPos &pos = g_Config.touchLayoutSwitchKey;
+			Add(new LayoutSwitchButton(&pendingSwitch_, pos.scale, new AnchorLayoutParams(pos.x * xres, pos.y * yres, NONE, NONE, Centering::Both)));
 		}
 	}
 

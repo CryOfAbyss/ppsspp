@@ -1307,6 +1307,9 @@ void EmuScreen::CreateViews() {
 
 	InitPadLayout(&touch, deviceOrientation, bounds.w, bounds.h);
 	InitPadLayout(&touch2, deviceOrientation, bounds.w, bounds.h);
+	// PPSSPP Classic fork: default position of the "UI" layout-switch
+	// button (no-op once the user has moved it in the layout editor).
+	InitLayoutSwitchPos(bounds.w, bounds.h);
 
 	// PPSSPP Classic fork (Stage 3.3): Midnight Club: L.A. Remix gets a
 	// custom touch overlay; every other game keeps the stock pad layout.
