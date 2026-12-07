@@ -1412,6 +1412,13 @@ static constexpr ConfigSetting controlSettings[] = {
 	ConfigSetting("ShowTouchControls", SETTING(g_Config, bShowTouchControls), &DefaultShowTouchControls, CfgFlag::PER_GAME)
 		.Label(I18NCat::CONTROLS, "On-screen touch controls"),
 
+	// PPSSPP Classic fork: position/scale of the Dual Layout "UI"
+	// switch button (see Config.h). Deliberately NOT PER_GAME, unlike
+	// the touch layout data: it is one global value, edited from the
+	// touch layout editor regardless of the selected layout profile.
+	// No Show key - the button shows whenever touch controls do.
+	ConfigSetting("LayoutSwitchKeyX", "LayoutSwitchKeyY", "LayoutSwitchKeyScale", nullptr, SETTING(g_Config, touchLayoutSwitchKey), ConfigTouchPos{ -1.0f, -1.0f, 0.92f, true }, CfgFlag::DEFAULT),
+
 	// ConfigSetting("KeyMapping", SETTING(g_Config, iMappingMap), 0),
 	ConfigSetting("Custom0Mapping", "Custom0Image", "Custom0Shape", "Custom0Toggle", "Custom0Repeat", SETTING_IDX(g_Config, CustomButton, 0), {0, 0, 0, false, false}, CfgFlag::PER_GAME),
 	ConfigSetting("Custom1Mapping", "Custom1Image", "Custom1Shape", "Custom1Toggle", "Custom1Repeat", SETTING_IDX(g_Config, CustomButton, 1), {0, 1, 0, false, false}, CfgFlag::PER_GAME),

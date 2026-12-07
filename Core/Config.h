@@ -577,6 +577,16 @@ public:
 	// (1 or 2). Runtime only, never saved: sessions start on Layout 1.
 	int iActiveTouchLayout = 1;
 
+	// Position/scale of that "UI" layout-switch button itself. ONE
+	// global value (a Config member, not part of TouchControlConfig):
+	// the button switches between the layouts, so it must sit in the
+	// same place in both, and it is not per-orientation either. The
+	// default scale is InitPadLayout's pause-button value
+	// (1.15 * 0.8 = 0.92), so at defaults it renders exactly the
+	// pause button's size; InitLayoutSwitchPos fills the default
+	// position (top-center, beside the pause button) while x/y are -1.
+	ConfigTouchPos touchLayoutSwitchKey{ -1.0f, -1.0f, 0.92f, true };
+
 	// These are shared between portrait and landscape, just the positions aren't.
 	ConfigCustomButton CustomButton[TouchControlConfig::CUSTOM_BUTTON_COUNT];
 
