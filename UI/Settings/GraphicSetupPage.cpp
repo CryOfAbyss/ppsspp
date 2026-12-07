@@ -17,8 +17,12 @@
 
 #include "ppsspp_config.h"
 
+#include "Common/BitSet.h"
 #include "Common/Data/Text/I18n.h"
+#include "Common/GPU/thin3d.h"
+#include "Common/System/NativeApp.h"
 #include "Common/UI/PopupScreens.h"
+#include "Common/UI/ScreenManager.h"
 #include "Common/UI/View.h"
 #include "Common/UI/ViewGroup.h"
 #include "Core/Config.h"
@@ -64,6 +68,7 @@ static void GraphicSetupOnRenderingBackend(SettingsPageHost *host) {
 void BuildGraphicSetupSettings(SettingsPage *page) {
 	using namespace UI;
 	SettingsPageHost *host = page->Host();
+	Draw::DrawContext *draw = host->PageScreenManager()->getDrawContext();
 
 	page->Header(SettingText::Raw("Performa"));
 
@@ -85,7 +90,23 @@ void BuildGraphicSetupSettings(SettingsPage *page) {
 		return !g_Config.bSkipBufferEffects && g_Config.iFrameSkip == 0;
 	}).Hint(SettingText::Raw("Gerakan terasa lebih mulus di perangkat kencang, tetapi menambah beban GPU. Matikan di perangkat kelas bawah."));
 
-	page->Setting(&g_Config.bVSync);
+	// PPSSPP Classic fork: VSync, mirrored from the stock Graphics page,
+	// including its availability rule: the option is only offered when the
+	// device supports more than one present mode and one of them is
+	// IMMEDIATE (non-synchronized). Without IMMEDIATE, VSync cannot be
+	// turned off at all: FrameTiming::ComputePresentMode, which runs
+	// every frame, forces g_Config.bVSync back to true
+	// (Core/FrameTiming.cpp), so an always-visible checkbox here could
+	// never be switched off. The OnChange recreates the surface so the
+	// new present mode takes effect, exactly like on the stock page.
+	if (CountSetBits((u32)draw->GetDeviceCaps().presentModesSupported) > 1) {
+		// Immediate means non-synchronized, tearing.
+		if (draw->GetDeviceCaps().presentModesSupported & Draw::PresentMode::IMMEDIATE) {
+			page->Setting(&g_Config.bVSync).OnChange([](UI::EventParams &e) {
+				NativeResized();  // TODO: Remove
+			});
+		}
+	}
 
 	page->Header(SettingText::Raw("Kualitas Gambar"));
 
