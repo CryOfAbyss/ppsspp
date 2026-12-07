@@ -513,7 +513,7 @@ protected:
 		if (result != DR_OK) {
 			return;
 		}
-		const std::string name = StripSpaces(gameName_);
+		const std::string name(StripSpaces(gameName_));
 		const std::string subject = "Request UI Istimewa - " + name;
 		const std::string body =
 			"Nama game: " + name + "\n"
