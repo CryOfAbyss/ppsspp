@@ -372,6 +372,22 @@ bool PSPButton::IsDownVisually() const {
 	return (__CtrlPeekButtonsVisual() & pspButtonBit_) != 0;
 }
 
+// PPSSPP Classic fork: shared by PSPDpad::Draw and ::ProcessTouch -
+// how many quarter turns the on-screen D-pad arms are rotated against
+// the PSP directions they represent.
+static int TouchDPadRotations() {
+	int rotations = 0;
+	const DisplayLayoutConfig &layout = g_Config.GetDisplayLayoutConfig(g_display.GetDeviceOrientation());
+	if (layout.bRotateControlsWithScreen) {
+		switch (layout.iInternalScreenRotation) {
+		case ROTATION_LOCKED_HORIZONTAL180: rotations = 2; break;
+		case ROTATION_LOCKED_VERTICAL:      rotations = 3; break;
+		case ROTATION_LOCKED_VERTICAL180:   rotations = 1; break;
+		}
+	}
+	return rotations;
+}
+
 PSPDpad::PSPDpad(ImageID arrowIndex, std::string_view key, ImageID arrowDownIndex, ImageID overlayIndex, float scale, float spacing, UI::LayoutParams *layoutParams)
 	: GamepadComponent(key, layoutParams), arrowIndex_(arrowIndex), arrowDownIndex_(arrowDownIndex), overlayIndex_(overlayIndex),
 		scale_(scale), spacing_(spacing), dragPointerId_(-1), down_(0) {
@@ -380,8 +396,26 @@ PSPDpad::PSPDpad(ImageID arrowIndex, std::string_view key, ImageID arrowDownInde
 void PSPDpad::GetContentDimensions(const UIContext &dc, float &w, float &h) const {
 	const AtlasImage *image = dc.Draw()->GetAtlas()->getImage(arrowIndex_);
 	if (image) {
+		armImageW_ = image->w;
+		armImageH_ = image->h;
 		w = 2.0f * D_pad_Radius * spacing_ + image->w * scale_;
 		h = w;
+		// PPSSPP Classic fork: grow (symmetrically, so the centre
+		// stays on the pad's anchor) until every custom arm fits
+		// inside the bounds - touches are only delivered to points
+		// within them.
+		for (int i = 0; i < 4; i++) {
+			if (armOverrides_[i].custom) {
+				const float ew = (fabsf(armOverrides_[i].offX) + image->w * armOverrides_[i].scale * 0.5f) * 2.0f;
+				const float eh = (fabsf(armOverrides_[i].offY) + image->h * armOverrides_[i].scale * 0.5f) * 2.0f;
+				if (ew > w) {
+					w = ew;
+				}
+				if (eh > h) {
+					h = eh;
+				}
+			}
+		}
 	} else {
 		w = 0.0f;
 		h = 0.0f;
@@ -443,6 +477,57 @@ bool PSPDpad::Touch(const TouchInput &input) {
 }
 
 void PSPDpad::ProcessTouch(float x, float y, bool down, bool ignorePress) {
+	// PPSSPP Classic fork: with any arm custom-placed or hidden, the
+	// radial stock logic below no longer describes the pad. Instead
+	// an arm is pressed while the pointer is inside its disc (in
+	// screen space; the slot-to-direction remap is the same one Draw
+	// uses). Overlapping discs can be hit at once, so diagonals still
+	// work, and hidden arms never fire. Releases (down == false)
+	// still flow through the stock path, which zeroes the mask.
+	if (down && HasArmOverrides() && armImageW_ > 0.0f) {
+		static const int dir[4] = { CTRL_RIGHT, CTRL_DOWN, CTRL_LEFT, CTRL_UP };
+		const int rotations = TouchDPadRotations();
+		int rotatedDir[4];
+		for (int i = 0; i < 4; i++) {
+			rotatedDir[i] = dir[(i + rotations) % 4];
+		}
+		int ctrlMask = 0;
+		for (int i = 0; i < 4; i++) {
+			const ArmOverride &arm = armOverrides_[i];
+			if (arm.hidden) {
+				continue;
+			}
+			const float ax = bounds_.centerX() + arm.offX;
+			const float ay = bounds_.centerY() + arm.offY;
+			// Disc slightly larger than the drawn arm, so adjacent
+			// arms at stock spacing overlap a little, like the
+			// radial logic's diagonal zones.
+			const float ndx = (x - ax) / (armImageW_ * arm.scale * 0.6f);
+			const float ndy = (y - ay) / (armImageH_ * arm.scale * 0.6f);
+			if (ndx * ndx + ndy * ndy <= 1.0f) {
+				ctrlMask |= rotatedDir[i];
+			}
+		}
+		int lastDown = down_;
+		int pressed = ctrlMask & ~lastDown;
+		int released = (~ctrlMask) & lastDown;
+		down_ = ctrlMask;
+		bool vibrate = false;
+		for (int i = 0; i < 4; i++) {
+			if (!ignorePress && (pressed & dir[i])) {
+				vibrate = true;
+				__CtrlUpdateButtons(dir[i], 0);
+			}
+			if (released & dir[i]) {
+				__CtrlUpdateButtons(0, dir[i]);
+			}
+		}
+		if (vibrate && g_Config.bHapticFeedback) {
+			System_Vibrate(HAPTIC_VIRTUAL_KEY);
+		}
+		return;
+	}
+
 	float stick_size = bounds_.w;
 	float inv_stick_size = 1.0f / stick_size;
 	const float deadzone = 0.05f;
@@ -507,15 +592,7 @@ void PSPDpad::Draw(UIContext &dc) {
 	if (opacity <= 0.0f)
 		return;
 	// from control mapper.cpp
-	int rotations = 0;
-	const DisplayLayoutConfig &layout = g_Config.GetDisplayLayoutConfig(g_display.GetDeviceOrientation());
-	if (layout.bRotateControlsWithScreen) {
-		switch (layout.iInternalScreenRotation) {
-		case ROTATION_LOCKED_HORIZONTAL180: rotations = 2; break;
-		case ROTATION_LOCKED_VERTICAL:      rotations = 3; break;
-		case ROTATION_LOCKED_VERTICAL180:   rotations = 1; break;
-		}
-	}
+	const int rotations = TouchDPadRotations();
 	static const float xoff[4] = {1, 0, -1, 0};
 	static const float yoff[4] = {0, 1, 0, -1};
 	static const int dir[4] = {CTRL_RIGHT, CTRL_DOWN, CTRL_LEFT, CTRL_UP};
@@ -526,18 +603,30 @@ void PSPDpad::Draw(UIContext &dc) {
 	}
 	int buttons = __CtrlPeekButtons();
 	float r = D_pad_Radius * spacing_;
+	if (const AtlasImage *image = dc.Draw()->GetAtlas()->getImage(arrowIndex_)) {
+		armImageW_ = image->w;
+		armImageH_ = image->h;
+	}
 	for (int i = 0; i < 4; i++) {
+		// PPSSPP Classic fork: per-arm placement - a hidden arm is
+		// not drawn at all; a custom arm sits at its own centre with
+		// its own scale. Non-custom arms use the stock formula.
+		const ArmOverride &arm = armOverrides_[i];
+		if (arm.hidden) {
+			continue;
+		}
+		const float armScale = arm.custom ? arm.scale : scale_;
 		bool isDown = (buttons & rotatedDir[i]) != 0;
-		float x = bounds_.centerX() + xoff[i] * r;
-		float y = bounds_.centerY() + yoff[i] * r;
-		float x2 = bounds_.centerX() + xoff[i] * (r + 10.f * scale_);
-		float y2 = bounds_.centerY() + yoff[i] * (r + 10.f * scale_);
+		float x = arm.custom ? bounds_.centerX() + arm.offX : bounds_.centerX() + xoff[i] * r;
+		float y = arm.custom ? bounds_.centerY() + arm.offY : bounds_.centerY() + yoff[i] * r;
+		float x2 = x + xoff[i] * 10.f * armScale;
+		float y2 = y + yoff[i] * 10.f * armScale;
 		float angle = i * (M_PI / 2.0f);
-		float imgScale = isDown ? scale_ * TOUCH_SCALE_FACTOR : scale_;
+		float imgScale = isDown ? armScale * TOUCH_SCALE_FACTOR : armScale;
 		float imgOpacity = opacity;
 
 		if (isDown && g_Config.iTouchButtonStyle == 2) {
-			imgScale = scale_;
+			imgScale = armScale;
 			imgOpacity *= 1.35f;
 
 			uint32_t downBg = colorAlpha(0x00FFFFFF, imgOpacity * 0.5f);
@@ -1399,21 +1488,33 @@ GamepadEmuView::GamepadEmuView(const TouchControlConfig &config, float xres, flo
 	}
 
 	// touchActionButtonCenter.show will always be true, since that's the default.
+	// PPSSPP Classic fork: a button with its own stored position
+	// (perButton.x != -1) is placed there with its own scale and no
+	// cluster offset; otherwise it follows the cluster centre +
+	// spacing offset exactly as before.
+	auto addActionButton = [this, addPSPButton, roundImage, &config](int buttonBit, const char *key, ImageID img, const ConfigTouchPos &perButton, ButtonOffset off, const char *art) -> PSPButton * {
+		PSPButton *b = nullptr;
+		if (perButton.x != -1.0f) {
+			b = addPSPButton(buttonBit, key, roundImage, ImageID("I_ROUND"), img, perButton);
+		} else {
+			b = addPSPButton(buttonBit, key, roundImage, ImageID("I_ROUND"), img, config.touchActionButtonCenter, off);
+		}
+		if (b) {
+			b->SetArtImage(art);
+		}
+		return b;
+	};
 	if (config.bShowTouchCircle) {
-		if (auto *b = addPSPButton(CTRL_CIRCLE, "Circle button", roundImage, ImageID("I_ROUND"), ImageID("I_CIRCLE"), config.touchActionButtonCenter, circleOffset))
-			b->SetArtImage("orig_ui/BUTTON_O.png");
+		addActionButton(CTRL_CIRCLE, "Circle button", ImageID("I_CIRCLE"), config.touchActionCircle, circleOffset, "orig_ui/BUTTON_O.png");
 	}
 	if (config.bShowTouchCross) {
-		if (auto *b = addPSPButton(CTRL_CROSS, "Cross button", roundImage, ImageID("I_ROUND"), ImageID("I_CROSS"), config.touchActionButtonCenter, crossOffset))
-			b->SetArtImage("orig_ui/BUTTON_X.png");
+		addActionButton(CTRL_CROSS, "Cross button", ImageID("I_CROSS"), config.touchActionCross, crossOffset, "orig_ui/BUTTON_X.png");
 	}
 	if (config.bShowTouchTriangle) {
-		if (auto *b = addPSPButton(CTRL_TRIANGLE, "Triangle button", roundImage, ImageID("I_ROUND"), ImageID("I_TRIANGLE"), config.touchActionButtonCenter, triangleOffset))
-			b->SetArtImage("orig_ui/BUTTON_TRIANGLE.png");
+		addActionButton(CTRL_TRIANGLE, "Triangle button", ImageID("I_TRIANGLE"), config.touchActionTriangle, triangleOffset, "orig_ui/BUTTON_TRIANGLE.png");
 	}
 	if (config.bShowTouchSquare) {
-		if (auto *b = addPSPButton(CTRL_SQUARE, "Square button", roundImage, ImageID("I_ROUND"), ImageID("I_SQUARE"), config.touchActionButtonCenter, squareOffset))
-			b->SetArtImage("orig_ui/BUTTON_SQUARE.png");
+		addActionButton(CTRL_SQUARE, "Square button", ImageID("I_SQUARE"), config.touchActionSquare, squareOffset, "orig_ui/BUTTON_SQUARE.png");
 	}
 
 	if (auto *b = addPSPButton(CTRL_START, "Start button", rectImage, ImageID("I_RECT"), ImageID("I_START"), config.touchStartKey))
@@ -1446,6 +1547,29 @@ GamepadEmuView::GamepadEmuView(const TouchControlConfig &config, float xres, flo
 		const ImageID dirImage = g_Config.iTouchButtonStyle ? ImageID("I_DIR_LINE") : ImageID("I_DIR");
 		auto *dpad = Add(new PSPDpad(dirImage, "D-pad", ImageID("I_DIR"), ImageID("I_ARROW"), config.touchDpad.scale, config.fDpadSpacing, buttonLayoutParams(config.touchDpad)));
 		dpad->SetArtImages("orig_ui/DPAD_RIGHT.png", "orig_ui/DPAD_DOWN.png", "orig_ui/DPAD_LEFT.png", "orig_ui/DPAD_UP.png");
+		// PPSSPP Classic fork: per-arm placement (slot order: right,
+		// down, left, up). Custom arms convert their stored screen
+		// fractions to pixel offsets from the pad centre; the rest
+		// keep the stock spacing offsets, so a pad with no per-arm
+		// entries behaves exactly as before.
+		const ConfigTouchPos *armPos[4] = { &config.touchDpadRight, &config.touchDpadDown, &config.touchDpadLeft, &config.touchDpadUp };
+		const float stockOff = D_pad_Radius * config.fDpadSpacing;
+		static const float armXOff[4] = { 1.0f, 0.0f, -1.0f, 0.0f };
+		static const float armYOff[4] = { 0.0f, 1.0f, 0.0f, -1.0f };
+		PSPDpad::ArmOverride armOverrides[4];
+		for (int i = 0; i < 4; i++) {
+			armOverrides[i].hidden = !armPos[i]->show;
+			armOverrides[i].scale = config.touchDpad.scale;
+			armOverrides[i].offX = armXOff[i] * stockOff;
+			armOverrides[i].offY = armYOff[i] * stockOff;
+			if (armPos[i]->x != -1.0f) {
+				armOverrides[i].custom = true;
+				armOverrides[i].scale = armPos[i]->scale;
+				armOverrides[i].offX = (armPos[i]->x - config.touchDpad.x) * xres;
+				armOverrides[i].offY = (armPos[i]->y - config.touchDpad.y) * yres;
+			}
+		}
+		dpad->SetArmOverrides(armOverrides);
 	}
 
 	if (config.touchAnalogStick.show) {

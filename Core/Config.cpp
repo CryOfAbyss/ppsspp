@@ -1306,6 +1306,15 @@ void TouchControlConfig::ResetLayout() {
 	fActionButtonSpacing = 1.0f;
 	reset(&touchDpad);
 	fDpadSpacing = 1.0f;
+	// PPSSPP Classic fork: back to following their clusters.
+	reset(&touchActionTriangle);
+	reset(&touchActionCircle);
+	reset(&touchActionSquare);
+	reset(&touchActionCross);
+	reset(&touchDpadUp);
+	reset(&touchDpadDown);
+	reset(&touchDpadLeft);
+	reset(&touchDpadRight);
 	reset(&touchStartKey);
 	reset(&touchSelectKey);
 	reset(&touchHomeKey);
@@ -1382,6 +1391,23 @@ static constexpr ConfigSetting touchControlSettings[] = {
 
 	// Note: these will be overwritten if DPadRadius is set.
 	ConfigSetting("DPadSpacing", SETTING(g_Config.touchControlsLandscape, fDpadSpacing), 1.0f, CfgFlag::PER_GAME),
+
+	// PPSSPP Classic fork: per-button positions (see TouchControlConfig).
+	// The default is the "not set" sentinel (-1), so untouched configs
+	// behave exactly as before; because this table is shared by all
+	// four touch sections, the keys land in TouchControls.Landscape /
+	// .Portrait and their TouchControls2.* counterparts alike, and the
+	// Layout 2 auto-copy (a whole-struct assignment) includes them.
+	// Action buttons get no show key: their visibility is the
+	// ShowTouchCross/Circle/Square/Triangle settings above.
+	ConfigSetting("ActionTriangleX", "ActionTriangleY", "ActionTriangleScale", nullptr, SETTING(g_Config.touchControlsLandscape, touchActionTriangle), defaultTouchPosShow, CfgFlag::PER_GAME),
+	ConfigSetting("ActionCircleX", "ActionCircleY", "ActionCircleScale", nullptr, SETTING(g_Config.touchControlsLandscape, touchActionCircle), defaultTouchPosShow, CfgFlag::PER_GAME),
+	ConfigSetting("ActionSquareX", "ActionSquareY", "ActionSquareScale", nullptr, SETTING(g_Config.touchControlsLandscape, touchActionSquare), defaultTouchPosShow, CfgFlag::PER_GAME),
+	ConfigSetting("ActionCrossX", "ActionCrossY", "ActionCrossScale", nullptr, SETTING(g_Config.touchControlsLandscape, touchActionCross), defaultTouchPosShow, CfgFlag::PER_GAME),
+	ConfigSetting("DPadUpX", "DPadUpY", "DPadUpScale", "ShowTouchDpadUp", SETTING(g_Config.touchControlsLandscape, touchDpadUp), defaultTouchPosShow, CfgFlag::PER_GAME),
+	ConfigSetting("DPadDownX", "DPadDownY", "DPadDownScale", "ShowTouchDpadDown", SETTING(g_Config.touchControlsLandscape, touchDpadDown), defaultTouchPosShow, CfgFlag::PER_GAME),
+	ConfigSetting("DPadLeftX", "DPadLeftY", "DPadLeftScale", "ShowTouchDpadLeft", SETTING(g_Config.touchControlsLandscape, touchDpadLeft), defaultTouchPosShow, CfgFlag::PER_GAME),
+	ConfigSetting("DPadRightX", "DPadRightY", "DPadRightScale", "ShowTouchDpadRight", SETTING(g_Config.touchControlsLandscape, touchDpadRight), defaultTouchPosShow, CfgFlag::PER_GAME),
 	ConfigSetting("StartKeyX", "StartKeyY", "StartKeyScale", "ShowTouchStart", SETTING(g_Config.touchControlsLandscape, touchStartKey), defaultTouchPosShow, CfgFlag::PER_GAME),
 	ConfigSetting("SelectKeyX", "SelectKeyY", "SelectKeyScale", "ShowTouchSelect", SETTING(g_Config.touchControlsLandscape, touchSelectKey), defaultTouchPosShow, CfgFlag::PER_GAME),
 	ConfigSetting("HomeKeyX", "HomeKeyY", "HomeKeyScale", "ShowTouchHome", SETTING(g_Config.touchControlsLandscape, touchHomeKey), defaultTouchPosHide, CfgFlag::PER_GAME),

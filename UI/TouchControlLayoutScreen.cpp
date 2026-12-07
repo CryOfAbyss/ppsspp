@@ -138,6 +138,52 @@ private:
 	std::unique_ptr<ManagedTexture> tex_;
 };
 
+// PPSSPP Classic fork: a single action button or D-pad arm as its
+// own editor control. It is bound to a scratch ConfigTouchPos seeded
+// with the button's current effective position (its per-button entry
+// when one is stored, else the cluster-derived position), so the
+// real config entry is only written when the user actually drags or
+// resizes this control and SavePosition runs - merely opening the
+// editor changes nothing. Once stored, the entry makes the button
+// independent of its cluster.
+class IndividualButtonDragDrop : public DragDropButton {
+public:
+	IndividualButtonDragDrop(ConfigTouchPos &scratch, ConfigTouchPos &target, const char *key, ImageID bgImg, ImageID img, const Bounds &screenBounds, const char *artPath = nullptr)
+		: DragDropButton(scratch, key, bgImg, img, screenBounds), target_(target), artPath_(artPath) {
+	}
+
+	void Draw(UIContext &dc) override {
+		// D-pad arm art is a per-direction PNG (it already contains
+		// its chevron), drawn the way PSPDPadButtons draws it; while
+		// the texture is still loading, fall through to the base
+		// class, which draws the rotated atlas segment. Action
+		// buttons pass no artPath and draw through the base class
+		// (which prefers their SetArtImage PNG) directly.
+		if (artPath_) {
+			scale_ = theScale_ * layoutAreaScale;
+			const AtlasImage *image = dc.Draw()->GetAtlas()->getImage(ImageID("I_DIR"));
+			const uint32_t color = colorAlpha(0xFFFFFF, GamepadGetOpacity());
+			if (image && artTex_.Draw(dc, artPath_, bounds_.centerX(), bounds_.centerY(), image->w * scale_, image->h * scale_, color)) {
+				scale_ = theScale_ / layoutAreaScale;
+				return;
+			}
+		}
+		DragDropButton::Draw(dc);
+	}
+
+	void SavePosition() override {
+		DragDropButton::SavePosition();
+		target_.x = x_;
+		target_.y = y_;
+		target_.scale = theScale_;
+	}
+
+private:
+	ConfigTouchPos &target_;
+	const char *artPath_ = nullptr;
+	GamepadArtTexture artTex_;
+};
+
 class PSPActionButtons : public DragDropButton {
 public:
 	PSPActionButtons(ConfigTouchPos &pos, const char *key, float &spacing, const Bounds &screenBounds)
@@ -305,8 +351,14 @@ private:
 
 class PSPDPadButtons : public DragDropButton {
 public:
-	PSPDPadButtons(ConfigTouchPos &pos, const char *key, float &spacing, const Bounds &screenBounds)
+	// PPSSPP Classic fork: arms (optional) points at the four
+	// per-arm config entries in Draw order (right, down, left, up),
+	// so the preview mirrors the in-game per-arm placement.
+	PSPDPadButtons(ConfigTouchPos &pos, const char *key, float &spacing, const Bounds &screenBounds, ConfigTouchPos *const *arms = nullptr)
 		: DragDropButton(pos, key, ImageID::invalid(), ImageID::invalid(), screenBounds), spacing_(spacing) {
+		for (int i = 0; i < 4; i++) {
+			arms_[i] = arms ? arms[i] : nullptr;
+		}
 	}
 
 	void Draw(UIContext &dc) override {
@@ -328,16 +380,29 @@ public:
 		const AtlasImage *dirImg = dc.Draw()->GetAtlas()->getImage(ImageID("I_DIR"));
 
 		for (int i = 0; i < 4; i++) {
+			// PPSSPP Classic fork: per-arm placement, mirroring the
+			// in-game PSPDpad - hidden arms are skipped, custom arms
+			// preview at their stored position with their own scale.
+			const ConfigTouchPos *arm = arms_[i];
+			if (arm && !arm->show) {
+				continue;
+			}
 			float r = D_pad_Radius * spacing_ * layoutAreaScale;
 			float x = bounds_.centerX() + xoff[i] * r;
 			float y = bounds_.centerY() + yoff[i] * r;
-			float x2 = bounds_.centerX() + xoff[i] * (r + 10.f * scale_);
-			float y2 = bounds_.centerY() + yoff[i] * (r + 10.f * scale_);
+			float armScale = scale_;
+			if (arm && arm->x != -1.0f) {
+				x = bounds_.centerX() + (arm->x - x_) * screenBounds_.w;
+				y = bounds_.centerY() + (arm->y - y_) * screenBounds_.h;
+				armScale = arm->scale * layoutAreaScale;
+			}
+			float x2 = x + xoff[i] * 10.f * armScale;
+			float y2 = y + yoff[i] * 10.f * armScale;
 			float angle = i * M_PI / 2;
 
-			if (!(dirImg && artTex_[i].Draw(dc, artPaths[i], x, y, dirImg->w * scale_, dirImg->h * scale_, color))) {
-				dc.Draw()->DrawImageRotated(dirImage, x, y, scale_, angle + PI, colorBg, false);
-				dc.Draw()->DrawImageRotated(ImageID("I_ARROW"), x2, y2, scale_, angle + PI, color);
+			if (!(dirImg && artTex_[i].Draw(dc, artPaths[i], x, y, dirImg->w * armScale, dirImg->h * armScale, color))) {
+				dc.Draw()->DrawImageRotated(dirImage, x, y, armScale, angle + PI, colorBg, false);
+				dc.Draw()->DrawImageRotated(ImageID("I_ARROW"), x2, y2, armScale, angle + PI, color);
 			}
 		}
 		scale_ = theScale_ / layoutAreaScale;
@@ -354,6 +419,7 @@ public:
 
 private:
 	float &spacing_;
+	ConfigTouchPos *arms_[4] = {};
 	GamepadArtTexture artTex_[4];
 };
 
@@ -466,6 +532,12 @@ private:
 	DragDropButton *pickedControl_ = nullptr;
 
 	std::vector<DragDropButton *> controls_;
+
+	// PPSSPP Classic fork: scratch positions backing the individual
+	// action button / D-pad arm controls (see
+	// IndividualButtonDragDrop). Indices 0-3: circle, cross,
+	// triangle, square. Indices 4-7: D-pad right, down, left, up.
+	ConfigTouchPos individualScratch_[8];
 
 	// Touch down state for dragging
 	float startObjectX_ = -1.0f;
@@ -606,8 +678,91 @@ void ControlLayoutView::CreateViews() {
 		return b;
 	};
 
+	// PPSSPP Classic fork: the four action buttons as individual
+	// controls, so they can be dragged (and resized) one by one,
+	// like in the per-game overlay editors. Each is seeded with its
+	// current effective position; see IndividualButtonDragDrop for
+	// the write-back rule.
+	{
+		const float spacingPx = touch.fActionButtonSpacing * baseActionButtonSpacing * layoutAreaScale;
+		struct ActionButtonDef {
+			ConfigTouchPos &perButton;
+			bool show;
+			float offX;
+			float offY;
+			ImageID img;
+			const char *key;
+			const char *art;
+			int scratchIndex;
+		};
+		const ActionButtonDef defs[4] = {
+			{ touch.touchActionCircle, touch.bShowTouchCircle, spacingPx, 0.0f, ImageID("I_CIRCLE"), "Circle button", "orig_ui/BUTTON_O.png", 0 },
+			{ touch.touchActionCross, touch.bShowTouchCross, 0.0f, spacingPx, ImageID("I_CROSS"), "Cross button", "orig_ui/BUTTON_X.png", 1 },
+			{ touch.touchActionTriangle, touch.bShowTouchTriangle, 0.0f, -spacingPx, ImageID("I_TRIANGLE"), "Triangle button", "orig_ui/BUTTON_TRIANGLE.png", 2 },
+			{ touch.touchActionSquare, touch.bShowTouchSquare, -spacingPx, 0.0f, ImageID("I_SQUARE"), "Square button", "orig_ui/BUTTON_SQUARE.png", 3 },
+		};
+		for (const ActionButtonDef &def : defs) {
+			if (!def.show) {
+				continue;
+			}
+			ConfigTouchPos &scratch = individualScratch_[def.scratchIndex];
+			if (def.perButton.x != -1.0f) {
+				scratch = def.perButton;
+			} else {
+				scratch.x = touch.touchActionButtonCenter.x + def.offX / bounds.w;
+				scratch.y = touch.touchActionButtonCenter.y + def.offY / bounds.h;
+				scratch.scale = touch.touchActionButtonCenter.scale;
+				scratch.show = true;
+			}
+			auto *b = new IndividualButtonDragDrop(scratch, def.perButton, def.key, roundImage, def.img, bounds);
+			b->SetArtImage(def.art);
+			controls_.push_back(b);
+		}
+	}
+
 	if (touch.touchDpad.show) {
-		controls_.push_back(new PSPDPadButtons(touch.touchDpad, "D-pad", touch.fDpadSpacing, bounds));
+		ConfigTouchPos *dpadArms[4] = { &touch.touchDpadRight, &touch.touchDpadDown, &touch.touchDpadLeft, &touch.touchDpadUp };
+		controls_.push_back(new PSPDPadButtons(touch.touchDpad, "D-pad", touch.fDpadSpacing, bounds, dpadArms));
+	}
+
+	// PPSSPP Classic fork: the four D-pad arms as individual
+	// controls, with the same seeding/write-back rule as the action
+	// buttons above.
+	if (touch.touchDpad.show) {
+		const float rPx = D_pad_Radius * touch.fDpadSpacing * layoutAreaScale;
+		const ImageID dirImage = g_Config.iTouchButtonStyle ? ImageID("I_DIR_LINE") : ImageID("I_DIR");
+		struct DpadArmDef {
+			ConfigTouchPos &perArm;
+			float offX;
+			float offY;
+			const char *key;
+			const char *art;
+			int scratchIndex;
+		};
+		const DpadArmDef defs[4] = {
+			{ touch.touchDpadRight, rPx, 0.0f, "D-pad right", "orig_ui/DPAD_RIGHT.png", 4 },
+			{ touch.touchDpadDown, 0.0f, rPx, "D-pad down", "orig_ui/DPAD_DOWN.png", 5 },
+			{ touch.touchDpadLeft, -rPx, 0.0f, "D-pad left", "orig_ui/DPAD_LEFT.png", 6 },
+			{ touch.touchDpadUp, 0.0f, -rPx, "D-pad up", "orig_ui/DPAD_UP.png", 7 },
+		};
+		for (int i = 0; i < 4; i++) {
+			const DpadArmDef &def = defs[i];
+			if (!def.perArm.show) {
+				continue;
+			}
+			ConfigTouchPos &scratch = individualScratch_[def.scratchIndex];
+			if (def.perArm.x != -1.0f) {
+				scratch = def.perArm;
+			} else {
+				scratch.x = touch.touchDpad.x + def.offX / bounds.w;
+				scratch.y = touch.touchDpad.y + def.offY / bounds.h;
+				scratch.scale = touch.touchDpad.scale;
+				scratch.show = true;
+			}
+			auto *b = new IndividualButtonDragDrop(scratch, def.perArm, def.key, dirImage, ImageID("I_ARROW"), bounds, def.art);
+			b->SetAngle(i * 90.0f + 180.0f);
+			controls_.push_back(b);
+		}
 	}
 
 	addDragDropButton(touch.touchPauseKey, "Pause button", roundImage, ImageID("I_HAMBURGER"), "orig_ui/BUTTON_SETTINGS.png");

@@ -124,6 +124,24 @@ struct TouchControlConfig : public ConfigBlock {
 	// And its spacing.
 	float fDpadSpacing = 1.0f;
 
+	// PPSSPP Classic fork: optional per-button positions for the four
+	// action buttons and the four D-pad arms. x == -1 (the default)
+	// means "not set": the button follows its cluster (the action
+	// button centre + spacing, or the D-pad centre + spacing) exactly
+	// as before. The touch layout editor stores an entry the first
+	// time the user drags that button on its own; ResetLayout clears
+	// the entries again. For the action buttons, visibility keeps
+	// using bShowTouchCross/Circle/Square/Triangle; the D-pad arm
+	// entries carry their own show flag.
+	ConfigTouchPos touchActionTriangle;
+	ConfigTouchPos touchActionCircle;
+	ConfigTouchPos touchActionSquare;
+	ConfigTouchPos touchActionCross;
+	ConfigTouchPos touchDpadUp;
+	ConfigTouchPos touchDpadDown;
+	ConfigTouchPos touchDpadLeft;
+	ConfigTouchPos touchDpadRight;
+
 	ConfigTouchPos touchStartKey;
 	ConfigTouchPos touchSelectKey;
 	ConfigTouchPos touchHomeKey;

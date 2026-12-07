@@ -156,6 +156,35 @@ class PSPDpad : public GamepadComponent {
 public:
 	PSPDpad(ImageID arrowIndex, std::string_view key, ImageID arrowDownIndex, ImageID overlayIndex, float scale, float spacing, UI::LayoutParams *layoutParams);
 
+	// PPSSPP Classic fork: per-arm placement, in Draw order (right,
+	// down, left, up). An arm with custom == true is drawn and
+	// hit-tested at the pad centre + (offX, offY) pixels with its own
+	// scale, instead of at the stock spacing position; hidden == true
+	// suppresses the arm entirely. CreatePadLayout fills all four
+	// slots from the config (non-custom slots get the stock offsets),
+	// so when nothing is custom or hidden the pad behaves exactly as
+	// stock and these members change nothing.
+	struct ArmOverride {
+		bool custom = false;
+		bool hidden = false;
+		float offX = 0.0f;
+		float offY = 0.0f;
+		float scale = 1.0f;
+	};
+	void SetArmOverrides(const ArmOverride (&arms)[4]) {
+		for (int i = 0; i < 4; i++) {
+			armOverrides_[i] = arms[i];
+		}
+	}
+	bool HasArmOverrides() const {
+		for (int i = 0; i < 4; i++) {
+			if (armOverrides_[i].custom || armOverrides_[i].hidden) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	// PPSSPP Classic fork: chainable. Per-direction loose PNG art in
 	// the arm order used by Draw (right, down, left, up), replacing the
 	// rotated atlas segment + arrow overlay. Purely visual - content
@@ -184,6 +213,12 @@ private:
 
 	int dragPointerId_;
 	int down_;
+
+	ArmOverride armOverrides_[4];
+	// Atlas arm image size, cached by Draw/GetContentDimensions for
+	// the per-arm hit test in ProcessTouch (which has no UIContext).
+	mutable float armImageW_ = 0.0f;
+	mutable float armImageH_ = 0.0f;
 
 	const char *artPaths_[4] = { nullptr, nullptr, nullptr, nullptr };
 	GamepadArtTexture artTex_[4];

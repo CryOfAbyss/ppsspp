@@ -103,6 +103,12 @@ void TouchControlVisibilityScreen::CreateDialogViews(UI::ViewGroup *parent) {
 	toggles_.push_back({ "Select", &touch.touchSelectKey.show, ImageID("I_SELECT"), nullptr });
 	toggles_.push_back({ "Home", &touch.touchHomeKey.show, ImageID("I_HOME"), nullptr });
 	toggles_.push_back({ "Dpad", &touch.touchDpad.show, ImageID::invalid(), nullptr });
+	// PPSSPP Classic fork: per-arm visibility for the D-pad (the
+	// per-button position entries carry their own show flag).
+	toggles_.push_back({ "Dpad Up", &touch.touchDpadUp.show, ImageID::invalid(), nullptr });
+	toggles_.push_back({ "Dpad Down", &touch.touchDpadDown.show, ImageID::invalid(), nullptr });
+	toggles_.push_back({ "Dpad Left", &touch.touchDpadLeft.show, ImageID::invalid(), nullptr });
+	toggles_.push_back({ "Dpad Right", &touch.touchDpadRight.show, ImageID::invalid(), nullptr });
 	toggles_.push_back({ "Analog Stick", &touch.touchAnalogStick.show, ImageID::invalid(), nullptr });
 	toggles_.push_back({ "Right Analog Stick", &touch.touchRightAnalogStick.show, ImageID::invalid(), [=](EventParams &e) {
 		screenManager()->push(new RightAnalogMappingScreen(gamePath_, layoutSlot_));
