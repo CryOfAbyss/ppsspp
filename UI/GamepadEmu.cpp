@@ -581,6 +581,30 @@ void PSPStick::GetContentDimensions(const UIContext &dc, float &w, float &h) con
 	h *= scale_;
 }
 
+bool PSPStick::DrawArtRing(UIContext &dc, float cx, float cy, uint32_t color) {
+	if (!ringArtPath_) {
+		return false;
+	}
+	const AtlasImage *image = dc.Draw()->GetAtlas()->getImage(bgImg_);
+	if (!image) {
+		return false;
+	}
+	return ringArtTex_.Draw(dc, ringArtPath_, cx, cy, image->w * scale_, image->h * scale_, color);
+}
+
+bool PSPStick::DrawArtKnob(UIContext &dc, float cx, float cy, float headScale, uint32_t color) {
+	if (!knobArtPath_) {
+		return false;
+	}
+	const AtlasImage *image = dc.Draw()->GetAtlas()->getImage(stickImageIndex_);
+	if (!image) {
+		return false;
+	}
+	const float w = image->w * scale_ * headScale * kStickKnobArtCompensation;
+	const float h = image->h * scale_ * headScale * kStickKnobArtCompensation;
+	return knobArtTex_.Draw(dc, knobArtPath_, cx, cy, w, h, color);
+}
+
 void PSPStick::Draw(UIContext &dc) {
 	float opacity = g_gamepadOpacity;
 	if (opacity <= 0.0f)
@@ -607,12 +631,24 @@ void PSPStick::Draw(UIContext &dc) {
 
 	const TouchControlConfig &config = g_Config.GetActiveTouchControlsConfig(g_display.GetDeviceOrientation());
 
-	if (!config.bHideStickBackground)
-		dc.Draw()->DrawImage(bgImg_, stickX, stickY, 1.0f * scale_, colorBg, ALIGN_CENTER);
+	// PPSSPP Classic fork: with loose PNG art assigned, the ring/knob
+	// PNGs replace the atlas stick background/head draws, at the same
+	// centres and with the same scales (including the style-2 down
+	// underlay). While a texture is still loading, fall through to
+	// the atlas draw so the stick never disappears.
+	if (!config.bHideStickBackground) {
+		if (!DrawArtRing(dc, stickX, stickY, colorBg))
+			dc.Draw()->DrawImage(bgImg_, stickX, stickY, 1.0f * scale_, colorBg, ALIGN_CENTER);
+	}
 	float headScale = stick_ ? config.fRightStickHeadScale : config.fLeftStickHeadScale;
-	if (dragPointerId_ != -1 && g_Config.iTouchButtonStyle == 2 && stickDownImg_ != stickImageIndex_)
-		dc.Draw()->DrawImage(stickDownImg_, stickX + dx * stick_size_ * scale_, stickY - dy * stick_size_ * scale_, 1.0f * scale_ * headScale, downBg, ALIGN_CENTER);
-	dc.Draw()->DrawImage(stickImageIndex_, stickX + dx * stick_size_ * scale_, stickY - dy * stick_size_ * scale_, 1.0f * scale_ * headScale, colorBg, ALIGN_CENTER);
+	const float headX = stickX + dx * stick_size_ * scale_;
+	const float headY = stickY - dy * stick_size_ * scale_;
+	if (dragPointerId_ != -1 && g_Config.iTouchButtonStyle == 2 && stickDownImg_ != stickImageIndex_) {
+		if (!DrawArtKnob(dc, headX, headY, headScale, downBg))
+			dc.Draw()->DrawImage(stickDownImg_, headX, headY, 1.0f * scale_ * headScale, downBg, ALIGN_CENTER);
+	}
+	if (!DrawArtKnob(dc, headX, headY, headScale, colorBg))
+		dc.Draw()->DrawImage(stickImageIndex_, headX, headY, 1.0f * scale_ * headScale, colorBg, ALIGN_CENTER);
 }
 
 bool PSPStick::Touch(const TouchInput &input) {
@@ -725,11 +761,20 @@ void PSPCustomStick::Draw(UIContext &dc) {
 
 	const TouchControlConfig &config = g_Config.GetActiveTouchControlsConfig(g_display.GetDeviceOrientation());
 	const float headScale = config.fRightStickHeadScale;
-	if (!config.bHideStickBackground)
-		dc.Draw()->DrawImage(bgImg_, stickX, stickY, 1.0f * scale_, colorBg, ALIGN_CENTER);
-	if (dragPointerId_ != -1 && g_Config.iTouchButtonStyle == 2 && stickDownImg_ != stickImageIndex_)
-		dc.Draw()->DrawImage(stickDownImg_, stickX + dx * stick_size_ * scale_, stickY - dy * stick_size_ * scale_, 1.0f * scale_ * headScale, downBg, ALIGN_CENTER);
-	dc.Draw()->DrawImage(stickImageIndex_, stickX + dx * stick_size_ * scale_, stickY - dy * stick_size_ * scale_, 1.0f * scale_ * headScale, colorBg, ALIGN_CENTER);
+	// PPSSPP Classic fork: same loose PNG ring/knob replacement as
+	// PSPStick::Draw, with the same atlas fallback.
+	if (!config.bHideStickBackground) {
+		if (!DrawArtRing(dc, stickX, stickY, colorBg))
+			dc.Draw()->DrawImage(bgImg_, stickX, stickY, 1.0f * scale_, colorBg, ALIGN_CENTER);
+	}
+	const float headX = stickX + dx * stick_size_ * scale_;
+	const float headY = stickY - dy * stick_size_ * scale_;
+	if (dragPointerId_ != -1 && g_Config.iTouchButtonStyle == 2 && stickDownImg_ != stickImageIndex_) {
+		if (!DrawArtKnob(dc, headX, headY, headScale, downBg))
+			dc.Draw()->DrawImage(stickDownImg_, headX, headY, 1.0f * scale_ * headScale, downBg, ALIGN_CENTER);
+	}
+	if (!DrawArtKnob(dc, headX, headY, headScale, colorBg))
+		dc.Draw()->DrawImage(stickImageIndex_, headX, headY, 1.0f * scale_ * headScale, colorBg, ALIGN_CENTER);
 }
 
 bool PSPCustomStick::Touch(const TouchInput &input) {
@@ -1403,14 +1448,19 @@ GamepadEmuView::GamepadEmuView(const TouchControlConfig &config, float xres, flo
 		dpad->SetArtImages("orig_ui/DPAD_RIGHT.png", "orig_ui/DPAD_DOWN.png", "orig_ui/DPAD_LEFT.png", "orig_ui/DPAD_UP.png");
 	}
 
-	if (config.touchAnalogStick.show)
-		Add(new PSPStick(stickBg, "Left analog stick", stickImage, ImageID("I_STICK"), 0, config.touchAnalogStick.scale, buttonLayoutParams(config.touchAnalogStick)));
+	if (config.touchAnalogStick.show) {
+		auto *leftStick = Add(new PSPStick(stickBg, "Left analog stick", stickImage, ImageID("I_STICK"), 0, config.touchAnalogStick.scale, buttonLayoutParams(config.touchAnalogStick)));
+		leftStick->SetArtImages("orig_ui/STICK_RING.png", "orig_ui/STICK_KNOB.png");
+	}
 
 	if (config.touchRightAnalogStick.show) {
-		if (g_Config.bRightAnalogCustom)
-			Add(new PSPCustomStick(stickBg, "Right analog stick", stickImage, ImageID("I_STICK"), 1, config.touchRightAnalogStick.scale, buttonLayoutParams(config.touchRightAnalogStick)));
-		else
-			Add(new PSPStick(stickBg, "Right analog stick", stickImage, ImageID("I_STICK"), 1, config.touchRightAnalogStick.scale, buttonLayoutParams(config.touchRightAnalogStick)));
+		if (g_Config.bRightAnalogCustom) {
+			auto *rightStick = Add(new PSPCustomStick(stickBg, "Right analog stick", stickImage, ImageID("I_STICK"), 1, config.touchRightAnalogStick.scale, buttonLayoutParams(config.touchRightAnalogStick)));
+			rightStick->SetArtImages("orig_ui/STICK_RING.png", "orig_ui/STICK_KNOB.png");
+		} else {
+			auto *rightStick = Add(new PSPStick(stickBg, "Right analog stick", stickImage, ImageID("I_STICK"), 1, config.touchRightAnalogStick.scale, buttonLayoutParams(config.touchRightAnalogStick)));
+			rightStick->SetArtImages("orig_ui/STICK_RING.png", "orig_ui/STICK_KNOB.png");
+		}
 	}
 
 	// Sanitize custom button images, while adding them.
