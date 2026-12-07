@@ -183,6 +183,12 @@ void InitPadLayout(TouchControlConfig *config, DeviceOrientation orientation, fl
 ViewLayoutMode TouchControlsLayoutMode();
 UI::ViewGroup *CreatePadLayout(const TouchControlConfig &config, float xres, float yres, bool *pause, ControlMapper *controlMapper);
 
+// PPSSPP Classic fork: dual touch layouts. Builds a container holding one
+// GamepadEmuView per layout (config1 = Layout 1, config2 = Layout 2) plus
+// the fixed "UI" switch button that flips between them in-game, for all
+// games. See DualPadLayoutView in GamepadEmu.cpp.
+UI::ViewGroup *CreateDualPadLayout(const TouchControlConfig &config1, const TouchControlConfig &config2, float xres, float yres, bool *pause, ControlMapper *controlMapper);
+
 const int D_pad_Radius = 50;
 const int baseActionButtonSpacing = 60;
 

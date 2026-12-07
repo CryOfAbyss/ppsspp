@@ -360,6 +360,18 @@ bool PSPDpad::Touch(const TouchInput &input) {
 
 	bool retval = GamepadComponent::Touch(input);
 
+	if (input.flags & TouchInputFlags::RELEASE_ALL) {
+		// PPSSPP Classic fork: without this, a D-pad direction held while
+		// the touch layout is switched (or focus is lost) would never be
+		// released. Mirrors PSPStick's RELEASE_ALL branch.
+		if (dragPointerId_ != -1) {
+			dragPointerId_ = -1;
+			usedPointerMask = 0;
+			ProcessTouch(input.x, input.y, false, false);
+		}
+		return retval;
+	}
+
 	if (input.flags & TouchInputFlags::DOWN) {
 		if (dragPointerId_ == -1 && bounds_.Contains(input.x, input.y)) {
 			dragPointerId_ = input.id;
@@ -541,7 +553,7 @@ void PSPStick::Draw(UIContext &dc) {
 	__CtrlPeekAnalog(stick_, &dx, &dy);
 	rotateTouchHelper(dx, dy);
 
-	const TouchControlConfig &config = g_Config.GetTouchControlsConfig(g_display.GetDeviceOrientation());
+	const TouchControlConfig &config = g_Config.GetActiveTouchControlsConfig(g_display.GetDeviceOrientation());
 
 	if (!config.bHideStickBackground)
 		dc.Draw()->DrawImage(bgImg_, stickX, stickY, 1.0f * scale_, colorBg, ALIGN_CENTER);
@@ -568,7 +580,7 @@ bool PSPStick::Touch(const TouchInput &input) {
 		return retval;
 	}
 	if (input.flags & TouchInputFlags::DOWN) {
-		const TouchControlConfig &config = g_Config.GetTouchControlsConfig(g_display.GetDeviceOrientation());
+		const TouchControlConfig &config = g_Config.GetActiveTouchControlsConfig(g_display.GetDeviceOrientation());
 		float fac = 0.5f * (stick_ ? config.fRightStickHeadScale : config.fLeftStickHeadScale)-0.5f;
 		if (dragPointerId_ == -1 && bounds_.Expand(bounds_.w*fac, bounds_.h*fac).Contains(input.x, input.y)) {
 			if (g_Config.bAutoCenterTouchAnalog) {
@@ -659,7 +671,7 @@ void PSPCustomStick::Draw(UIContext &dc) {
 	dx = posX_;
 	dy = -posY_;
 
-	const TouchControlConfig &config = g_Config.GetTouchControlsConfig(g_display.GetDeviceOrientation());
+	const TouchControlConfig &config = g_Config.GetActiveTouchControlsConfig(g_display.GetDeviceOrientation());
 	const float headScale = config.fRightStickHeadScale;
 	if (!config.bHideStickBackground)
 		dc.Draw()->DrawImage(bgImg_, stickX, stickY, 1.0f * scale_, colorBg, ALIGN_CENTER);
@@ -685,7 +697,7 @@ bool PSPCustomStick::Touch(const TouchInput &input) {
 		return false;
 	}
 	if (input.flags & TouchInputFlags::DOWN) {
-		const TouchControlConfig &config = g_Config.GetTouchControlsConfig(g_display.GetDeviceOrientation());
+		const TouchControlConfig &config = g_Config.GetActiveTouchControlsConfig(g_display.GetDeviceOrientation());
 		float fac = 0.5f * config.fRightStickHeadScale - 0.5f;
 		if (dragPointerId_ == -1 && bounds_.Expand(bounds_.w*fac, bounds_.h*fac).Contains(input.x, input.y)) {
 			if (g_Config.bAutoCenterTouchAnalog) {
@@ -1014,6 +1026,154 @@ ViewLayoutMode TouchControlsLayoutMode() {
 UI::ViewGroup *CreatePadLayout(const TouchControlConfig &config, float xres, float yres, bool *pause, ControlMapper *controlMapper) {
 	using namespace UI;
 	return new GamepadEmuView(config, xres, yres, pause, controlMapper, new UI::LayoutParams(UI::FILL_PARENT, UI::FILL_PARENT));
+}
+
+// PPSSPP Classic fork: dual touch layouts (Layout 1 / Layout 2) for the
+// stock controls, in all games. The container below holds one stock
+// GamepadEmuView per layout; only the active one is VISIBLE, and a
+// V_GONE ViewGroup child receives no touches, draws nothing and is not
+// updated, so the hidden layout costs nothing per frame. The fixed
+// "UI" button flips between the two.
+
+// Draws a filled disc of radius r centered on (cx, cy), built from
+// horizontal strips of UIContext::FillRect. (DrawBuffer::Circle samples
+// the UI atlas and rendered nothing on device in the MCLA overlay - see
+// MCLAOverlay.cpp - so this uses the same proven FillRect path.)
+static void DrawFilledDisc(UIContext &dc, float cx, float cy, float r, uint32_t color) {
+	if (r <= 0.0f || (color & 0xFF000000) == 0) {
+		return;
+	}
+	const int strips = 24;
+	const UI::Drawable drawable(color);
+	for (int i = 0; i < strips; i++) {
+		const float y0 = cy - r + (2.0f * r * (float)i) / (float)strips;
+		const float y1 = cy - r + (2.0f * r * (float)(i + 1)) / (float)strips;
+		const float dy = (y0 + y1) * 0.5f - cy;
+		const float half = std::sqrt(std::max(0.0f, r * r - dy * dy));
+		if (half > 0.0f) {
+			dc.FillRect(drawable, Bounds(cx - half, y0, 2.0f * half, (y1 - y0) + 0.5f));
+		}
+	}
+}
+
+// The fixed "UI" switch button. It deliberately sends no PSP input: a
+// press only raises a flag that the parent container consumes in
+// Update(), so the visibility flip never happens inside touch dispatch
+// (the same lesson as the MCLA overlay's layout toggle).
+class LayoutSwitchButton : public MultiTouchButton {
+public:
+	LayoutSwitchButton(bool *switchFlag, UI::LayoutParams *layoutParams)
+		: MultiTouchButton("Layout switch button", ImageID::invalid(), ImageID::invalid(), ImageID::invalid(), 1.0f, layoutParams), switchFlag_(switchFlag) {
+	}
+
+	bool Touch(const TouchInput &input) override {
+		bool lastDown = pointerDownMask_ != 0;
+		bool retval = MultiTouchButton::Touch(input);
+		bool down = pointerDownMask_ != 0;
+		if (down && !lastDown) {
+			if (g_Config.bHapticFeedback) {
+				System_Vibrate(HAPTIC_VIRTUAL_KEY);
+			}
+			*switchFlag_ = true;
+		}
+		return retval;
+	}
+
+	bool IsDownVisually() const override { return pointerDownMask_ != 0; }
+
+	void GetContentDimensions(const UIContext &dc, float &w, float &h) const override {
+		(void)dc;  // Fixed size; no atlas image involved.
+		w = 44.0f;
+		h = 44.0f;
+	}
+
+	void Draw(UIContext &dc) override {
+		// Same 0.1 opacity floor as the pause button, so the switch
+		// stays findable when the other controls have faded out.
+		float opacity = std::max(GamepadGetOpacity(), 0.1f);
+		if (opacity <= 0.0f) {
+			return;
+		}
+		const bool down = IsDownVisually();
+		const uint32_t fill = colorAlpha(down ? 0xD818161A : 0xB818161A, opacity);
+		const uint32_t border = colorAlpha(down ? 0xFFFFFFFF : 0xFFF5F5F8, opacity);
+		const uint32_t textColor = colorAlpha(0xFFF5F5F8, opacity);
+		const float cx = bounds_.centerX();
+		const float cy = bounds_.centerY();
+		const float r = std::min(bounds_.w, bounds_.h) * 0.5f;
+		DrawFilledDisc(dc, cx, cy, r, border);
+		DrawFilledDisc(dc, cx, cy, r - 3.0f, fill);
+
+		// Fit the label inside the button (same idiom as MCLAButton).
+		float tw = 0.0f, th = 0.0f;
+		dc.MeasureText(dc.GetTheme().uiFont, 1.0f, 1.0f, "UI", &tw, &th);
+		float scale = 1.0f;
+		if (tw > 0.0f) {
+			scale = std::min(scale, (bounds_.w * 0.84f) / tw);
+		}
+		if (th > 0.0f) {
+			scale = std::min(scale, (bounds_.h * 0.62f) / th);
+		}
+		dc.SetFontScale(scale, scale);
+		dc.DrawText(dc.GetTheme().uiFont, "UI", cx, cy, textColor, ALIGN_CENTER);
+		dc.SetFontScale(1.0f, 1.0f);
+	}
+
+private:
+	bool *switchFlag_;
+};
+
+class DualPadLayoutView : public UI::AnchorLayout {
+public:
+	DualPadLayoutView(const TouchControlConfig &config1, const TouchControlConfig &config2, float xres, float yres, bool *pause, ControlMapper *controlMapper, UI::LayoutParams *layoutParams)
+		: UI::AnchorLayout(layoutParams) {
+		using namespace UI;
+		pad1_ = Add(new GamepadEmuView(config1, xres, yres, pause, controlMapper, new LayoutParams(FILL_PARENT, FILL_PARENT)));
+		pad2_ = Add(new GamepadEmuView(config2, xres, yres, pause, controlMapper, new LayoutParams(FILL_PARENT, FILL_PARENT)));
+		ApplyActiveLayout();
+		if (g_Config.bShowTouchControls) {
+			// Fixed spot beside the pause button's stock top-center
+			// position (center x = xres/2, y = 36 in InitPadLayout);
+			// not part of either editable layout.
+			Add(new LayoutSwitchButton(&pendingSwitch_, new AnchorLayoutParams(xres * 0.5f + 58.0f, 36.0f, NONE, NONE, Centering::Both)));
+		}
+	}
+
+	void Update() override {
+		UI::AnchorLayout::Update();
+		if (pendingSwitch_) {
+			pendingSwitch_ = false;
+			DoSwitch();
+		}
+	}
+
+private:
+	void ApplyActiveLayout() {
+		const bool layout2 = g_Config.iActiveTouchLayout == 2;
+		pad1_->SetVisibility(layout2 ? UI::V_GONE : UI::V_VISIBLE);
+		pad2_->SetVisibility(layout2 ? UI::V_VISIBLE : UI::V_GONE);
+	}
+
+	void DoSwitch() {
+		// Release everything the outgoing layout is holding before it
+		// goes invisible, or its buttons would never see their UP.
+		TouchInput releaseAll{};
+		releaseAll.id = 0;
+		releaseAll.flags = TouchInputFlags::RELEASE_ALL;
+		(g_Config.iActiveTouchLayout == 2 ? pad2_ : pad1_)->Touch(releaseAll);
+
+		g_Config.iActiveTouchLayout = g_Config.iActiveTouchLayout == 2 ? 1 : 2;
+		ApplyActiveLayout();
+	}
+
+	GamepadEmuView *pad1_ = nullptr;
+	GamepadEmuView *pad2_ = nullptr;
+	bool pendingSwitch_ = false;
+};
+
+UI::ViewGroup *CreateDualPadLayout(const TouchControlConfig &config1, const TouchControlConfig &config2, float xres, float yres, bool *pause, ControlMapper *controlMapper) {
+	using namespace UI;
+	return new DualPadLayoutView(config1, config2, xres, yres, pause, controlMapper, new UI::LayoutParams(UI::FILL_PARENT, UI::FILL_PARENT));
 }
 
 GamepadEmuView::GamepadEmuView(const TouchControlConfig &config, float xres, float yres, bool *pause, ControlMapper *controlMapper, UI::LayoutParams *layoutParams)

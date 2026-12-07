@@ -1301,10 +1301,12 @@ void EmuScreen::CreateViews() {
 	const DeviceOrientation deviceOrientation = GetDeviceOrientation();
 
 	TouchControlConfig &touch = g_Config.GetTouchControlsConfig(deviceOrientation);
+	TouchControlConfig &touch2 = g_Config.GetTouchControlsConfig2(deviceOrientation);
 
 	const Bounds &bounds = GetLayoutBounds(*screenManager()->getUIContext());
 
 	InitPadLayout(&touch, deviceOrientation, bounds.w, bounds.h);
+	InitPadLayout(&touch2, deviceOrientation, bounds.w, bounds.h);
 
 	// PPSSPP Classic fork (Stage 3.3): Midnight Club: L.A. Remix gets a
 	// custom touch overlay; every other game keeps the stock pad layout.
@@ -1316,7 +1318,9 @@ void EmuScreen::CreateViews() {
 		// PPSSPP Classic fork: Juiced 2 HIN (USA) gets its own overlay.
 		root_ = CreateJU2Overlay(bounds.w, bounds.h, &pauseTrigger_, &g_controlMapper);
 	} else {
-		root_ = CreatePadLayout(touch, bounds.w, bounds.h, &pauseTrigger_, &g_controlMapper);
+		// PPSSPP Classic fork: stock controls with the dual-layout
+		// "UI" switch (Layout 1 / Layout 2), for all other games.
+		root_ = CreateDualPadLayout(touch, touch2, bounds.w, bounds.h, &pauseTrigger_, &g_controlMapper);
 	}
 	if (g_Config.bShowDeveloperMenu) {
 		Button *devMenuButton = root_->Add(new Button(dev->T("DevMenu"), new AnchorLayoutParams(12, 12, NONE, NONE)));
