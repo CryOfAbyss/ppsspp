@@ -75,6 +75,7 @@ list(APPEND UISource
 	SettingsPage.cpp
 	Settings/MainSettingsPages.h
 	Settings/GraphicsPage.cpp
+	Settings/GraphicSetupPage.cpp
 	Settings/ControlsPage.cpp
 	Settings/AudioPage.cpp
 	Settings/NetworkingPage.cpp

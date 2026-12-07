@@ -29,6 +29,8 @@ class SettingsPageHost;
 
 // The settings screen's tabs.
 void BuildGraphicsSettings(SettingsPage *page);
+// PPSSPP Classic fork: simplified graphics setup page (Indonesian).
+void BuildGraphicSetupSettings(SettingsPage *page);
 void BuildControlsSettings(SettingsPage *page);
 void BuildAudioSettings(SettingsPage *page);
 void BuildNetworkingSettings(SettingsPage *page);
