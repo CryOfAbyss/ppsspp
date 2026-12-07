@@ -372,8 +372,21 @@ public:
 		const ImageID stickImage = g_Config.iTouchButtonStyle ? ImageID("I_STICK_LINE") : ImageID("I_STICK");
 		const ImageID stickBg = g_Config.iTouchButtonStyle ? ImageID("I_STICK_BG_LINE") : ImageID("I_STICK_BG");
 
-		dc.Draw()->DrawImage(stickBg, bounds_.centerX(), bounds_.centerY(), scale_, colorBg, ALIGN_CENTER);
-		dc.Draw()->DrawImage(stickImage, bounds_.centerX(), bounds_.centerY(), scale_ * spacing_, colorBg, ALIGN_CENTER);
+		// PPSSPP Classic fork: preview the same loose PNG ring/knob
+		// art the in-game sticks use (same rects the atlas images
+		// would occupy; the knob rect is widened by
+		// kStickKnobArtCompensation, as in PSPStick::DrawArtKnob).
+		// While a texture is still loading, fall back to the atlas
+		// draw for that part. Drag/resize handling is not affected -
+		// this is Draw only.
+		const AtlasImage *bgImage = dc.Draw()->GetAtlas()->getImage(stickBg);
+		if (!(bgImage && ringArtTex_.Draw(dc, "orig_ui/STICK_RING.png", bounds_.centerX(), bounds_.centerY(), bgImage->w * scale_, bgImage->h * scale_, colorBg))) {
+			dc.Draw()->DrawImage(stickBg, bounds_.centerX(), bounds_.centerY(), scale_, colorBg, ALIGN_CENTER);
+		}
+		const AtlasImage *headImage = dc.Draw()->GetAtlas()->getImage(stickImage);
+		if (!(headImage && knobArtTex_.Draw(dc, "orig_ui/STICK_KNOB.png", bounds_.centerX(), bounds_.centerY(), headImage->w * scale_ * spacing_ * kStickKnobArtCompensation, headImage->h * scale_ * spacing_ * kStickKnobArtCompensation, colorBg))) {
+			dc.Draw()->DrawImage(stickImage, bounds_.centerX(), bounds_.centerY(), scale_ * spacing_, colorBg, ALIGN_CENTER);
+		}
 
 		scale_ = theScale_ / layoutAreaScale;
 	}
@@ -386,6 +399,8 @@ public:
 
 private:
 	float &spacing_;
+	GamepadArtTexture ringArtTex_;
+	GamepadArtTexture knobArtTex_;
 };
 
 class SnapGrid : public UI::View {
