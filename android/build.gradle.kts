@@ -379,6 +379,39 @@ tasks.register("unpackJu2UiAssets") {
 	}
 }
 
+// PPSSPP Classic fork: same treatment for the Juiced Eliminator
+// button art (je_ui/pack.b64 in the repo root) - unpacked into
+// assets/je_ui/ so the Juiced Eliminator overlay can load the PNGs
+// via VFS.
+tasks.register("unpackJeUiAssets") {
+	doLast {
+		// Anchor on this module's own directory (android/), whose parent
+		// is the repo root (same fix as unpackMclaUiAssets).
+		val repoRoot = projectDir.parentFile
+		val packFile = File(repoRoot, "je_ui/pack.b64")
+		if (!packFile.exists()) {
+			throw GradleException("unpackJeUiAssets: pack not found at ${packFile.absolutePath}")
+		}
+		val zipBytes = Base64.getMimeDecoder().decode(packFile.readText())
+		val destDir = File(repoRoot, "assets")
+		var count = 0
+		ZipInputStream(zipBytes.inputStream()).use { zip ->
+			var entry = zip.nextEntry
+			while (entry != null) {
+				if (!entry.isDirectory) {
+					val outFile = File(destDir, entry.name)
+					outFile.parentFile.mkdirs()
+					outFile.outputStream().use { out -> zip.copyTo(out) }
+					count++
+				}
+				zip.closeEntry()
+				entry = zip.nextEntry
+			}
+		}
+		println("unpackJeUiAssets: unpacked $count files into ${destDir.absolutePath}")
+	}
+}
+
 // PPSSPP Classic fork: same treatment for the Dual Layout switch
 // button art (dual_ui/pack.b64 in the repo root) - unpacked into
 // assets/dual_ui/ so the "UI" layout-switch button in GamepadEmu can
@@ -412,14 +445,15 @@ tasks.register("unpackDualUiAssets") {
 	}
 }
 
-// PPSSPP Classic fork (armv7-only branch): the MCLA and Juiced 2 custom
-// overlays are compiled out on 32-bit ARM (IsMCLARemixGame() and
-// IsJuiced2Game() return false under __arm__), so their button art is
-// never loaded in this build - don't unpack it into the APK (saves
-// ~0.7 MB of dead PNG assets). The Dual Layout art (dual_ui) IS used
-// with the stock controls on 32-bit, so its unpack stays wired in.
-// The two overlay unpack tasks remain registered above; they are
-// simply not part of this branch's build.
+// PPSSPP Classic fork (armv7-only branch): the MCLA, Juiced 2 and
+// Juiced Eliminator custom overlays are compiled out on 32-bit ARM
+// (IsMCLARemixGame(), IsJuiced2Game() and IsJuicedEliminatorGame()
+// return false under __arm__), so their button art is never loaded
+// in this build - don't unpack it into the APK (saves ~1.3 MB of
+// dead PNG assets). The Dual Layout art (dual_ui) IS used with the
+// stock controls on 32-bit, so its unpack stays wired in. The three
+// overlay unpack tasks remain registered above; they are simply not
+// part of this branch's build.
 tasks.named("preBuild") { dependsOn("unpackDualUiAssets") }
 
 // PPSSPP Classic fork (armv7-only branch): name the built APK file
