@@ -306,7 +306,7 @@ namespace {
 const JU2ButtonDef g_raceButtons[] = {
 	{ "JU2 rear view", "REAR", JU2Shape::Circle, false, JU2Glyph::None, JU2Role::Keys, 0.055f, 0.15f, 68.0f, 68.0f, CTRL_LTRIGGER, -1 , "ju2_ui/RACE/BUTTON_REAR_VIEW.png" },
 	{ "JU2 settings", "MENU", JU2Shape::Circle, false, JU2Glyph::None, JU2Role::Gear, 0.500f, 0.085f, 50.0f, 50.0f, -1, -1 , "ju2_ui/RACE/BUTTON_SETTINGS.png" },
-	{ "JU2 layout switch", "UI", JU2Shape::Circle, false, JU2Glyph::None, JU2Role::LayoutToggle, 0.578f, 0.085f, 46.0f, 46.0f, -1, -1 , "" },
+	{ "JU2 layout switch", "UI", JU2Shape::Circle, false, JU2Glyph::None, JU2Role::LayoutToggle, 0.578f, 0.085f, 50.0f, 50.0f, -1, -1 , "dual_ui/BUTTON_UI.png" },
 	{ "JU2 steer left", "<", JU2Shape::Circle, false, JU2Glyph::None, JU2Role::SteerLeft, 0.085f, 0.79f, 88.0f, 88.0f, -1, -1 , "ju2_ui/RACE/BUTTON_STEER_LEFT.png" },
 	{ "JU2 steer right", ">", JU2Shape::Circle, false, JU2Glyph::None, JU2Role::SteerRight, 0.195f, 0.79f, 88.0f, 88.0f, -1, -1 , "ju2_ui/RACE/BUTTON_STEER_RIGHT.png" },
 	{ "JU2 change camera", "CAM", JU2Shape::Circle, false, JU2Glyph::None, JU2Role::Keys, 0.368f, 0.90f, 52.0f, 52.0f, CTRL_SELECT, -1 , "ju2_ui/RACE/BUTTON_CHANGE_CAMERA.png" },
@@ -332,7 +332,7 @@ const JU2ButtonDef g_menuButtons[] = {
 	{ "JU2 menu select", "SELECT", JU2Shape::RoundRect, false, JU2Glyph::None, JU2Role::Keys, 0.440f, 0.90f, 76.0f, 40.0f, CTRL_SELECT, -1 , "ju2_ui/MAIN_MENU/BUTTON_SELECT.png" },
 	{ "JU2 menu start", "START", JU2Shape::RoundRect, false, JU2Glyph::None, JU2Role::Keys, 0.560f, 0.90f, 76.0f, 40.0f, CTRL_START, -1 , "ju2_ui/MAIN_MENU/BUTTON_START.png" },
 	{ "JU2 menu settings", "MENU", JU2Shape::Circle, false, JU2Glyph::None, JU2Role::Gear, 0.500f, 0.085f, 50.0f, 50.0f, -1, -1 , "ju2_ui/MAIN_MENU/BUTTON_SETTINGS.png" },
-	{ "JU2 menu layout switch", "UI", JU2Shape::Circle, false, JU2Glyph::None, JU2Role::LayoutToggle, 0.578f, 0.085f, 46.0f, 46.0f, -1, -1 , "" },
+	{ "JU2 menu layout switch", "UI", JU2Shape::Circle, false, JU2Glyph::None, JU2Role::LayoutToggle, 0.578f, 0.085f, 50.0f, 50.0f, -1, -1 , "dual_ui/BUTTON_UI.png" },
 };
 
 }  // namespace
