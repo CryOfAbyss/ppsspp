@@ -66,6 +66,15 @@ public:
 		lastClickConfirm_ = confirm;
 	}
 
+	// PPSSPP Classic fork: optional handler for an extra button shown
+	// directly below the link button (the Games tab's
+	// "Request UI Istimewa" button). When set, Refresh adds the
+	// button and its clicks run this handler; tabs that never install
+	// it (Recent, Remote, ...) get no extra button.
+	void SetRequestUIClick(std::function<void()> onClick) {
+		requestUIClick_ = onClick;
+	}
+
 protected:
 	virtual bool HasSpecialFiles(std::vector<Path> &filenames);
 	virtual Path HomePath();
@@ -87,6 +96,7 @@ private:
 	void PathChanged();
 	void LayoutChange(UI::EventParams &e);
 	void LastClick(UI::EventParams &e);
+	void RequestUIClick(UI::EventParams &e);
 	void BrowseClick(UI::EventParams &e);
 	void StorageClick(UI::EventParams &e);
 	void OnHomeClick(UI::EventParams &e);
@@ -105,6 +115,8 @@ private:
 	std::string lastLink_;
 	// PPSSPP Classic fork: see SetLastClickConfirm.
 	std::function<void(std::function<void()> onAccept)> lastClickConfirm_;
+	// PPSSPP Classic fork: see SetRequestUIClick.
+	std::function<void()> requestUIClick_;
 
 	ViewSearch search_{};
 

@@ -225,6 +225,14 @@ void GameBrowser::LastClick(UI::EventParams &e) {
 	System_LaunchUrl(LaunchUrlType::BROWSER_URL, lastLink_.c_str());
 }
 
+void GameBrowser::RequestUIClick(UI::EventParams &e) {
+	// PPSSPP Classic fork: the Games tab installs this handler (it
+	// opens the "Request UI Istimewa" dialog in MainScreen).
+	if (requestUIClick_) {
+		requestUIClick_();
+	}
+}
+
 void GameBrowser::BrowseClick(UI::EventParams &e) {
 	auto mm = GetI18NCategory(I18NCat::MAINMENU);
 	System_BrowseForFolder(token_, mm->T("Choose folder"), path_.GetPath(), [this](std::string_view filename, int) {
@@ -691,6 +699,17 @@ void GameBrowser::Refresh() {
 		lastChoice->OnClick.Handle(this, &GameBrowser::LastClick);
 		lastChoice->SetRoundCorners(RoundCorners::All);
 		lastChoice->SetHighlighted(true);
+	}
+
+	if (requestUIClick_) {
+		// PPSSPP Classic fork: "Request UI Istimewa" button, directly
+		// below the link button above. Only the Games tab installs
+		// the handler, so this appears on that tab only. The label
+		// has no entry in the language files and falls back to the
+		// literal, like "Download game".
+		Choice *requestChoice = Add(new Choice(mm->T("Request UI Istimewa"), new UI::LinearLayoutParams(UI::WRAP_CONTENT, UI::WRAP_CONTENT)));
+		requestChoice->OnClick.Handle(this, &GameBrowser::RequestUIClick);
+		requestChoice->SetRoundCorners(RoundCorners::All);
 	}
 
 	// The new buttons are all visible, so filter them again if a search is active.
