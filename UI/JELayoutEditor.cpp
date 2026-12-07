@@ -93,11 +93,10 @@ void JEEditAreaView::CreateButtons() {
 	const JEButtonDef *defs = GetJEButtonDefs(group_, count);
 	for (int i = 0; i < count; i++) {
 		const JEButtonDef &def = defs[i];
-		// The gear (pause) and the layout-switch pseudo-button are not
-		// editable: they keep their fixed spots in the overlay.
-		if (def.role == JERole::Gear || def.role == JERole::LayoutToggle) {
-			continue;
-		}
+		// PPSSPP Classic fork: every def is editable, including the
+		// gear (pause) and layout-switch buttons - the overlay applies
+		// their stored overrides (position / scale / hidden) exactly
+		// like it does for the game buttons.
 		JELayoutOverride ov;
 		const bool hasOverride = JEGetOverride(group_, def.key, ov);
 		const float cx = hasOverride ? ov.x : def.x;
