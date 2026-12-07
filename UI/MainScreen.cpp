@@ -29,7 +29,9 @@
 #include "Common/UI/ViewGroup.h"
 
 #include "Common/UI/ScreenManager.h"
+#include "Common/UI/PopupScreens.h"
 #include "Common/File/FileUtil.h"
+#include "Common/Net/URL.h"
 #include "Common/StringUtils.h"
 #include "Core/System.h"
 #include "Core/Util/RecentFiles.h"
@@ -439,6 +441,105 @@ void MainScreen::CreateMainButtons(UI::LinearLayout *parent, bool portrait) {
 	}
 }
 
+// PPSSPP Classic fork: "Request UI Istimewa" dialog, opened by the
+// Games tab's button of the same name (the button itself lives in
+// GameBrowser, see SetRequestUIClick). The user types the name of a
+// game (USA version only) and Accept hands a prefilled request email
+// to the user's own mail app — nothing is sent from inside the app,
+// and no address or credential is involved beyond the public
+// destination address below.
+class RequestUIPopupScreen : public UI::PopupScreen {
+public:
+	RequestUIPopupScreen() : UI::PopupScreen("Request UI Istimewa", "", "") {}
+
+	const char *tag() const override { return "RequestUIPopupScreen"; }
+
+protected:
+	bool CanComplete(DialogResult result) override {
+		// Accept (including the Enter key, which reaches TriggerFinish
+		// directly) must not proceed while no game name is entered.
+		return result != DR_OK || !StripSpaces(gameName_).empty();
+	}
+
+	void CreatePopupContents(UI::ViewGroup *parent) override {
+		using namespace UI;
+
+		static const char *message =
+			"Request UI istimewa (tombol sentuh khusus) untuk game favorit Anda.\n"
+			"Isi nama game di bawah ini (khusus versi USA), lalu tekan Accept. Aplikasi email Anda akan terbuka dengan request yang sudah terisi, tinggal tekan Kirim di sana.";
+		std::vector<std::string_view> messageLines;
+		SplitString(message, '\n', messageLines);
+		for (auto lineOfText : messageLines) {
+			parent->Add(new TextView(lineOfText, ALIGN_LEFT | ALIGN_VCENTER | FLAG_WRAP_TEXT, false));
+		}
+
+		// The stock text-input choice (the same primitive the
+		// nickname field uses): on Android it defers to the native
+		// text-input dialog, elsewhere it pushes a
+		// TextEditPopupScreen. The token is this screen's own views
+		// token, so a late input result can never call into views
+		// that no longer exist.
+		PopupTextInputChoice *nameChoice = new PopupTextInputChoice(GetRequesterToken(), &gameName_, "Nama game (versi USA)", "Nama game", 100, screenManager(), new LinearLayoutParams(FILL_PARENT, WRAP_CONTENT));
+		nameChoice->SetShadowText("Ketuk untuk mengisi");
+		nameChoice->OnChange.Add([this](EventParams &) {
+			UpdateAcceptEnabled();
+		});
+		parent->Add(nameChoice);
+
+		// Own button row: the base-class row is suppressed (empty
+		// button texts above) because its Accept button cannot be
+		// disabled from a subclass. This mirrors the base row's
+		// layout and platform button order.
+		LinearLayout *buttonRow = parent->Add(new LinearLayout(ORIENT_HORIZONTAL, new LinearLayoutParams(200, WRAP_CONTENT)));
+		buttonRow->SetSpacing(12);
+		Choice *declineButton;
+		if (System_GetPropertyBool(SYSPROP_OK_BUTTON_LEFT)) {
+			acceptButton_ = buttonRow->Add(new Choice("Accept", new LinearLayoutParams(1.0f)));
+			declineButton = buttonRow->Add(new Choice("Decline", new LinearLayoutParams(1.0f)));
+		} else {
+			declineButton = buttonRow->Add(new Choice("Decline", new LinearLayoutParams(1.0f)));
+			acceptButton_ = buttonRow->Add(new Choice("Accept", new LinearLayoutParams(1.0f)));
+		}
+		acceptButton_->OnClick.Add([this](EventParams &) {
+			TriggerFinish(DR_OK);
+		});
+		declineButton->OnClick.Handle<UIScreen>(this, &UIScreen::OnCancel);
+		acceptButton_->SetRoundCorners(RoundCorners::All);
+		declineButton->SetRoundCorners(RoundCorners::All);
+		UpdateAcceptEnabled();
+	}
+
+	void OnCompleted(DialogResult result) override {
+		if (result != DR_OK) {
+			return;
+		}
+		const std::string name = StripSpaces(gameName_);
+		const std::string subject = "Request UI Istimewa - " + name;
+		const std::string body =
+			"Nama game: " + name + "\n"
+			"Versi game: USA\n"
+			"Request: UI istimewa (tombol sentuh khusus) untuk game ini.\n"
+			"Versi aplikasi: PPSSPP " + std::string(PPSSPP_GIT_VERSION) + " (Rebuild by CryOfAbyssTEAM)";
+		// LaunchUrlType::EMAIL_ADDRESS cannot be used here: it only
+		// carries a bare address (and the Android handler ignores
+		// its parameter entirely). A full mailto: URL through
+		// BROWSER_URL opens the mail app with subject and body
+		// already filled in.
+		const std::string url = "mailto:cryofabyssteam666@gmail.com?subject=" + UriEncode(subject) + "&body=" + UriEncode(body);
+		System_LaunchUrl(LaunchUrlType::BROWSER_URL, url);
+	}
+
+private:
+	void UpdateAcceptEnabled() {
+		if (acceptButton_) {
+			acceptButton_->SetEnabled(!StripSpaces(gameName_).empty());
+		}
+	}
+
+	std::string gameName_;
+	UI::Choice *acceptButton_ = nullptr;
+};
+
 void MainScreen::CreateViews() {
 	// Information in the top left.
 	// Back button to the bottom left.
@@ -491,6 +592,14 @@ void MainScreen::CreateViews() {
 						onAccept();
 					}
 				}));
+		});
+		// PPSSPP Classic fork: "Request UI Istimewa" button directly
+		// below "Download game" on the Games tab. It opens the
+		// request dialog (see RequestUIPopupScreen above), where the
+		// user enters a game name and sends a prefilled request
+		// email from their own mail app.
+		gamesBrowser->SetRequestUIClick([sm]() {
+			sm->push(new RequestUIPopupScreen());
 		});
 		// PPSSPP Classic fork: no Homebrew & Demos tab on the main screen
 		// (Stage 3.2 condensed menu: Games / Settings / Exit). Homebrew
