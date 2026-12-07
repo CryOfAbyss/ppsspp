@@ -311,73 +311,12 @@ tasks.withType<JavaCompile> {
 }
 */
 
-// PPSSPP Classic fork (Stage 3.3 v2 prep): the MC L.A. Remix button art
-// is stored in the repo as base64 text (mcla_ui/pack.b64 in the repo
-// root) because the fork's contribution pipe cannot carry binary files.
-// Unpack it into assets/mcla_ui/ before the asset merge step so the
-// PNGs ship inside the APK, where the overlay will load them via VFS.
-tasks.register("unpackMclaUiAssets") {
-	doLast {
-		// Anchor on this module's own directory (android/), whose parent
-		// is the repo root. (v1 used rootProject, which is NOT the
-		// android dir in this build, so the pack was silently skipped
-		// and the APK shipped without the art.)
-		val repoRoot = projectDir.parentFile
-		val packFile = File(repoRoot, "mcla_ui/pack.b64")
-		if (!packFile.exists()) {
-			throw GradleException("unpackMclaUiAssets: pack not found at ${packFile.absolutePath}")
-		}
-		val zipBytes = Base64.getMimeDecoder().decode(packFile.readText())
-		val destDir = File(repoRoot, "assets")
-		var count = 0
-		ZipInputStream(zipBytes.inputStream()).use { zip ->
-			var entry = zip.nextEntry
-			while (entry != null) {
-				if (!entry.isDirectory) {
-					val outFile = File(destDir, entry.name)
-					outFile.parentFile.mkdirs()
-					outFile.outputStream().use { out -> zip.copyTo(out) }
-					count++
-				}
-				zip.closeEntry()
-				entry = zip.nextEntry
-			}
-		}
-		println("unpackMclaUiAssets: unpacked $count files into ${destDir.absolutePath}")
-	}
-}
-
-// PPSSPP Classic fork: same treatment for the Juiced 2 HIN button art
-// (ju2_ui/pack.b64 in the repo root) - unpacked into assets/ju2_ui/ so
-// the Juiced 2 overlay can load the PNGs via VFS.
-tasks.register("unpackJu2UiAssets") {
-	doLast {
-		// Anchor on this module's own directory (android/), whose parent
-		// is the repo root (same fix as unpackMclaUiAssets).
-		val repoRoot = projectDir.parentFile
-		val packFile = File(repoRoot, "ju2_ui/pack.b64")
-		if (!packFile.exists()) {
-			throw GradleException("unpackJu2UiAssets: pack not found at ${packFile.absolutePath}")
-		}
-		val zipBytes = Base64.getMimeDecoder().decode(packFile.readText())
-		val destDir = File(repoRoot, "assets")
-		var count = 0
-		ZipInputStream(zipBytes.inputStream()).use { zip ->
-			var entry = zip.nextEntry
-			while (entry != null) {
-				if (!entry.isDirectory) {
-					val outFile = File(destDir, entry.name)
-					outFile.parentFile.mkdirs()
-					outFile.outputStream().use { out -> zip.copyTo(out) }
-					count++
-				}
-				zip.closeEntry()
-				entry = zip.nextEntry
-			}
-		}
-		println("unpackJu2UiAssets: unpacked $count files into ${destDir.absolutePath}")
-	}
-}
+// PPSSPP Classic fork (armv7-only branch): the MC L.A. Remix and
+// Juiced 2 custom overlays are removed entirely on this branch
+// (overlay/editor sources and the mcla_ui / ju2_ui art packs are
+// deleted), so their unpack tasks are gone here too - master still
+// has them. The Juiced Eliminator overlay IS part of this branch
+// (enabled on 32-bit ARM), so its unpack task below stays.
 
 // PPSSPP Classic fork: same treatment for the Juiced Eliminator
 // button art (je_ui/pack.b64 in the repo root) - unpacked into
@@ -386,7 +325,7 @@ tasks.register("unpackJu2UiAssets") {
 tasks.register("unpackJeUiAssets") {
 	doLast {
 		// Anchor on this module's own directory (android/), whose parent
-		// is the repo root (same fix as unpackMclaUiAssets).
+		// is the repo root.
 		val repoRoot = projectDir.parentFile
 		val packFile = File(repoRoot, "je_ui/pack.b64")
 		if (!packFile.exists()) {
@@ -412,6 +351,41 @@ tasks.register("unpackJeUiAssets") {
 	}
 }
 
+// PPSSPP Classic fork: same treatment for the redrawn STOCK touch
+// control art (orig_ui/pack.b64 in the repo root) - unpacked into
+// assets/orig_ui/ so the stock touch controls (GamepadEmu) and the
+// touch layout editor can load the PNGs via VFS. Games with custom
+// per-game overlays (Juiced Eliminator) keep their own
+// art; this set covers every other game, in both Dual Layout slots.
+tasks.register("unpackOrigUiAssets") {
+	doLast {
+		// Anchor on this module's own directory (android/), whose parent
+		// is the repo root.
+		val repoRoot = projectDir.parentFile
+		val packFile = File(repoRoot, "orig_ui/pack.b64")
+		if (!packFile.exists()) {
+			throw GradleException("unpackOrigUiAssets: pack not found at ${packFile.absolutePath}")
+		}
+		val zipBytes = Base64.getMimeDecoder().decode(packFile.readText())
+		val destDir = File(repoRoot, "assets")
+		var count = 0
+		ZipInputStream(zipBytes.inputStream()).use { zip ->
+			var entry = zip.nextEntry
+			while (entry != null) {
+				if (!entry.isDirectory) {
+					val outFile = File(destDir, entry.name)
+					outFile.parentFile.mkdirs()
+					outFile.outputStream().use { out -> zip.copyTo(out) }
+					count++
+				}
+				zip.closeEntry()
+				entry = zip.nextEntry
+			}
+		}
+		println("unpackOrigUiAssets: unpacked $count files into ${destDir.absolutePath}")
+	}
+}
+
 // PPSSPP Classic fork: same treatment for the Dual Layout switch
 // button art (dual_ui/pack.b64 in the repo root) - unpacked into
 // assets/dual_ui/ so the "UI" layout-switch button in GamepadEmu can
@@ -419,7 +393,7 @@ tasks.register("unpackJeUiAssets") {
 tasks.register("unpackDualUiAssets") {
 	doLast {
 		// Anchor on this module's own directory (android/), whose parent
-		// is the repo root (same fix as unpackMclaUiAssets).
+		// is the repo root.
 		val repoRoot = projectDir.parentFile
 		val packFile = File(repoRoot, "dual_ui/pack.b64")
 		if (!packFile.exists()) {
@@ -445,16 +419,13 @@ tasks.register("unpackDualUiAssets") {
 	}
 }
 
-// PPSSPP Classic fork (armv7-only branch): the MCLA, Juiced 2 and
-// Juiced Eliminator custom overlays are compiled out on 32-bit ARM
-// (IsMCLARemixGame(), IsJuiced2Game() and IsJuicedEliminatorGame()
-// return false under __arm__), so their button art is never loaded
-// in this build - don't unpack it into the APK (saves ~1.3 MB of
-// dead PNG assets). The Dual Layout art (dual_ui) IS used with the
-// stock controls on 32-bit, so its unpack stays wired in. The three
-// overlay unpack tasks remain registered above; they are simply not
-// part of this branch's build.
-tasks.named("preBuild") { dependsOn("unpackDualUiAssets") }
+// PPSSPP Classic fork (armv7-only branch): preBuild unpacks only the
+// art this build actually loads - the Juiced Eliminator overlay art
+// (the overlay is enabled on 32-bit ARM), the Dual Layout art (used
+// with the stock controls) and the redrawn stock touch-control art.
+// The MCLA / Juiced 2 overlay art is not unpacked: those overlays are
+// removed entirely on this branch (see the note above).
+tasks.named("preBuild") { dependsOn("unpackJeUiAssets", "unpackDualUiAssets", "unpackOrigUiAssets") }
 
 // PPSSPP Classic fork (armv7-only branch): name the built APK file
 // so the ARMv7-only build is recognizable next to the universal one

@@ -179,6 +179,22 @@ bool MultiTouchButton::Touch(const TouchInput &input) {
 	return retval;
 }
 
+bool GamepadArtTexture::Draw(UIContext &dc, const char *path, float cx, float cy, float w, float h, uint32_t color) {
+	if (!tex_) {
+		tex_ = std::make_unique<ManagedTexture>(dc.GetDrawContext(), path);
+	}
+	Draw::Texture *texture = tex_->GetTexture();
+	if (!texture) {
+		return false;
+	}
+	dc.Flush();
+	dc.GetDrawContext()->BindTexture(0, texture);
+	dc.Draw()->Rect(cx - w * 0.5f, cy - h * 0.5f, w, h, color);
+	dc.Flush();
+	dc.RebindTexture();
+	return true;
+}
+
 void MultiTouchButton::Draw(UIContext &dc) {
 	float opacity = std::max(g_gamepadOpacity, minimumAlpha_);
 	if (opacity <= 0.0f)
@@ -197,6 +213,24 @@ void MultiTouchButton::Draw(UIContext &dc) {
 	uint32_t colorBg = colorAlpha(GetButtonColor(), opacity);
 	uint32_t downBg = colorAlpha(0xFFFFFF, opacity * 0.5f);
 	uint32_t color = colorAlpha(0xFFFFFF, opacity);
+
+	// PPSSPP Classic fork: with loose PNG art assigned, the PNG (which
+	// contains both the button disc and its glyph) replaces the atlas
+	// background+glyph draws below, drawn into the same rect the atlas
+	// background would have occupied (atlas size * scale, centred on
+	// the button), reusing the down-state scale/opacity treatment
+	// computed above. The horizontal flip is deliberately not applied
+	// to the texture: it only mirrors the stock shoulder silhouette,
+	// while the new round art must keep its glyph readable (the stock
+	// glyph is never flipped either). Rotated buttons (custom keys)
+	// keep atlas rendering. While the texture is still loading, fall
+	// through to the atlas art so the button never disappears.
+	if (artPath_ && angle_ == 0.0f && bgAngle_ == 0.0f) {
+		const AtlasImage *image = dc.Draw()->GetAtlas()->getImage(bgImg_);
+		if (image && artTex_.Draw(dc, artPath_, bounds_.centerX(), bounds_.centerY(), image->w * scale, image->h * scale, color)) {
+			return;
+		}
+	}
 
 	if (IsDownVisually() && g_Config.iTouchButtonStyle == 2) {
 		if (bgImg_ != bgDownImg_)
@@ -513,6 +547,22 @@ void PSPDpad::Draw(UIContext &dc) {
 
 		uint32_t colorBg = colorAlpha(GetButtonColor(), imgOpacity);
 		uint32_t color = colorAlpha(0xFFFFFF, imgOpacity);
+
+		// PPSSPP Classic fork: with loose PNG art assigned, draw the
+		// PNG for the direction this arm currently represents (the art
+		// index follows the same rotation remap as rotatedDir) instead
+		// of the rotated atlas segment and its arrow overlay - the PNG
+		// already contains its chevron. Same centre and size (atlas
+		// segment size * imgScale, including the down-state grow) as
+		// the atlas draws below; while the texture is still loading,
+		// fall through to the atlas art.
+		const int artIndex = (i + rotations) % 4;
+		if (artPaths_[artIndex]) {
+			const AtlasImage *image = dc.Draw()->GetAtlas()->getImage(arrowIndex_);
+			if (image && artTex_[artIndex].Draw(dc, artPaths_[artIndex], x, y, image->w * imgScale, image->h * imgScale, color)) {
+				continue;
+			}
+		}
 
 		dc.Draw()->DrawImageRotated(arrowIndex_, x, y, imgScale, angle + PI, colorBg, false);
 		if (overlayIndex_.isValid())
@@ -1296,25 +1346,42 @@ GamepadEmuView::GamepadEmuView(const TouchControlConfig &config, float xres, flo
 		if (button) {
 			// The user is not allowed to hide this completely on some platforms - it must be findable.
 			button->SetMinimumAlpha(0.1f);
+			// PPSSPP Classic fork: the pause button is the stock
+			// overlay's settings/menu entry, so it wears the art
+			// set's settings gear.
+			button->SetArtImage("orig_ui/BUTTON_SETTINGS.png");
 		}
 	}
 
 	// touchActionButtonCenter.show will always be true, since that's the default.
-	if (config.bShowTouchCircle)
-		addPSPButton(CTRL_CIRCLE, "Circle button", roundImage, ImageID("I_ROUND"), ImageID("I_CIRCLE"), config.touchActionButtonCenter, circleOffset);
-	if (config.bShowTouchCross)
-		addPSPButton(CTRL_CROSS, "Cross button", roundImage, ImageID("I_ROUND"), ImageID("I_CROSS"), config.touchActionButtonCenter, crossOffset);
-	if (config.bShowTouchTriangle)
-		addPSPButton(CTRL_TRIANGLE, "Triangle button", roundImage, ImageID("I_ROUND"), ImageID("I_TRIANGLE"), config.touchActionButtonCenter, triangleOffset);
-	if (config.bShowTouchSquare)
-		addPSPButton(CTRL_SQUARE, "Square button", roundImage, ImageID("I_ROUND"), ImageID("I_SQUARE"), config.touchActionButtonCenter, squareOffset);
+	if (config.bShowTouchCircle) {
+		if (auto *b = addPSPButton(CTRL_CIRCLE, "Circle button", roundImage, ImageID("I_ROUND"), ImageID("I_CIRCLE"), config.touchActionButtonCenter, circleOffset))
+			b->SetArtImage("orig_ui/BUTTON_O.png");
+	}
+	if (config.bShowTouchCross) {
+		if (auto *b = addPSPButton(CTRL_CROSS, "Cross button", roundImage, ImageID("I_ROUND"), ImageID("I_CROSS"), config.touchActionButtonCenter, crossOffset))
+			b->SetArtImage("orig_ui/BUTTON_X.png");
+	}
+	if (config.bShowTouchTriangle) {
+		if (auto *b = addPSPButton(CTRL_TRIANGLE, "Triangle button", roundImage, ImageID("I_ROUND"), ImageID("I_TRIANGLE"), config.touchActionButtonCenter, triangleOffset))
+			b->SetArtImage("orig_ui/BUTTON_TRIANGLE.png");
+	}
+	if (config.bShowTouchSquare) {
+		if (auto *b = addPSPButton(CTRL_SQUARE, "Square button", roundImage, ImageID("I_ROUND"), ImageID("I_SQUARE"), config.touchActionButtonCenter, squareOffset))
+			b->SetArtImage("orig_ui/BUTTON_SQUARE.png");
+	}
 
-	addPSPButton(CTRL_START, "Start button", rectImage, ImageID("I_RECT"), ImageID("I_START"), config.touchStartKey);
-	addPSPButton(CTRL_SELECT, "Select button", rectImage, ImageID("I_RECT"), ImageID("I_SELECT"), config.touchSelectKey);
+	if (auto *b = addPSPButton(CTRL_START, "Start button", rectImage, ImageID("I_RECT"), ImageID("I_START"), config.touchStartKey))
+		b->SetArtImage("orig_ui/BUTTON_START.png");
+	if (auto *b = addPSPButton(CTRL_SELECT, "Select button", rectImage, ImageID("I_RECT"), ImageID("I_SELECT"), config.touchSelectKey))
+		b->SetArtImage("orig_ui/BUTTON_SELECT.png");
+	// The stock art set has no Home image - the Home button keeps
+	// its atlas rendering.
 	addPSPButton(CTRL_HOME, "Home button", rectImage, ImageID("I_RECT"), ImageID("I_HOME"), config.touchHomeKey);
 
 	BoolButton *fastForward = addBoolButton(&PSP_CoreParameter().fastForward, "Fast-forward button", rectImage, ImageID("I_RECT"), ImageID("I_FAST_FORWARD_LINE"), config.touchFastForwardKey);
 	if (fastForward) {
+		fastForward->SetArtImage("orig_ui/BUTTON_FAST_FORWARD.png");
 		fastForward->OnChange.Add([](UI::EventParams &e) {
 			if (e.a && coreState == CORE_STEPPING_CPU) {
 				Core_Resume();
@@ -1322,14 +1389,18 @@ GamepadEmuView::GamepadEmuView(const TouchControlConfig &config, float xres, flo
 		});
 	}
 
-	addPSPButton(CTRL_LTRIGGER, "Left shoulder button", shoulderImage, ImageID("I_SHOULDER"), ImageID("I_L"), config.touchLKey);
+	if (auto *lTrigger = addPSPButton(CTRL_LTRIGGER, "Left shoulder button", shoulderImage, ImageID("I_SHOULDER"), ImageID("I_L"), config.touchLKey))
+		lTrigger->SetArtImage("orig_ui/BUTTON_L.png");
 	PSPButton *rTrigger = addPSPButton(CTRL_RTRIGGER, "Right shoulder button", shoulderImage, ImageID("I_SHOULDER"), ImageID("I_R"), config.touchRKey);
-	if (rTrigger)
+	if (rTrigger) {
 		rTrigger->FlipImageH(true);
+		rTrigger->SetArtImage("orig_ui/BUTTON_R.png");
+	}
 
 	if (config.touchDpad.show) {
 		const ImageID dirImage = g_Config.iTouchButtonStyle ? ImageID("I_DIR_LINE") : ImageID("I_DIR");
-		Add(new PSPDpad(dirImage, "D-pad", ImageID("I_DIR"), ImageID("I_ARROW"), config.touchDpad.scale, config.fDpadSpacing, buttonLayoutParams(config.touchDpad)));
+		auto *dpad = Add(new PSPDpad(dirImage, "D-pad", ImageID("I_DIR"), ImageID("I_ARROW"), config.touchDpad.scale, config.fDpadSpacing, buttonLayoutParams(config.touchDpad)));
+		dpad->SetArtImages("orig_ui/DPAD_RIGHT.png", "orig_ui/DPAD_DOWN.png", "orig_ui/DPAD_LEFT.png", "orig_ui/DPAD_UP.png");
 	}
 
 	if (config.touchAnalogStick.show)

@@ -17,8 +17,11 @@
 
 #pragma once
 
+#include <memory>
+
 #include "Common/Input/InputState.h"
 #include "Common/Render/DrawBuffer.h"
+#include "Common/Render/ManagedTexture.h"
 
 #include "Common/UI/View.h"
 #include "Common/UI/ViewGroup.h"
@@ -53,6 +56,22 @@ protected:
 	std::string key_;
 };
 
+// PPSSPP Classic fork: a loose PNG shipped inside the APK assets (see
+// the unpackOrigUiAssets Gradle task) and loaded through VFS by
+// ManagedTexture, drawn in place of stock UI atlas art. Callers pass
+// the exact rect the atlas image would have occupied, so geometry,
+// touch handling and layout-editor behaviour are untouched; a false
+// return means "texture not loaded yet, draw the atlas art instead",
+// so a control never disappears. Same pattern as the layout switch
+// button's PNG rendering in GamepadEmu.cpp.
+class GamepadArtTexture {
+public:
+	bool Draw(UIContext &dc, const char *path, float cx, float cy, float w, float h, uint32_t color);
+
+private:
+	std::unique_ptr<ManagedTexture> tex_;
+};
+
 class MultiTouchButton : public GamepadComponent {
 public:
 	MultiTouchButton(std::string_view key, ImageID bgImg, ImageID bgDownImg, ImageID img, float scale, UI::LayoutParams *layoutParams)
@@ -67,6 +86,12 @@ public:
 
 	// chainable
 	MultiTouchButton *FlipImageH(bool flip) { flipImageH_ = flip; return this; }
+	// PPSSPP Classic fork: chainable. Points this button at a loose PNG
+	// (GamepadArtTexture) that replaces its atlas background+glyph pair
+	// in Draw. Purely visual - content dimensions still come from the
+	// atlas background image, so layout and the touch layout editor
+	// behave exactly as before.
+	MultiTouchButton *SetArtImage(const char *path) { artPath_ = path; return this; }
 	MultiTouchButton *SetAngle(float angle) { angle_ = angle; bgAngle_ = angle; return this; }
 	MultiTouchButton *SetAngle(float angle, float bgAngle) { angle_ = angle; bgAngle_ = bgAngle; return this; }
 
@@ -85,6 +110,8 @@ private:
 	float angle_ = 0.0f;
 	bool flipImageH_ = false;
 	float minimumAlpha_ = 0.0f;
+	const char *artPath_ = nullptr;
+	GamepadArtTexture artTex_;
 };
 
 class BoolButton : public MultiTouchButton {
@@ -117,6 +144,18 @@ class PSPDpad : public GamepadComponent {
 public:
 	PSPDpad(ImageID arrowIndex, std::string_view key, ImageID arrowDownIndex, ImageID overlayIndex, float scale, float spacing, UI::LayoutParams *layoutParams);
 
+	// PPSSPP Classic fork: chainable. Per-direction loose PNG art in
+	// the arm order used by Draw (right, down, left, up), replacing the
+	// rotated atlas segment + arrow overlay. Purely visual - content
+	// dimensions and touch handling are unchanged.
+	PSPDpad *SetArtImages(const char *right, const char *down, const char *left, const char *up) {
+		artPaths_[0] = right;
+		artPaths_[1] = down;
+		artPaths_[2] = left;
+		artPaths_[3] = up;
+		return this;
+	}
+
 	bool Touch(const TouchInput &input) override;
 	void Draw(UIContext &dc) override;
 	void GetContentDimensions(const UIContext &dc, float &w, float &h) const override;
@@ -133,6 +172,9 @@ private:
 
 	int dragPointerId_;
 	int down_;
+
+	const char *artPaths_[4] = { nullptr, nullptr, nullptr, nullptr };
+	GamepadArtTexture artTex_[4];
 };
 
 class PSPStick : public GamepadComponent {

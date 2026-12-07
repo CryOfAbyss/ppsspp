@@ -667,13 +667,11 @@ void JEOverlayView::DoLayoutToggle() {
 }
 
 bool IsJuicedEliminatorGame() {
-#if defined(__arm__) && !defined(__aarch64__)
-	// PPSSPP Classic fork: the custom overlay is NOT offered on
-	// 32-bit ARM builds (owner decision, same rule as the L.A.
-	// Remix overlay) - the stock controls stay there. 64-bit builds
-	// (and all other architectures) are unaffected.
-	return false;
-#endif
+	// PPSSPP Classic fork: this overlay is intentionally enabled on
+	// 32-bit ARM too (unlike the L.A. Remix and Juiced 2 overlays,
+	// which stay 64-bit only) - the friend's Realme C11 is a primary
+	// device for this game, so the ARMv7 build gets this overlay as
+	// well.
 	// PPSSPP Classic fork: USA release only - the button mapping and
 	// artwork were made for ULUS10090.
 	if (!g_paramSFO.IsValid()) {

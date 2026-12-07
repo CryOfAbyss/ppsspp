@@ -106,14 +106,6 @@ list(APPEND UISource
 	TouchControlVisibilityScreen.cpp
 	GamepadEmu.h
 	GamepadEmu.cpp
-	MCLAOverlay.h
-	MCLAOverlay.cpp
-	MCLALayoutEditor.h
-	MCLALayoutEditor.cpp
-	JU2Overlay.h
-	JU2Overlay.cpp
-	JU2LayoutEditor.h
-	JU2LayoutEditor.cpp
 	JEOverlay.h
 	JEOverlay.cpp
 	JELayoutEditor.h

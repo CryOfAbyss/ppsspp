@@ -71,12 +71,8 @@
 #include "UI/DisplayLayoutScreen.h"
 #include "UI/RetroAchievementScreens.h"
 #include "UI/TouchControlLayoutScreen.h"
-// PPSSPP Classic fork: MC L.A. Remix overlay + its layout editor.
-#include "UI/MCLAOverlay.h"
-#include "UI/MCLALayoutEditor.h"
-// PPSSPP Classic fork: Juiced 2 overlay + its layout editor.
-#include "UI/JU2Overlay.h"
-#include "UI/JU2LayoutEditor.h"
+// armv7-only branch: the MC L.A. Remix and Juiced 2 overlays and
+// their layout editors are removed entirely on this branch.
 // PPSSPP Classic fork: Juiced Eliminator overlay + its layout editor.
 #include "UI/JEOverlay.h"
 #include "UI/JELayoutEditor.h"
@@ -816,27 +812,6 @@ void GamePauseScreen::CreateViews() {
 		mainGroup->Add(new Choice(co->T("Edit touch control layout"), ImageID("I_CONTROLLER")))->OnClick.Add([this](UI::EventParams &) -> void {
 			screenManager()->push(new TouchControlLayoutScreen(gamePath_));
 		});
-		// PPSSPP Classic fork: layout editors for the MC L.A. Remix
-		// custom overlay, directly below the stock editor entry and
-		// only while that game is running.
-		if (IsMCLARemixGame()) {
-			mainGroup->Add(new Choice("Edit MC L.A. Remix RACE layout", ImageID("I_CONTROLLER")))->OnClick.Add([this](UI::EventParams &) -> void {
-				screenManager()->push(new MCLALayoutEditorScreen(gamePath_, MCLALayoutGroup::Race));
-			});
-			mainGroup->Add(new Choice("Edit MC L.A. Remix MENU layout", ImageID("I_CONTROLLER")))->OnClick.Add([this](UI::EventParams &) -> void {
-				screenManager()->push(new MCLALayoutEditorScreen(gamePath_, MCLALayoutGroup::Menu));
-			});
-		}
-		// PPSSPP Classic fork: layout editors for the Juiced 2 custom
-		// overlay, only while that game (ULUS10312) is running.
-		if (IsJuiced2Game()) {
-			mainGroup->Add(new Choice("Edit Juiced 2 RACE layout", ImageID("I_CONTROLLER")))->OnClick.Add([this](UI::EventParams &) -> void {
-				screenManager()->push(new JU2LayoutEditorScreen(gamePath_, JU2LayoutGroup::Race));
-			});
-			mainGroup->Add(new Choice("Edit Juiced 2 MENU layout", ImageID("I_CONTROLLER")))->OnClick.Add([this](UI::EventParams &) -> void {
-				screenManager()->push(new JU2LayoutEditorScreen(gamePath_, JU2LayoutGroup::Menu));
-			});
-		}
 		// PPSSPP Classic fork: layout editors for the Juiced
 		// Eliminator custom overlay, only while that game
 		// (ULUS10090) is running.

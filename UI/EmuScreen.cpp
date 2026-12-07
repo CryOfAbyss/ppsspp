@@ -81,8 +81,6 @@ using namespace std::placeholders;
 
 #include "UI/BackgroundAudio.h"
 #include "UI/GamepadEmu.h"
-#include "UI/MCLAOverlay.h"
-#include "UI/JU2Overlay.h"
 // PPSSPP Classic fork: Juiced Eliminator overlay (ULUS10090).
 #include "UI/JEOverlay.h"
 #include "UI/PauseScreen.h"
@@ -1313,16 +1311,14 @@ void EmuScreen::CreateViews() {
 	// button (no-op once the user has moved it in the layout editor).
 	InitLayoutSwitchPos(bounds.w, bounds.h);
 
-	// PPSSPP Classic fork (Stage 3.3): Midnight Club: L.A. Remix gets a
-	// custom touch overlay; every other game keeps the stock pad layout.
+	// PPSSPP Classic fork (Stage 3.3): Juiced Eliminator gets a custom
+	// touch overlay; every other game keeps the stock pad layout.
 	// Pre-boot this runs with an invalid paramSFO (stock layout), and
 	// bootComplete()'s RecreateViews() rebuilds us once DISC_ID is known.
-	if (IsMCLARemixGame()) {
-		root_ = CreateMCLAOverlay(bounds.w, bounds.h, &pauseTrigger_, &g_controlMapper);
-	} else if (IsJuiced2Game()) {
-		// PPSSPP Classic fork: Juiced 2 HIN (USA) gets its own overlay.
-		root_ = CreateJU2Overlay(bounds.w, bounds.h, &pauseTrigger_, &g_controlMapper);
-	} else if (IsJuicedEliminatorGame()) {
+	// armv7-only branch: the Midnight Club: L.A. Remix and Juiced 2
+	// overlays are removed entirely on this branch (sources, layout
+	// editors and art packs deleted); on master they are offered here.
+	if (IsJuicedEliminatorGame()) {
 		// PPSSPP Classic fork: Juiced Eliminator (USA) gets its own overlay.
 		root_ = CreateJEOverlay(bounds.w, bounds.h, &pauseTrigger_, &g_controlMapper);
 	} else {
