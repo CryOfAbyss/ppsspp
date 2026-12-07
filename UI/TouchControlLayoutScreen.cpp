@@ -16,10 +16,12 @@
 // https://github.com/hrydgard/ppsspp and http://www.ppsspp.org/.
 
 #include <algorithm>
+#include <memory>
 #include <vector>
 
 #include "Common/Data/Color/RGBAUtil.h"
 #include "Common/Render/DrawBuffer.h"
+#include "Common/Render/ManagedTexture.h"
 #include "Common/Data/Text/I18n.h"
 #include "Common/Math/math_util.h"
 #include "Common/System/Display.h"
@@ -88,6 +90,52 @@ protected:
 	const Bounds &screenBounds_;
 	float &theScale_;
 	float &x_, &y_;
+};
+
+// PPSSPP Classic fork: the Dual Layout "UI" switch button as an
+// editor item. It binds the ONE global g_Config.touchLayoutSwitchKey
+// (not a layout profile), so it shows identically under Layout 1 and
+// Layout 2 and drags/resizes through the same generic machinery as
+// every other DragDropButton. Drawing prefers the owner's PNG art
+// (the same texture the in-game button uses); while it loads, the
+// stock round backdrop shows instead, at the pause button's geometry
+// (the base class was given the pause button's round image).
+class DragDropLayoutSwitchButton : public DragDropButton {
+public:
+	DragDropLayoutSwitchButton(ConfigTouchPos &pos, const char *key, ImageID bgImg, const Bounds &screenBounds)
+		: DragDropButton(pos, key, bgImg, ImageID::invalid(), screenBounds) {
+	}
+
+	void Draw(UIContext &dc) override {
+		if (!tex_) {
+			tex_ = std::make_unique<ManagedTexture>(dc.GetDrawContext(), "dual_ui/BUTTON_UI.png");
+		}
+		Draw::Texture *texture = tex_->GetTexture();
+		if (!texture) {
+			DragDropButton::Draw(dc);
+			return;
+		}
+		// Same rendering scale-down as the other editor buttons:
+		// content size from the base geometry, shrunk by
+		// layoutAreaScale around the button's centre (the
+		// PSPActionButtons idiom). ControlLayoutView::Draw has
+		// already floored the gamepad opacity at 0.5 for the editor.
+		float w = 0.0f, h = 0.0f;
+		GetContentDimensions(dc, w, h);
+		w *= layoutAreaScale;
+		h *= layoutAreaScale;
+		const float cx = bounds_.centerX();
+		const float cy = bounds_.centerY();
+		const uint32_t color = colorAlpha(0xFFFFFFFF, GamepadGetOpacity());
+		dc.Flush();
+		dc.GetDrawContext()->BindTexture(0, texture);
+		dc.Draw()->Rect(cx - w * 0.5f, cy - h * 0.5f, w, h, color);
+		dc.Flush();
+		dc.RebindTexture();
+	}
+
+private:
+	std::unique_ptr<ManagedTexture> tex_;
 };
 
 class PSPActionButtons : public DragDropButton {
@@ -515,6 +563,11 @@ void ControlLayoutView::CreateViews() {
 
 	addDragDropButton(touch.touchPauseKey, "Pause button", roundImage, ImageID("I_HAMBURGER"));
 
+	// PPSSPP Classic fork: the Dual Layout "UI" switch button. Bound
+	// to the one global config value, NOT to this profile's block, so
+	// it appears (and edits) identically under Layout 1 and Layout 2.
+	controls_.push_back(new DragDropLayoutSwitchButton(g_Config.touchLayoutSwitchKey, "Layout switch button", roundImage, bounds));
+
 	addDragDropButton(touch.touchSelectKey, "Select button", rectImage, ImageID("I_SELECT"));
 	addDragDropButton(touch.touchStartKey, "Start button", rectImage, ImageID("I_START"));
 	addDragDropButton(touch.touchHomeKey, "Home button", rectImage, ImageID("I_HOME"));
@@ -646,6 +699,9 @@ void TouchControlLayoutScreen::CreateViews() {
 		layoutSlot_ = g_Config.iActiveTouchLayout;
 	}
 	InitPadLayout(&TouchConfigForSlot(layoutSlot_, orientation), orientation, bounds.w, bounds.h);
+	// PPSSPP Classic fork: same for the global "UI" switch button, so
+	// a fresh config opens with it at its default spot, not off-screen.
+	InitLayoutSwitchPos(bounds.w, bounds.h);
 
 	// const bool portrait = GetDeviceOrientation() == DeviceOrientation::Portrait;
 
