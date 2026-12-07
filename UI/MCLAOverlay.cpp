@@ -341,7 +341,7 @@ const MCLAButtonDef g_raceButtons[] = {
 	{ "MCLA look back", "LOOK v", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.862f, 0.15f, 54.0f, 54.0f, CTRL_DOWN, -1 , "mcla_ui/RACE/BUTTON_LOOK_BACK.png" },
 	{ "MCLA look right", "LOOK >", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.924f, 0.15f, 54.0f, 54.0f, CTRL_RIGHT, -1 , "mcla_ui/RACE/BUTTON_LOOK_RIGHT.png" },
 	{ "MCLA settings", "MENU", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Gear, 0.500f, 0.085f, 50.0f, 50.0f, -1, -1 , "mcla_ui/RACE/BUTTON_SETTINGS.png" },
-	{ "MCLA layout switch", "UI", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::LayoutToggle, 0.578f, 0.085f, 46.0f, 46.0f, -1, -1 , "" },
+	{ "MCLA layout switch", "UI", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::LayoutToggle, 0.578f, 0.085f, 50.0f, 50.0f, -1, -1 , "dual_ui/BUTTON_UI.png" },
 	{ "MCLA steer left", "<", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::SteerLeft, 0.085f, 0.79f, 88.0f, 88.0f, -1, -1 , "mcla_ui/RACE/BUTTON_STEER_LEFT.png" },
 	{ "MCLA steer right", ">", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::SteerRight, 0.195f, 0.79f, 88.0f, 88.0f, -1, -1 , "mcla_ui/RACE/BUTTON_STEER_RIGHT.png" },
 	{ "MCLA hydraulics left", "HYD <", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.062f, 0.53f, 58.0f, 58.0f, CTRL_LEFT, CTRL_LTRIGGER , "mcla_ui/RACE/BUTTON_HYDRAULICS_LEFT.png" },
@@ -373,7 +373,7 @@ const MCLAButtonDef g_menuButtons[] = {
 	{ "MCLA menu select", "SELECT", MCLAShape::RoundRect, false, MCLAGlyph::None, MCLARole::Keys, 0.440f, 0.90f, 76.0f, 40.0f, CTRL_SELECT, -1 , "mcla_ui/MAIN_MENU/BUTTON_SELECT.png" },
 	{ "MCLA menu start", "START", MCLAShape::RoundRect, false, MCLAGlyph::None, MCLARole::Keys, 0.560f, 0.90f, 76.0f, 40.0f, CTRL_START, -1 , "mcla_ui/MAIN_MENU/BUTTON_START.png" },
 	{ "MCLA menu settings", "MENU", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Gear, 0.500f, 0.085f, 50.0f, 50.0f, -1, -1 , "mcla_ui/MAIN_MENU/BUTTON_SETTINGS.png" },
-	{ "MCLA menu layout switch", "UI", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::LayoutToggle, 0.578f, 0.085f, 46.0f, 46.0f, -1, -1 , "" },
+	{ "MCLA menu layout switch", "UI", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::LayoutToggle, 0.578f, 0.085f, 50.0f, 50.0f, -1, -1 , "dual_ui/BUTTON_UI.png" },
 };
 
 }  // namespace
