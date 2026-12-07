@@ -172,26 +172,42 @@ public:
 		int centerY = bounds_.centerY();
 
 		float spacing = spacing_ * baseActionButtonSpacing * layoutAreaScale;
+		// PPSSPP Classic fork: preview the same loose PNG art the
+		// in-game buttons use (same rect the atlas round image would
+		// occupy). While a texture is still loading, fall back to the
+		// atlas pair for that button. Drag/resize handling is not
+		// affected - this is Draw only.
+		const AtlasImage *roundImage = dc.Draw()->GetAtlas()->getImage(roundId_);
+		const float artW = roundImage ? roundImage->w * scale_ : 0.0f;
+		const float artH = roundImage ? roundImage->h * scale_ : 0.0f;
 		if (circleVisible_) {
-			dc.Draw()->DrawImageRotated(roundId_, centerX + spacing, centerY, scale_, 0, colorBg, false);
-			dc.Draw()->DrawImageRotated(circleId_,  centerX + spacing, centerY, scale_, 0, color, false);
+			if (!(artW > 0.0f && artTex_[0].Draw(dc, "orig_ui/BUTTON_O.png", centerX + spacing, centerY, artW, artH, color))) {
+				dc.Draw()->DrawImageRotated(roundId_, centerX + spacing, centerY, scale_, 0, colorBg, false);
+				dc.Draw()->DrawImageRotated(circleId_,  centerX + spacing, centerY, scale_, 0, color, false);
+			}
 		}
 
 		if (crossVisible_) {
-			dc.Draw()->DrawImageRotated(roundId_, centerX, centerY + spacing, scale_, 0, colorBg, false);
-			dc.Draw()->DrawImageRotated(crossId_, centerX, centerY + spacing, scale_, 0, color, false);
+			if (!(artW > 0.0f && artTex_[1].Draw(dc, "orig_ui/BUTTON_X.png", centerX, centerY + spacing, artW, artH, color))) {
+				dc.Draw()->DrawImageRotated(roundId_, centerX, centerY + spacing, scale_, 0, colorBg, false);
+				dc.Draw()->DrawImageRotated(crossId_, centerX, centerY + spacing, scale_, 0, color, false);
+			}
 		}
 
 		if (triangleVisible_) {
-			float y = centerY - spacing;
-			y -= 2.8f * scale_;
-			dc.Draw()->DrawImageRotated(roundId_, centerX, centerY - spacing, scale_, 0, colorBg, false);
-			dc.Draw()->DrawImageRotated(triangleId_, centerX, y, scale_, 0, color, false);
+			if (!(artW > 0.0f && artTex_[2].Draw(dc, "orig_ui/BUTTON_TRIANGLE.png", centerX, centerY - spacing, artW, artH, color))) {
+				float y = centerY - spacing;
+				y -= 2.8f * scale_;
+				dc.Draw()->DrawImageRotated(roundId_, centerX, centerY - spacing, scale_, 0, colorBg, false);
+				dc.Draw()->DrawImageRotated(triangleId_, centerX, y, scale_, 0, color, false);
+			}
 		}
 
 		if (squareVisible_) {
-			dc.Draw()->DrawImageRotated(roundId_, centerX - spacing, centerY, scale_, 0, colorBg, false);
-			dc.Draw()->DrawImageRotated(squareId_, centerX - spacing, centerY, scale_, 0, color, false);
+			if (!(artW > 0.0f && artTex_[3].Draw(dc, "orig_ui/BUTTON_SQUARE.png", centerX - spacing, centerY, artW, artH, color))) {
+				dc.Draw()->DrawImageRotated(roundId_, centerX - spacing, centerY, scale_, 0, colorBg, false);
+				dc.Draw()->DrawImageRotated(squareId_, centerX - spacing, centerY, scale_, 0, color, false);
+			}
 		}
 		scale_ = theScale_/layoutAreaScale;
 	};
@@ -283,6 +299,8 @@ private:
 	ImageID squareId_ = ImageID("I_SQUARE");
 
 	float &spacing_;
+	// PPSSPP Classic fork: circle, cross, triangle, square (Draw order).
+	GamepadArtTexture artTex_[4];
 };
 
 class PSPDPadButtons : public DragDropButton {
@@ -302,6 +320,13 @@ public:
 
 		ImageID dirImage = g_Config.iTouchButtonStyle ? ImageID("I_DIR_LINE") : ImageID("I_DIR");
 
+		// PPSSPP Classic fork: preview the same per-direction PNG art
+		// as in-game (arm order: right, down, left, up), in the same
+		// rect the atlas segment would occupy; atlas fallback while a
+		// texture is still loading. Draw only - editing is unaffected.
+		static const char *artPaths[4] = { "orig_ui/DPAD_RIGHT.png", "orig_ui/DPAD_DOWN.png", "orig_ui/DPAD_LEFT.png", "orig_ui/DPAD_UP.png" };
+		const AtlasImage *dirImg = dc.Draw()->GetAtlas()->getImage(ImageID("I_DIR"));
+
 		for (int i = 0; i < 4; i++) {
 			float r = D_pad_Radius * spacing_ * layoutAreaScale;
 			float x = bounds_.centerX() + xoff[i] * r;
@@ -310,8 +335,10 @@ public:
 			float y2 = bounds_.centerY() + yoff[i] * (r + 10.f * scale_);
 			float angle = i * M_PI / 2;
 
-			dc.Draw()->DrawImageRotated(dirImage, x, y, scale_, angle + PI, colorBg, false);
-			dc.Draw()->DrawImageRotated(ImageID("I_ARROW"), x2, y2, scale_, angle + PI, color);
+			if (!(dirImg && artTex_[i].Draw(dc, artPaths[i], x, y, dirImg->w * scale_, dirImg->h * scale_, color))) {
+				dc.Draw()->DrawImageRotated(dirImage, x, y, scale_, angle + PI, colorBg, false);
+				dc.Draw()->DrawImageRotated(ImageID("I_ARROW"), x2, y2, scale_, angle + PI, color);
+			}
 		}
 		scale_ = theScale_ / layoutAreaScale;
 	}
@@ -327,6 +354,7 @@ public:
 
 private:
 	float &spacing_;
+	GamepadArtTexture artTex_[4];
 };
 
 class PSPStickDragDrop : public DragDropButton {
@@ -548,10 +576,16 @@ void ControlLayoutView::CreateViews() {
 	ImageID stickImage = g_Config.iTouchButtonStyle ? ImageID("I_STICK_LINE") : ImageID("I_STICK");
 	ImageID stickBg = g_Config.iTouchButtonStyle ? ImageID("I_STICK_BG_LINE") : ImageID("I_STICK_BG");
 
-	auto addDragDropButton = [&](ConfigTouchPos &pos, const char *key, ImageID bgImg, ImageID img) {
+	auto addDragDropButton = [&](ConfigTouchPos &pos, const char *key, ImageID bgImg, ImageID img, const char *art = nullptr) {
 		DragDropButton *b = nullptr;
 		if (pos.show) {
 			b = new DragDropButton(pos, key, bgImg, img, bounds);
+			if (art) {
+				// PPSSPP Classic fork: preview the same loose PNG
+				// art as in-game (MultiTouchButton::Draw prefers
+				// it). Preview only - drag/resize is unaffected.
+				b->SetArtImage(art);
+			}
 			controls_.push_back(b);
 		}
 		return b;
@@ -561,20 +595,21 @@ void ControlLayoutView::CreateViews() {
 		controls_.push_back(new PSPDPadButtons(touch.touchDpad, "D-pad", touch.fDpadSpacing, bounds));
 	}
 
-	addDragDropButton(touch.touchPauseKey, "Pause button", roundImage, ImageID("I_HAMBURGER"));
+	addDragDropButton(touch.touchPauseKey, "Pause button", roundImage, ImageID("I_HAMBURGER"), "orig_ui/BUTTON_SETTINGS.png");
 
 	// PPSSPP Classic fork: the Dual Layout "UI" switch button. Bound
 	// to the one global config value, NOT to this profile's block, so
 	// it appears (and edits) identically under Layout 1 and Layout 2.
 	controls_.push_back(new DragDropLayoutSwitchButton(g_Config.touchLayoutSwitchKey, "Layout switch button", roundImage, bounds));
 
-	addDragDropButton(touch.touchSelectKey, "Select button", rectImage, ImageID("I_SELECT"));
-	addDragDropButton(touch.touchStartKey, "Start button", rectImage, ImageID("I_START"));
+	addDragDropButton(touch.touchSelectKey, "Select button", rectImage, ImageID("I_SELECT"), "orig_ui/BUTTON_SELECT.png");
+	addDragDropButton(touch.touchStartKey, "Start button", rectImage, ImageID("I_START"), "orig_ui/BUTTON_START.png");
+	// No Home image in the stock art set - keeps its atlas rendering.
 	addDragDropButton(touch.touchHomeKey, "Home button", rectImage, ImageID("I_HOME"));
 
-	addDragDropButton(touch.touchFastForwardKey, "Fast-forward button", rectImage, ImageID("I_FAST_FORWARD_LINE"));
-	addDragDropButton(touch.touchLKey, "Left shoulder button", shoulderImage, ImageID("I_L"));
-	if (auto *rbutton = addDragDropButton(touch.touchRKey, "Right shoulder button", shoulderImage, ImageID("I_R"))) {
+	addDragDropButton(touch.touchFastForwardKey, "Fast-forward button", rectImage, ImageID("I_FAST_FORWARD_LINE"), "orig_ui/BUTTON_FAST_FORWARD.png");
+	addDragDropButton(touch.touchLKey, "Left shoulder button", shoulderImage, ImageID("I_L"), "orig_ui/BUTTON_L.png");
+	if (auto *rbutton = addDragDropButton(touch.touchRKey, "Right shoulder button", shoulderImage, ImageID("I_R"), "orig_ui/BUTTON_R.png")) {
 		rbutton->FlipImageH(true);
 	}
 
