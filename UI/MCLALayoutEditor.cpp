@@ -93,11 +93,10 @@ void MCLAEditAreaView::CreateButtons() {
 	const MCLAButtonDef *defs = GetMCLAButtonDefs(group_, count);
 	for (int i = 0; i < count; i++) {
 		const MCLAButtonDef &def = defs[i];
-		// The gear (pause) and the layout-switch pseudo-button are not
-		// editable: they keep their fixed spots in the overlay.
-		if (def.role == MCLARole::Gear || def.role == MCLARole::LayoutToggle) {
-			continue;
-		}
+		// PPSSPP Classic fork: every def is editable, including the
+		// gear (pause) and layout-switch buttons - the overlay applies
+		// their stored overrides (position / scale / hidden) exactly
+		// like it does for the game buttons.
 		MCLALayoutOverride ov;
 		const bool hasOverride = MCLAGetOverride(group_, def.key, ov);
 		const float cx = hasOverride ? ov.x : def.x;

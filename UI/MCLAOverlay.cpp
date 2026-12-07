@@ -182,7 +182,18 @@ bool MCLAButton::Touch(const TouchInput &input) {
 			}
 		}
 		if (edgeCallback_) {
-			edgeCallback_(down);
+			// PPSSPP Classic fork: the layout-switch buttons react only
+			// to a genuine new press. MultiTouchButton also sets the
+			// down bit on MOVE (glide), and after a layout flip the
+			// incoming layout's switch button sits at the exact same
+			// spot as the one just pressed - the still-held finger
+			// would glide-press it and flip the layout straight back,
+			// over and over. So for these buttons a down edge only
+			// counts when the input that caused it is a real DOWN.
+			const bool toggleButton = def_ && (def_->role == MCLARole::LayoutToggle || def_->role == MCLARole::StartToggle);
+			if (!toggleButton || !down || (input.flags & TouchInputFlags::DOWN) != 0) {
+				edgeCallback_(down);
+			}
 		}
 	}
 	return retval;
