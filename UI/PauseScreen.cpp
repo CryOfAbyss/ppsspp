@@ -77,6 +77,9 @@
 // PPSSPP Classic fork: Juiced 2 overlay + its layout editor.
 #include "UI/JU2Overlay.h"
 #include "UI/JU2LayoutEditor.h"
+// PPSSPP Classic fork: Juiced Eliminator overlay + its layout editor.
+#include "UI/JEOverlay.h"
+#include "UI/JELayoutEditor.h"
 #include "UI/BackgroundAudio.h"
 #include "UI/MiscViews.h"
 #include "UI/AdhocServerScreen.h"
@@ -832,6 +835,17 @@ void GamePauseScreen::CreateViews() {
 			});
 			mainGroup->Add(new Choice("Edit Juiced 2 MENU layout", ImageID("I_CONTROLLER")))->OnClick.Add([this](UI::EventParams &) -> void {
 				screenManager()->push(new JU2LayoutEditorScreen(gamePath_, JU2LayoutGroup::Menu));
+			});
+		}
+		// PPSSPP Classic fork: layout editors for the Juiced
+		// Eliminator custom overlay, only while that game
+		// (ULUS10090) is running.
+		if (IsJuicedEliminatorGame()) {
+			mainGroup->Add(new Choice("Edit Juiced Eliminator RACE layout", ImageID("I_CONTROLLER")))->OnClick.Add([this](UI::EventParams &) -> void {
+				screenManager()->push(new JELayoutEditorScreen(gamePath_, JELayoutGroup::Race));
+			});
+			mainGroup->Add(new Choice("Edit Juiced Eliminator MENU layout", ImageID("I_CONTROLLER")))->OnClick.Add([this](UI::EventParams &) -> void {
+				screenManager()->push(new JELayoutEditorScreen(gamePath_, JELayoutGroup::Menu));
 			});
 		}
 	}

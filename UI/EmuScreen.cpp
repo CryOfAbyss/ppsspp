@@ -83,6 +83,8 @@ using namespace std::placeholders;
 #include "UI/GamepadEmu.h"
 #include "UI/MCLAOverlay.h"
 #include "UI/JU2Overlay.h"
+// PPSSPP Classic fork: Juiced Eliminator overlay (ULUS10090).
+#include "UI/JEOverlay.h"
 #include "UI/PauseScreen.h"
 #include "UI/LoadStateConfirmScreen.h"
 #include "UI/MainScreen.h"
@@ -1320,6 +1322,9 @@ void EmuScreen::CreateViews() {
 	} else if (IsJuiced2Game()) {
 		// PPSSPP Classic fork: Juiced 2 HIN (USA) gets its own overlay.
 		root_ = CreateJU2Overlay(bounds.w, bounds.h, &pauseTrigger_, &g_controlMapper);
+	} else if (IsJuicedEliminatorGame()) {
+		// PPSSPP Classic fork: Juiced Eliminator (USA) gets its own overlay.
+		root_ = CreateJEOverlay(bounds.w, bounds.h, &pauseTrigger_, &g_controlMapper);
 	} else {
 		// PPSSPP Classic fork: stock controls with the dual-layout
 		// "UI" switch (Layout 1 / Layout 2), for all other games.

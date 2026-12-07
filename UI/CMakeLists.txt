@@ -114,6 +114,10 @@ list(APPEND UISource
 	JU2Overlay.cpp
 	JU2LayoutEditor.h
 	JU2LayoutEditor.cpp
+	JEOverlay.h
+	JEOverlay.cpp
+	JELayoutEditor.h
+	JELayoutEditor.cpp
 	JoystickHistoryView.h
 	JoystickHistoryView.cpp
 	LoadStateConfirmScreen.h
