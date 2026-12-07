@@ -412,7 +412,15 @@ tasks.register("unpackDualUiAssets") {
 	}
 }
 
-tasks.named("preBuild") { dependsOn("unpackMclaUiAssets", "unpackJu2UiAssets", "unpackDualUiAssets") }
+// PPSSPP Classic fork (armv7-only branch): the MCLA and Juiced 2 custom
+// overlays are compiled out on 32-bit ARM (IsMCLARemixGame() and
+// IsJuiced2Game() return false under __arm__), so their button art is
+// never loaded in this build - don't unpack it into the APK (saves
+// ~0.7 MB of dead PNG assets). The Dual Layout art (dual_ui) IS used
+// with the stock controls on 32-bit, so its unpack stays wired in.
+// The two overlay unpack tasks remain registered above; they are
+// simply not part of this branch's build.
+tasks.named("preBuild") { dependsOn("unpackDualUiAssets") }
 
 // PPSSPP Classic fork (armv7-only branch): name the built APK file
 // so the ARMv7-only build is recognizable next to the universal one
