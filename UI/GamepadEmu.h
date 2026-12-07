@@ -72,18 +72,6 @@ private:
 	std::unique_ptr<ManagedTexture> tex_;
 };
 
-// PPSSPP Classic fork: geometry compensation for the split stick knob
-// art (orig_ui/STICK_KNOB.png). The PNG is a full 512x512 canvas, but
-// its visible knob disc is only ~170 px across (it recomposes the
-// combined stick art at its original geometry), while the atlas stick
-// head image it replaces (I_STICK, 87x85) is filled edge-to-edge by
-// its disc. Drawing the knob canvas into the head's rect as-is would
-// shrink the visible knob to a third of the stock head, so knob rects
-// are widened by this factor to land the visible disc exactly on the
-// stock head footprint. The ring art needs no such factor: like the
-// button discs, it is drawn into the full stick background rect.
-constexpr float kStickKnobArtCompensation = 512.0f / 170.0f;
-
 class MultiTouchButton : public GamepadComponent {
 public:
 	MultiTouchButton(std::string_view key, ImageID bgImg, ImageID bgDownImg, ImageID img, float scale, UI::LayoutParams *layoutParams)
@@ -185,18 +173,6 @@ public:
 		return false;
 	}
 
-	// PPSSPP Classic fork: chainable. Per-direction loose PNG art in
-	// the arm order used by Draw (right, down, left, up), replacing the
-	// rotated atlas segment + arrow overlay. Purely visual - content
-	// dimensions and touch handling are unchanged.
-	PSPDpad *SetArtImages(const char *right, const char *down, const char *left, const char *up) {
-		artPaths_[0] = right;
-		artPaths_[1] = down;
-		artPaths_[2] = left;
-		artPaths_[3] = up;
-		return this;
-	}
-
 	bool Touch(const TouchInput &input) override;
 	void Draw(UIContext &dc) override;
 	void GetContentDimensions(const UIContext &dc, float &w, float &h) const override;
@@ -219,9 +195,6 @@ private:
 	// the per-arm hit test in ProcessTouch (which has no UIContext).
 	mutable float armImageW_ = 0.0f;
 	mutable float armImageH_ = 0.0f;
-
-	const char *artPaths_[4] = { nullptr, nullptr, nullptr, nullptr };
-	GamepadArtTexture artTex_[4];
 };
 
 class PSPStick : public GamepadComponent {
@@ -233,32 +206,7 @@ public:
 	void GetContentDimensions(const UIContext &dc, float &w, float &h) const override;
 	bool IsDownByTouch() const override { return dragPointerId_ != -1; }
 
-	// PPSSPP Classic fork: chainable. Points this stick at the loose
-	// PNG ring/knob art (orig_ui pack) that replaces the atlas stick
-	// background and head in Draw. Purely visual - travel radius,
-	// sizes, content dimensions and layout-editor behaviour are
-	// unchanged.
-	PSPStick *SetArtImages(const char *ringPath, const char *knobPath) {
-		ringArtPath_ = ringPath;
-		knobArtPath_ = knobPath;
-		return this;
-	}
-
 protected:
-	// PPSSPP Classic fork: draw the loose PNG ring/knob art centred
-	// at (cx, cy), sized from the atlas image each one replaces (the
-	// knob rect is widened by kStickKnobArtCompensation). Returns
-	// false while the texture is still loading, so the caller falls
-	// back to the atlas draw and the stick never disappears. Shared
-	// by PSPStick::Draw and PSPCustomStick::Draw.
-	bool DrawArtRing(UIContext &dc, float cx, float cy, uint32_t color);
-	bool DrawArtKnob(UIContext &dc, float cx, float cy, float headScale, uint32_t color);
-
-	const char *ringArtPath_ = nullptr;
-	const char *knobArtPath_ = nullptr;
-	GamepadArtTexture ringArtTex_;
-	GamepadArtTexture knobArtTex_;
-
 	int dragPointerId_ = -1;
 	ImageID bgImg_;
 	ImageID stickImageIndex_;

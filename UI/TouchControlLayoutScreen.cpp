@@ -148,27 +148,8 @@ private:
 // independent of its cluster.
 class IndividualButtonDragDrop : public DragDropButton {
 public:
-	IndividualButtonDragDrop(ConfigTouchPos &scratch, ConfigTouchPos &target, const char *key, ImageID bgImg, ImageID img, const Bounds &screenBounds, const char *artPath = nullptr)
-		: DragDropButton(scratch, key, bgImg, img, screenBounds), target_(target), artPath_(artPath) {
-	}
-
-	void Draw(UIContext &dc) override {
-		// D-pad arm art is a per-direction PNG (it already contains
-		// its chevron), drawn the way PSPDPadButtons draws it; while
-		// the texture is still loading, fall through to the base
-		// class, which draws the rotated atlas segment. Action
-		// buttons pass no artPath and draw through the base class
-		// (which prefers their SetArtImage PNG) directly.
-		if (artPath_) {
-			scale_ = theScale_ * layoutAreaScale;
-			const AtlasImage *image = dc.Draw()->GetAtlas()->getImage(ImageID("I_DIR"));
-			const uint32_t color = colorAlpha(0xFFFFFF, GamepadGetOpacity());
-			if (image && artTex_.Draw(dc, artPath_, bounds_.centerX(), bounds_.centerY(), image->w * scale_, image->h * scale_, color)) {
-				scale_ = theScale_ / layoutAreaScale;
-				return;
-			}
-		}
-		DragDropButton::Draw(dc);
+	IndividualButtonDragDrop(ConfigTouchPos &scratch, ConfigTouchPos &target, const char *key, ImageID bgImg, ImageID img, const Bounds &screenBounds)
+		: DragDropButton(scratch, key, bgImg, img, screenBounds), target_(target) {
 	}
 
 	void SavePosition() override {
@@ -180,8 +161,6 @@ public:
 
 private:
 	ConfigTouchPos &target_;
-	const char *artPath_ = nullptr;
-	GamepadArtTexture artTex_;
 };
 
 class PSPActionButtons : public DragDropButton {
@@ -218,42 +197,26 @@ public:
 		int centerY = bounds_.centerY();
 
 		float spacing = spacing_ * baseActionButtonSpacing * layoutAreaScale;
-		// PPSSPP Classic fork: preview the same loose PNG art the
-		// in-game buttons use (same rect the atlas round image would
-		// occupy). While a texture is still loading, fall back to the
-		// atlas pair for that button. Drag/resize handling is not
-		// affected - this is Draw only.
-		const AtlasImage *roundImage = dc.Draw()->GetAtlas()->getImage(roundId_);
-		const float artW = roundImage ? roundImage->w * scale_ : 0.0f;
-		const float artH = roundImage ? roundImage->h * scale_ : 0.0f;
 		if (circleVisible_) {
-			if (!(artW > 0.0f && artTex_[0].Draw(dc, "orig_ui/BUTTON_O.png", centerX + spacing, centerY, artW, artH, color))) {
-				dc.Draw()->DrawImageRotated(roundId_, centerX + spacing, centerY, scale_, 0, colorBg, false);
-				dc.Draw()->DrawImageRotated(circleId_,  centerX + spacing, centerY, scale_, 0, color, false);
-			}
+			dc.Draw()->DrawImageRotated(roundId_, centerX + spacing, centerY, scale_, 0, colorBg, false);
+			dc.Draw()->DrawImageRotated(circleId_,  centerX + spacing, centerY, scale_, 0, color, false);
 		}
 
 		if (crossVisible_) {
-			if (!(artW > 0.0f && artTex_[1].Draw(dc, "orig_ui/BUTTON_X.png", centerX, centerY + spacing, artW, artH, color))) {
-				dc.Draw()->DrawImageRotated(roundId_, centerX, centerY + spacing, scale_, 0, colorBg, false);
-				dc.Draw()->DrawImageRotated(crossId_, centerX, centerY + spacing, scale_, 0, color, false);
-			}
+			dc.Draw()->DrawImageRotated(roundId_, centerX, centerY + spacing, scale_, 0, colorBg, false);
+			dc.Draw()->DrawImageRotated(crossId_, centerX, centerY + spacing, scale_, 0, color, false);
 		}
 
 		if (triangleVisible_) {
-			if (!(artW > 0.0f && artTex_[2].Draw(dc, "orig_ui/BUTTON_TRIANGLE.png", centerX, centerY - spacing, artW, artH, color))) {
-				float y = centerY - spacing;
-				y -= 2.8f * scale_;
-				dc.Draw()->DrawImageRotated(roundId_, centerX, centerY - spacing, scale_, 0, colorBg, false);
-				dc.Draw()->DrawImageRotated(triangleId_, centerX, y, scale_, 0, color, false);
-			}
+			float y = centerY - spacing;
+			y -= 2.8f * scale_;
+			dc.Draw()->DrawImageRotated(roundId_, centerX, centerY - spacing, scale_, 0, colorBg, false);
+			dc.Draw()->DrawImageRotated(triangleId_, centerX, y, scale_, 0, color, false);
 		}
 
 		if (squareVisible_) {
-			if (!(artW > 0.0f && artTex_[3].Draw(dc, "orig_ui/BUTTON_SQUARE.png", centerX - spacing, centerY, artW, artH, color))) {
-				dc.Draw()->DrawImageRotated(roundId_, centerX - spacing, centerY, scale_, 0, colorBg, false);
-				dc.Draw()->DrawImageRotated(squareId_, centerX - spacing, centerY, scale_, 0, color, false);
-			}
+			dc.Draw()->DrawImageRotated(roundId_, centerX - spacing, centerY, scale_, 0, colorBg, false);
+			dc.Draw()->DrawImageRotated(squareId_, centerX - spacing, centerY, scale_, 0, color, false);
 		}
 		scale_ = theScale_/layoutAreaScale;
 	};
@@ -345,8 +308,6 @@ private:
 	ImageID squareId_ = ImageID("I_SQUARE");
 
 	float &spacing_;
-	// PPSSPP Classic fork: circle, cross, triangle, square (Draw order).
-	GamepadArtTexture artTex_[4];
 };
 
 class PSPDPadButtons : public DragDropButton {
@@ -372,13 +333,6 @@ public:
 
 		ImageID dirImage = g_Config.iTouchButtonStyle ? ImageID("I_DIR_LINE") : ImageID("I_DIR");
 
-		// PPSSPP Classic fork: preview the same per-direction PNG art
-		// as in-game (arm order: right, down, left, up), in the same
-		// rect the atlas segment would occupy; atlas fallback while a
-		// texture is still loading. Draw only - editing is unaffected.
-		static const char *artPaths[4] = { "orig_ui/DPAD_RIGHT.png", "orig_ui/DPAD_DOWN.png", "orig_ui/DPAD_LEFT.png", "orig_ui/DPAD_UP.png" };
-		const AtlasImage *dirImg = dc.Draw()->GetAtlas()->getImage(ImageID("I_DIR"));
-
 		for (int i = 0; i < 4; i++) {
 			// PPSSPP Classic fork: per-arm placement, mirroring the
 			// in-game PSPDpad - hidden arms are skipped, custom arms
@@ -400,10 +354,8 @@ public:
 			float y2 = y + yoff[i] * 10.f * armScale;
 			float angle = i * M_PI / 2;
 
-			if (!(dirImg && artTex_[i].Draw(dc, artPaths[i], x, y, dirImg->w * armScale, dirImg->h * armScale, color))) {
-				dc.Draw()->DrawImageRotated(dirImage, x, y, armScale, angle + PI, colorBg, false);
-				dc.Draw()->DrawImageRotated(ImageID("I_ARROW"), x2, y2, armScale, angle + PI, color);
-			}
+			dc.Draw()->DrawImageRotated(dirImage, x, y, armScale, angle + PI, colorBg, false);
+			dc.Draw()->DrawImageRotated(ImageID("I_ARROW"), x2, y2, armScale, angle + PI, color);
 		}
 		scale_ = theScale_ / layoutAreaScale;
 	}
@@ -420,7 +372,6 @@ public:
 private:
 	float &spacing_;
 	ConfigTouchPos *arms_[4] = {};
-	GamepadArtTexture artTex_[4];
 };
 
 class PSPStickDragDrop : public DragDropButton {
@@ -438,21 +389,8 @@ public:
 		const ImageID stickImage = g_Config.iTouchButtonStyle ? ImageID("I_STICK_LINE") : ImageID("I_STICK");
 		const ImageID stickBg = g_Config.iTouchButtonStyle ? ImageID("I_STICK_BG_LINE") : ImageID("I_STICK_BG");
 
-		// PPSSPP Classic fork: preview the same loose PNG ring/knob
-		// art the in-game sticks use (same rects the atlas images
-		// would occupy; the knob rect is widened by
-		// kStickKnobArtCompensation, as in PSPStick::DrawArtKnob).
-		// While a texture is still loading, fall back to the atlas
-		// draw for that part. Drag/resize handling is not affected -
-		// this is Draw only.
-		const AtlasImage *bgImage = dc.Draw()->GetAtlas()->getImage(stickBg);
-		if (!(bgImage && ringArtTex_.Draw(dc, "orig_ui/STICK_RING.png", bounds_.centerX(), bounds_.centerY(), bgImage->w * scale_, bgImage->h * scale_, colorBg))) {
-			dc.Draw()->DrawImage(stickBg, bounds_.centerX(), bounds_.centerY(), scale_, colorBg, ALIGN_CENTER);
-		}
-		const AtlasImage *headImage = dc.Draw()->GetAtlas()->getImage(stickImage);
-		if (!(headImage && knobArtTex_.Draw(dc, "orig_ui/STICK_KNOB.png", bounds_.centerX(), bounds_.centerY(), headImage->w * scale_ * spacing_ * kStickKnobArtCompensation, headImage->h * scale_ * spacing_ * kStickKnobArtCompensation, colorBg))) {
-			dc.Draw()->DrawImage(stickImage, bounds_.centerX(), bounds_.centerY(), scale_ * spacing_, colorBg, ALIGN_CENTER);
-		}
+		dc.Draw()->DrawImage(stickBg, bounds_.centerX(), bounds_.centerY(), scale_, colorBg, ALIGN_CENTER);
+		dc.Draw()->DrawImage(stickImage, bounds_.centerX(), bounds_.centerY(), scale_ * spacing_, colorBg, ALIGN_CENTER);
 
 		scale_ = theScale_ / layoutAreaScale;
 	}
@@ -465,8 +403,6 @@ public:
 
 private:
 	float &spacing_;
-	GamepadArtTexture ringArtTex_;
-	GamepadArtTexture knobArtTex_;
 };
 
 class SnapGrid : public UI::View {
@@ -692,14 +628,13 @@ void ControlLayoutView::CreateViews() {
 			float offY;
 			ImageID img;
 			const char *key;
-			const char *art;
 			int scratchIndex;
 		};
 		const ActionButtonDef defs[4] = {
-			{ touch.touchActionCircle, touch.bShowTouchCircle, spacingPx, 0.0f, ImageID("I_CIRCLE"), "Circle button", "orig_ui/BUTTON_O.png", 0 },
-			{ touch.touchActionCross, touch.bShowTouchCross, 0.0f, spacingPx, ImageID("I_CROSS"), "Cross button", "orig_ui/BUTTON_X.png", 1 },
-			{ touch.touchActionTriangle, touch.bShowTouchTriangle, 0.0f, -spacingPx, ImageID("I_TRIANGLE"), "Triangle button", "orig_ui/BUTTON_TRIANGLE.png", 2 },
-			{ touch.touchActionSquare, touch.bShowTouchSquare, -spacingPx, 0.0f, ImageID("I_SQUARE"), "Square button", "orig_ui/BUTTON_SQUARE.png", 3 },
+			{ touch.touchActionCircle, touch.bShowTouchCircle, spacingPx, 0.0f, ImageID("I_CIRCLE"), "Circle button", 0 },
+			{ touch.touchActionCross, touch.bShowTouchCross, 0.0f, spacingPx, ImageID("I_CROSS"), "Cross button", 1 },
+			{ touch.touchActionTriangle, touch.bShowTouchTriangle, 0.0f, -spacingPx, ImageID("I_TRIANGLE"), "Triangle button", 2 },
+			{ touch.touchActionSquare, touch.bShowTouchSquare, -spacingPx, 0.0f, ImageID("I_SQUARE"), "Square button", 3 },
 		};
 		for (const ActionButtonDef &def : defs) {
 			if (!def.show) {
@@ -715,7 +650,6 @@ void ControlLayoutView::CreateViews() {
 				scratch.show = true;
 			}
 			auto *b = new IndividualButtonDragDrop(scratch, def.perButton, def.key, roundImage, def.img, bounds);
-			b->SetArtImage(def.art);
 			controls_.push_back(b);
 		}
 	}
@@ -736,14 +670,13 @@ void ControlLayoutView::CreateViews() {
 			float offX;
 			float offY;
 			const char *key;
-			const char *art;
 			int scratchIndex;
 		};
 		const DpadArmDef defs[4] = {
-			{ touch.touchDpadRight, rPx, 0.0f, "D-pad right", "orig_ui/DPAD_RIGHT.png", 4 },
-			{ touch.touchDpadDown, 0.0f, rPx, "D-pad down", "orig_ui/DPAD_DOWN.png", 5 },
-			{ touch.touchDpadLeft, -rPx, 0.0f, "D-pad left", "orig_ui/DPAD_LEFT.png", 6 },
-			{ touch.touchDpadUp, 0.0f, -rPx, "D-pad up", "orig_ui/DPAD_UP.png", 7 },
+			{ touch.touchDpadRight, rPx, 0.0f, "D-pad right", 4 },
+			{ touch.touchDpadDown, 0.0f, rPx, "D-pad down", 5 },
+			{ touch.touchDpadLeft, -rPx, 0.0f, "D-pad left", 6 },
+			{ touch.touchDpadUp, 0.0f, -rPx, "D-pad up", 7 },
 		};
 		for (int i = 0; i < 4; i++) {
 			const DpadArmDef &def = defs[i];
@@ -759,7 +692,7 @@ void ControlLayoutView::CreateViews() {
 				scratch.scale = touch.touchDpad.scale;
 				scratch.show = true;
 			}
-			auto *b = new IndividualButtonDragDrop(scratch, def.perArm, def.key, dirImage, ImageID("I_ARROW"), bounds, def.art);
+			auto *b = new IndividualButtonDragDrop(scratch, def.perArm, def.key, dirImage, ImageID("I_ARROW"), bounds);
 			b->SetAngle(i * 90.0f + 180.0f);
 			controls_.push_back(b);
 		}
@@ -772,14 +705,13 @@ void ControlLayoutView::CreateViews() {
 	// it appears (and edits) identically under Layout 1 and Layout 2.
 	controls_.push_back(new DragDropLayoutSwitchButton(g_Config.touchLayoutSwitchKey, "Layout switch button", roundImage, bounds));
 
-	addDragDropButton(touch.touchSelectKey, "Select button", rectImage, ImageID("I_SELECT"), "orig_ui/BUTTON_SELECT.png");
-	addDragDropButton(touch.touchStartKey, "Start button", rectImage, ImageID("I_START"), "orig_ui/BUTTON_START.png");
-	// No Home image in the stock art set - keeps its atlas rendering.
+	addDragDropButton(touch.touchSelectKey, "Select button", rectImage, ImageID("I_SELECT"));
+	addDragDropButton(touch.touchStartKey, "Start button", rectImage, ImageID("I_START"));
 	addDragDropButton(touch.touchHomeKey, "Home button", rectImage, ImageID("I_HOME"));
 
-	addDragDropButton(touch.touchFastForwardKey, "Fast-forward button", rectImage, ImageID("I_FAST_FORWARD_LINE"), "orig_ui/BUTTON_FAST_FORWARD.png");
-	addDragDropButton(touch.touchLKey, "Left shoulder button", shoulderImage, ImageID("I_L"), "orig_ui/BUTTON_L.png");
-	if (auto *rbutton = addDragDropButton(touch.touchRKey, "Right shoulder button", shoulderImage, ImageID("I_R"), "orig_ui/BUTTON_R.png")) {
+	addDragDropButton(touch.touchFastForwardKey, "Fast-forward button", rectImage, ImageID("I_FAST_FORWARD_LINE"));
+	addDragDropButton(touch.touchLKey, "Left shoulder button", shoulderImage, ImageID("I_L"));
+	if (auto *rbutton = addDragDropButton(touch.touchRKey, "Right shoulder button", shoulderImage, ImageID("I_R"))) {
 		rbutton->FlipImageH(true);
 	}
 

@@ -637,22 +637,6 @@ void PSPDpad::Draw(UIContext &dc) {
 		uint32_t colorBg = colorAlpha(GetButtonColor(), imgOpacity);
 		uint32_t color = colorAlpha(0xFFFFFF, imgOpacity);
 
-		// PPSSPP Classic fork: with loose PNG art assigned, draw the
-		// PNG for the direction this arm currently represents (the art
-		// index follows the same rotation remap as rotatedDir) instead
-		// of the rotated atlas segment and its arrow overlay - the PNG
-		// already contains its chevron. Same centre and size (atlas
-		// segment size * imgScale, including the down-state grow) as
-		// the atlas draws below; while the texture is still loading,
-		// fall through to the atlas art.
-		const int artIndex = (i + rotations) % 4;
-		if (artPaths_[artIndex]) {
-			const AtlasImage *image = dc.Draw()->GetAtlas()->getImage(arrowIndex_);
-			if (image && artTex_[artIndex].Draw(dc, artPaths_[artIndex], x, y, image->w * imgScale, image->h * imgScale, color)) {
-				continue;
-			}
-		}
-
 		dc.Draw()->DrawImageRotated(arrowIndex_, x, y, imgScale, angle + PI, colorBg, false);
 		if (overlayIndex_.isValid())
 			dc.Draw()->DrawImageRotated(overlayIndex_, x2, y2, imgScale, angle + PI, color);
@@ -668,30 +652,6 @@ void PSPStick::GetContentDimensions(const UIContext &dc, float &w, float &h) con
 	dc.Draw()->GetAtlas()->measureImage(bgImg_, &w, &h);
 	w *= scale_;
 	h *= scale_;
-}
-
-bool PSPStick::DrawArtRing(UIContext &dc, float cx, float cy, uint32_t color) {
-	if (!ringArtPath_) {
-		return false;
-	}
-	const AtlasImage *image = dc.Draw()->GetAtlas()->getImage(bgImg_);
-	if (!image) {
-		return false;
-	}
-	return ringArtTex_.Draw(dc, ringArtPath_, cx, cy, image->w * scale_, image->h * scale_, color);
-}
-
-bool PSPStick::DrawArtKnob(UIContext &dc, float cx, float cy, float headScale, uint32_t color) {
-	if (!knobArtPath_) {
-		return false;
-	}
-	const AtlasImage *image = dc.Draw()->GetAtlas()->getImage(stickImageIndex_);
-	if (!image) {
-		return false;
-	}
-	const float w = image->w * scale_ * headScale * kStickKnobArtCompensation;
-	const float h = image->h * scale_ * headScale * kStickKnobArtCompensation;
-	return knobArtTex_.Draw(dc, knobArtPath_, cx, cy, w, h, color);
 }
 
 void PSPStick::Draw(UIContext &dc) {
@@ -720,24 +680,16 @@ void PSPStick::Draw(UIContext &dc) {
 
 	const TouchControlConfig &config = g_Config.GetActiveTouchControlsConfig(g_display.GetDeviceOrientation());
 
-	// PPSSPP Classic fork: with loose PNG art assigned, the ring/knob
-	// PNGs replace the atlas stick background/head draws, at the same
-	// centres and with the same scales (including the style-2 down
-	// underlay). While a texture is still loading, fall through to
-	// the atlas draw so the stick never disappears.
 	if (!config.bHideStickBackground) {
-		if (!DrawArtRing(dc, stickX, stickY, colorBg))
-			dc.Draw()->DrawImage(bgImg_, stickX, stickY, 1.0f * scale_, colorBg, ALIGN_CENTER);
+		dc.Draw()->DrawImage(bgImg_, stickX, stickY, 1.0f * scale_, colorBg, ALIGN_CENTER);
 	}
 	float headScale = stick_ ? config.fRightStickHeadScale : config.fLeftStickHeadScale;
 	const float headX = stickX + dx * stick_size_ * scale_;
 	const float headY = stickY - dy * stick_size_ * scale_;
 	if (dragPointerId_ != -1 && g_Config.iTouchButtonStyle == 2 && stickDownImg_ != stickImageIndex_) {
-		if (!DrawArtKnob(dc, headX, headY, headScale, downBg))
-			dc.Draw()->DrawImage(stickDownImg_, headX, headY, 1.0f * scale_ * headScale, downBg, ALIGN_CENTER);
+		dc.Draw()->DrawImage(stickDownImg_, headX, headY, 1.0f * scale_ * headScale, downBg, ALIGN_CENTER);
 	}
-	if (!DrawArtKnob(dc, headX, headY, headScale, colorBg))
-		dc.Draw()->DrawImage(stickImageIndex_, headX, headY, 1.0f * scale_ * headScale, colorBg, ALIGN_CENTER);
+	dc.Draw()->DrawImage(stickImageIndex_, headX, headY, 1.0f * scale_ * headScale, colorBg, ALIGN_CENTER);
 }
 
 bool PSPStick::Touch(const TouchInput &input) {
@@ -850,20 +802,15 @@ void PSPCustomStick::Draw(UIContext &dc) {
 
 	const TouchControlConfig &config = g_Config.GetActiveTouchControlsConfig(g_display.GetDeviceOrientation());
 	const float headScale = config.fRightStickHeadScale;
-	// PPSSPP Classic fork: same loose PNG ring/knob replacement as
-	// PSPStick::Draw, with the same atlas fallback.
 	if (!config.bHideStickBackground) {
-		if (!DrawArtRing(dc, stickX, stickY, colorBg))
-			dc.Draw()->DrawImage(bgImg_, stickX, stickY, 1.0f * scale_, colorBg, ALIGN_CENTER);
+		dc.Draw()->DrawImage(bgImg_, stickX, stickY, 1.0f * scale_, colorBg, ALIGN_CENTER);
 	}
 	const float headX = stickX + dx * stick_size_ * scale_;
 	const float headY = stickY - dy * stick_size_ * scale_;
 	if (dragPointerId_ != -1 && g_Config.iTouchButtonStyle == 2 && stickDownImg_ != stickImageIndex_) {
-		if (!DrawArtKnob(dc, headX, headY, headScale, downBg))
-			dc.Draw()->DrawImage(stickDownImg_, headX, headY, 1.0f * scale_ * headScale, downBg, ALIGN_CENTER);
+		dc.Draw()->DrawImage(stickDownImg_, headX, headY, 1.0f * scale_ * headScale, downBg, ALIGN_CENTER);
 	}
-	if (!DrawArtKnob(dc, headX, headY, headScale, colorBg))
-		dc.Draw()->DrawImage(stickImageIndex_, headX, headY, 1.0f * scale_ * headScale, colorBg, ALIGN_CENTER);
+	dc.Draw()->DrawImage(stickImageIndex_, headX, headY, 1.0f * scale_ * headScale, colorBg, ALIGN_CENTER);
 }
 
 bool PSPCustomStick::Touch(const TouchInput &input) {
@@ -1492,42 +1439,31 @@ GamepadEmuView::GamepadEmuView(const TouchControlConfig &config, float xres, flo
 	// (perButton.x != -1) is placed there with its own scale and no
 	// cluster offset; otherwise it follows the cluster centre +
 	// spacing offset exactly as before.
-	auto addActionButton = [this, addPSPButton, roundImage, &config](int buttonBit, const char *key, ImageID img, const ConfigTouchPos &perButton, ButtonOffset off, const char *art) -> PSPButton * {
-		PSPButton *b = nullptr;
+	auto addActionButton = [this, addPSPButton, roundImage, &config](int buttonBit, const char *key, ImageID img, const ConfigTouchPos &perButton, ButtonOffset off) -> PSPButton * {
 		if (perButton.x != -1.0f) {
-			b = addPSPButton(buttonBit, key, roundImage, ImageID("I_ROUND"), img, perButton);
-		} else {
-			b = addPSPButton(buttonBit, key, roundImage, ImageID("I_ROUND"), img, config.touchActionButtonCenter, off);
+			return addPSPButton(buttonBit, key, roundImage, ImageID("I_ROUND"), img, perButton);
 		}
-		if (b) {
-			b->SetArtImage(art);
-		}
-		return b;
+		return addPSPButton(buttonBit, key, roundImage, ImageID("I_ROUND"), img, config.touchActionButtonCenter, off);
 	};
 	if (config.bShowTouchCircle) {
-		addActionButton(CTRL_CIRCLE, "Circle button", ImageID("I_CIRCLE"), config.touchActionCircle, circleOffset, "orig_ui/BUTTON_O.png");
+		addActionButton(CTRL_CIRCLE, "Circle button", ImageID("I_CIRCLE"), config.touchActionCircle, circleOffset);
 	}
 	if (config.bShowTouchCross) {
-		addActionButton(CTRL_CROSS, "Cross button", ImageID("I_CROSS"), config.touchActionCross, crossOffset, "orig_ui/BUTTON_X.png");
+		addActionButton(CTRL_CROSS, "Cross button", ImageID("I_CROSS"), config.touchActionCross, crossOffset);
 	}
 	if (config.bShowTouchTriangle) {
-		addActionButton(CTRL_TRIANGLE, "Triangle button", ImageID("I_TRIANGLE"), config.touchActionTriangle, triangleOffset, "orig_ui/BUTTON_TRIANGLE.png");
+		addActionButton(CTRL_TRIANGLE, "Triangle button", ImageID("I_TRIANGLE"), config.touchActionTriangle, triangleOffset);
 	}
 	if (config.bShowTouchSquare) {
-		addActionButton(CTRL_SQUARE, "Square button", ImageID("I_SQUARE"), config.touchActionSquare, squareOffset, "orig_ui/BUTTON_SQUARE.png");
+		addActionButton(CTRL_SQUARE, "Square button", ImageID("I_SQUARE"), config.touchActionSquare, squareOffset);
 	}
 
-	if (auto *b = addPSPButton(CTRL_START, "Start button", rectImage, ImageID("I_RECT"), ImageID("I_START"), config.touchStartKey))
-		b->SetArtImage("orig_ui/BUTTON_START.png");
-	if (auto *b = addPSPButton(CTRL_SELECT, "Select button", rectImage, ImageID("I_RECT"), ImageID("I_SELECT"), config.touchSelectKey))
-		b->SetArtImage("orig_ui/BUTTON_SELECT.png");
-	// The stock art set has no Home image - the Home button keeps
-	// its atlas rendering.
+	addPSPButton(CTRL_START, "Start button", rectImage, ImageID("I_RECT"), ImageID("I_START"), config.touchStartKey);
+	addPSPButton(CTRL_SELECT, "Select button", rectImage, ImageID("I_RECT"), ImageID("I_SELECT"), config.touchSelectKey);
 	addPSPButton(CTRL_HOME, "Home button", rectImage, ImageID("I_RECT"), ImageID("I_HOME"), config.touchHomeKey);
 
 	BoolButton *fastForward = addBoolButton(&PSP_CoreParameter().fastForward, "Fast-forward button", rectImage, ImageID("I_RECT"), ImageID("I_FAST_FORWARD_LINE"), config.touchFastForwardKey);
 	if (fastForward) {
-		fastForward->SetArtImage("orig_ui/BUTTON_FAST_FORWARD.png");
 		fastForward->OnChange.Add([](UI::EventParams &e) {
 			if (e.a && coreState == CORE_STEPPING_CPU) {
 				Core_Resume();
@@ -1535,18 +1471,15 @@ GamepadEmuView::GamepadEmuView(const TouchControlConfig &config, float xres, flo
 		});
 	}
 
-	if (auto *lTrigger = addPSPButton(CTRL_LTRIGGER, "Left shoulder button", shoulderImage, ImageID("I_SHOULDER"), ImageID("I_L"), config.touchLKey))
-		lTrigger->SetArtImage("orig_ui/BUTTON_L.png");
+	addPSPButton(CTRL_LTRIGGER, "Left shoulder button", shoulderImage, ImageID("I_SHOULDER"), ImageID("I_L"), config.touchLKey);
 	PSPButton *rTrigger = addPSPButton(CTRL_RTRIGGER, "Right shoulder button", shoulderImage, ImageID("I_SHOULDER"), ImageID("I_R"), config.touchRKey);
 	if (rTrigger) {
 		rTrigger->FlipImageH(true);
-		rTrigger->SetArtImage("orig_ui/BUTTON_R.png");
 	}
 
 	if (config.touchDpad.show) {
 		const ImageID dirImage = g_Config.iTouchButtonStyle ? ImageID("I_DIR_LINE") : ImageID("I_DIR");
 		auto *dpad = Add(new PSPDpad(dirImage, "D-pad", ImageID("I_DIR"), ImageID("I_ARROW"), config.touchDpad.scale, config.fDpadSpacing, buttonLayoutParams(config.touchDpad)));
-		dpad->SetArtImages("orig_ui/DPAD_RIGHT.png", "orig_ui/DPAD_DOWN.png", "orig_ui/DPAD_LEFT.png", "orig_ui/DPAD_UP.png");
 		// PPSSPP Classic fork: per-arm placement (slot order: right,
 		// down, left, up). Custom arms convert their stored screen
 		// fractions to pixel offsets from the pad centre; the rest
@@ -1573,17 +1506,14 @@ GamepadEmuView::GamepadEmuView(const TouchControlConfig &config, float xres, flo
 	}
 
 	if (config.touchAnalogStick.show) {
-		auto *leftStick = Add(new PSPStick(stickBg, "Left analog stick", stickImage, ImageID("I_STICK"), 0, config.touchAnalogStick.scale, buttonLayoutParams(config.touchAnalogStick)));
-		leftStick->SetArtImages("orig_ui/STICK_RING.png", "orig_ui/STICK_KNOB.png");
+		Add(new PSPStick(stickBg, "Left analog stick", stickImage, ImageID("I_STICK"), 0, config.touchAnalogStick.scale, buttonLayoutParams(config.touchAnalogStick)));
 	}
 
 	if (config.touchRightAnalogStick.show) {
 		if (g_Config.bRightAnalogCustom) {
-			auto *rightStick = Add(new PSPCustomStick(stickBg, "Right analog stick", stickImage, ImageID("I_STICK"), 1, config.touchRightAnalogStick.scale, buttonLayoutParams(config.touchRightAnalogStick)));
-			rightStick->SetArtImages("orig_ui/STICK_RING.png", "orig_ui/STICK_KNOB.png");
+			Add(new PSPCustomStick(stickBg, "Right analog stick", stickImage, ImageID("I_STICK"), 1, config.touchRightAnalogStick.scale, buttonLayoutParams(config.touchRightAnalogStick)));
 		} else {
-			auto *rightStick = Add(new PSPStick(stickBg, "Right analog stick", stickImage, ImageID("I_STICK"), 1, config.touchRightAnalogStick.scale, buttonLayoutParams(config.touchRightAnalogStick)));
-			rightStick->SetArtImages("orig_ui/STICK_RING.png", "orig_ui/STICK_KNOB.png");
+			Add(new PSPStick(stickBg, "Right analog stick", stickImage, ImageID("I_STICK"), 1, config.touchRightAnalogStick.scale, buttonLayoutParams(config.touchRightAnalogStick)));
 		}
 	}
 
