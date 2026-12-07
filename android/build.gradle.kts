@@ -210,7 +210,7 @@ android {
 				}
 			}
 			ndk {
-				abiFilters.addAll(listOf("armeabi-v7a", "arm64-v8a")) // PPSSPP Classic fork: phones only, x86_64 dropped
+				abiFilters.addAll(listOf("armeabi-v7a")) // PPSSPP Classic fork (armv7-only branch): armeabi-v7a only, for 32-bit phones like the Realme C11
 				// debugSymbolLevel = "FULL"  // These don't actually help much in the Google Play crash report. We do still have symbols locally.
 			}
 		}
@@ -414,14 +414,14 @@ tasks.register("unpackDualUiAssets") {
 
 tasks.named("preBuild") { dependsOn("unpackMclaUiAssets", "unpackJu2UiAssets", "unpackDualUiAssets") }
 
-// PPSSPP Classic fork: name the built APK file after the rebuild,
-// so downloads are recognizable (the workflow packages *.apk by
-// glob, so the rename is safe). The app name on the phone is not
-// affected - this is only the file name.
+// PPSSPP Classic fork (armv7-only branch): name the built APK file
+// so the ARMv7-only build is recognizable next to the universal one
+// (the workflow packages *.apk by glob, so the rename is safe). The
+// app name on the phone is not affected - this is only the file name.
 androidComponents {
 	onVariants { variant ->
 		for (output in variant.outputs) {
-			output.outputFileName.set("PPSSPP-Rebuild-by-CryOfAbyssTEAM.apk")
+			output.outputFileName.set("PPSSPP CLASSIC-ARMv7 only.apk")
 		}
 	}
 }
