@@ -155,8 +155,8 @@ private:
 	void DrawHeader(UIContext &dc);
 	void DrawCategoryBar(UIContext &dc, double now);
 	void DrawList(UIContext &dc, double now);
-	void DrawGameRow(UIContext &dc, const Row &row, const Bounds &rowBounds, float brightness, bool selected);
-	void DrawTextRow(UIContext &dc, const Row &row, const Bounds &rowBounds, float brightness, bool selected);
+	void DrawGameRow(UIContext &dc, const Row &row, const Bounds &rowBounds, float brightness, bool selected, float pressGlow);
+	void DrawTextRow(UIContext &dc, const Row &row, const Bounds &rowBounds, float brightness, bool selected, float pressGlow);
 	void DrawCategoryIcon(UIContext &dc, int category, float cx, float cy, float scale, uint32_t color);
 	void DrawInfoBadge(UIContext &dc, float cx, float cy, uint32_t color);
 	void DrawExitDoor(UIContext &dc);
@@ -201,6 +201,11 @@ private:
 	int pressRow_ = -1;
 	int pressCategory_ = -1;
 	double pressStart_ = 0.0;
+	// Release tail of the row press feedback: the row just let go keeps
+	// sinking/glowing back over 0.1 s (see DrawList).
+	int pressReleaseRow_ = -1;
+	int pressReleaseCategory_ = -1;
+	double pressReleaseTime_ = 0.0;
 	bool pressOnInfo_ = false;
 	bool keyPressActive_ = false;
 	bool exitPressed_ = false;

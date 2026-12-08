@@ -932,9 +932,18 @@ void XmbView::DrawList(UIContext &dc, double now) {
 		}
 		int dist = std::abs((int)i - sel);
 		float bright = dist == 0 ? 1.0f : dist == 1 ? 0.74f : dist == 2 ? 0.58f : 0.46f;
-		Bounds rowBounds(colX + slideX, rowY, RowWidth(), kRowH);
+		// Press feedback, the same language as the menu framework's:
+		// while held the row sinks 1.5 dp and its text glows tight white;
+		// on release it springs back over 0.1 s. No background appears.
+		float pressFx = 0.0f;
+		if (pressCategory_ == cat && pressRow_ == (int)i && !dragScrolling_) {
+			pressFx = std::min(1.0f, (float)((now - pressStart_) / 0.1));
+		} else if (pressReleaseCategory_ == cat && pressReleaseRow_ == (int)i) {
+			pressFx = std::max(0.0f, 1.0f - (float)((now - pressReleaseTime_) / 0.1));
+		}
+		Bounds rowBounds(colX + slideX, rowY + 1.5f * pressFx, RowWidth(), kRowH);
 		if (rows[i].kind == Row::Kind::Game) {
-			DrawGameRow(dc, rows[i], rowBounds, bright * alphaMul, (int)i == sel);
+			DrawGameRow(dc, rows[i], rowBounds, bright * alphaMul, (int)i == sel, pressFx);
 			if (badgeCx_[cat].size() != rows.size()) {
 				badgeCx_[cat].assign(rows.size(), -1.0f);
 				badgeCy_[cat].assign(rows.size(), -1.0f);
@@ -942,7 +951,7 @@ void XmbView::DrawList(UIContext &dc, double now) {
 			badgeCx_[cat][i] = lastBadgeCx_;
 			badgeCy_[cat][i] = lastBadgeCy_;
 		} else {
-			DrawTextRow(dc, rows[i], rowBounds, bright * alphaMul, (int)i == sel);
+			DrawTextRow(dc, rows[i], rowBounds, bright * alphaMul, (int)i == sel, pressFx);
 		}
 	}
 	dc.PopScissor();
@@ -960,7 +969,7 @@ void XmbView::DrawList(UIContext &dc, double now) {
 	}
 }
 
-void XmbView::DrawGameRow(UIContext &dc, const Row &row, const Bounds &rowBounds, float brightness, bool selected) {
+void XmbView::DrawGameRow(UIContext &dc, const Row &row, const Bounds &rowBounds, float brightness, bool selected, float pressGlow) {
 	const UI::Theme &theme = dc.GetTheme();
 	uint32_t nameColor = ScaleAlpha(BlendColor(theme.itemStyle.fgColor, theme.infoStyle.fgColor, 1.0f - brightness), std::min(brightness + 0.25f, 1.0f));
 	uint32_t subColor = ScaleAlpha(theme.infoStyle.fgColor, brightness);
@@ -1002,7 +1011,19 @@ void XmbView::DrawGameRow(UIContext &dc, const Row &row, const Bounds &rowBounds
 	ReplaceAll(title, "\n", " ");
 	ReplaceAll(title, "\r", " ");
 	const FontStyle *nameStyle = UI::GetTextStyle(dc, selected ? UI::TextSize::Big : UI::TextSize::Normal);
-	dc.DrawTextRectSqueeze(*nameStyle, title, Bounds(nameX, rowBounds.y + 6.0f, nameW, 40.0f), nameColor, ALIGN_LEFT | ALIGN_VCENTER);
+	Bounds nameBounds(nameX, rowBounds.y + 6.0f, nameW, 40.0f);
+	if (pressGlow > 0.0f) {
+		// Tight white halo hugging the glyphs, like the framework's.
+		const uint32_t haloColor = ScaleAlpha(0xFFFFFFFF, 0.45f * pressGlow);
+		static const float offsets[4][2] = { { 1.0f, 0.0f }, { -1.0f, 0.0f }, { 0.0f, 1.0f }, { 0.0f, -1.0f } };
+		for (const auto &offset : offsets) {
+			Bounds haloBounds = nameBounds;
+			haloBounds.x += offset[0];
+			haloBounds.y += offset[1];
+			dc.DrawTextRectSqueeze(*nameStyle, title, haloBounds, haloColor, ALIGN_LEFT | ALIGN_VCENTER);
+		}
+	}
+	dc.DrawTextRectSqueeze(*nameStyle, title, nameBounds, nameColor, ALIGN_LEFT | ALIGN_VCENTER);
 
 	// Sub-line: the boxed ID tag (the row's only boxed element), with
 	// the small (i) badge immediately beside it. No ID yet: plain
@@ -1032,7 +1053,7 @@ void XmbView::DrawGameRow(UIContext &dc, const Row &row, const Bounds &rowBounds
 	lastBadgeCy_ = subY + 8.0f;
 }
 
-void XmbView::DrawTextRow(UIContext &dc, const Row &row, const Bounds &rowBounds, float brightness, bool selected) {
+void XmbView::DrawTextRow(UIContext &dc, const Row &row, const Bounds &rowBounds, float brightness, bool selected, float pressGlow) {
 	const UI::Theme &theme = dc.GetTheme();
 	uint32_t color = ScaleAlpha(BlendColor(theme.itemStyle.fgColor, theme.infoStyle.fgColor, 1.0f - brightness), std::min(brightness + 0.25f, 1.0f));
 	if (!row.enabled) {
@@ -1040,7 +1061,19 @@ void XmbView::DrawTextRow(UIContext &dc, const Row &row, const Bounds &rowBounds
 	}
 	const FontStyle *style = UI::GetTextStyle(dc, UI::TextSize::Normal);
 	float textX = rowBounds.x + 6.0f;
-	dc.DrawTextRectSqueeze(*style, row.label, Bounds(textX, rowBounds.y, rowBounds.w - 12.0f, kRowH), color, ALIGN_LEFT | ALIGN_VCENTER);
+	Bounds labelBounds(textX, rowBounds.y, rowBounds.w - 12.0f, kRowH);
+	if (pressGlow > 0.0f) {
+		// Tight white halo hugging the glyphs, like the framework's.
+		const uint32_t haloColor = ScaleAlpha(0xFFFFFFFF, 0.45f * pressGlow);
+		static const float offsets[4][2] = { { 1.0f, 0.0f }, { -1.0f, 0.0f }, { 0.0f, 1.0f }, { 0.0f, -1.0f } };
+		for (const auto &offset : offsets) {
+			Bounds haloBounds = labelBounds;
+			haloBounds.x += offset[0];
+			haloBounds.y += offset[1];
+			dc.DrawTextRectSqueeze(*style, row.label, haloBounds, haloColor, ALIGN_LEFT | ALIGN_VCENTER);
+		}
+	}
+	dc.DrawTextRectSqueeze(*style, row.label, labelBounds, color, ALIGN_LEFT | ALIGN_VCENTER);
 	if (!row.value.empty()) {
 		dc.DrawText(*UI::GetTextStyle(dc, UI::TextSize::Small), row.value, rowBounds.x2() - 6.0f, rowBounds.centerY(),
 			ScaleAlpha(theme.infoStyle.fgColor, brightness), ALIGN_RIGHT | ALIGN_VCENTER);
@@ -1280,6 +1313,11 @@ bool XmbView::Touch(const TouchInput &input) {
 			int cat = pressCategory_;
 			bool wasScroll = dragScrolling_;
 			bool info = pressOnInfo_ || (now - pressStart_) > 0.5;
+			if (!wasScroll) {
+				pressReleaseRow_ = row;
+				pressReleaseCategory_ = cat;
+				pressReleaseTime_ = now;
+			}
 			pressRow_ = -1;
 			dragScrolling_ = false;
 			if (!wasScroll && cat == state_->category) {
@@ -1332,6 +1370,10 @@ bool XmbView::HandleKey(const KeyInput &key) {
 				pendingCategory_ = cat;
 				pendingRow_ = sel;
 				pendingInfo_ = held && rows_[cat][sel].kind == Row::Kind::Game;
+				pressReleaseRow_ = pressRow_;
+				pressReleaseCategory_ = pressCategory_;
+				pressReleaseTime_ = time_now_d();
+				pressRow_ = -1;
 			}
 			return true;
 		}
