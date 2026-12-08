@@ -208,7 +208,79 @@ void View::DrawFocusOutline(UIContext &dc, float radius) const {
 	dc.Draw()->DrawRoundRect(bounds_, radius, dc.GetTheme().itemFocusedStyle.background.color, RoundRectStyle::OutlineThin, roundCorners_);
 }
 
+// PPSSPP Classic: 3D press effect for real buttons, modelled on the classic
+// CSS trick (resting: box-shadow: 0 6px 0 dark; pressed: translateY(6px) with
+// the shadow collapsed; 0.1 s transition). At rest the button face sits on a
+// hard offset "base"; while pressed, the face sinks by the full press depth,
+// lands on the base, and the base disappears. Releasing springs it back.
+static constexpr float PRESS_DEPTH = 5.0f;      // UI units (~dp)
+static constexpr float PRESS_ANIM_TIME = 0.1f;  // seconds, like the CSS transition
+static constexpr uint32_t PRESS_BASE_COLOR = 0xFF0A141F;  // dark blue-black
+
+bool Clickable::UsePressEffect() {
+	if (pressEffect_) {
+		return true;
+	}
+	if (!pressEffectResolved_) {
+		pressEffectResolved_ = true;
+		// Menu choices (main screen, pause screen, popup menus) live inside a
+		// ChoiceGroup. Settings list rows don't, so they keep stock behaviour.
+		for (const ViewGroup *p = Parent(); p != nullptr; p = p->Parent()) {
+			if (dynamic_cast<const ChoiceGroup *>(p)) {
+				pressEffectAuto_ = true;
+				break;
+			}
+		}
+	}
+	return pressEffectAuto_;
+}
+
+float Clickable::UpdatePressOffset() {
+	double now = time_now_d();
+	float dt = pressAnimLast_ > 0.0 ? (float)(now - pressAnimLast_) : 0.0f;
+	pressAnimLast_ = now;
+	const float target = (down_ && IsEnabled()) ? 1.0f : 0.0f;
+	if (dt > 0.0f && dt < 0.5f) {
+		const float step = dt / PRESS_ANIM_TIME;
+		if (pressAnim_ < target) {
+			pressAnim_ = std::min(target, pressAnim_ + step);
+		} else if (pressAnim_ > target) {
+			pressAnim_ = std::max(target, pressAnim_ - step);
+		}
+	} else {
+		pressAnim_ = target;
+	}
+	return pressAnim_ * PRESS_DEPTH;
+}
+
+void Clickable::RestorePressShift() {
+	if (pressShift_ != 0.0f) {
+		bounds_.y -= pressShift_;
+		pressShift_ = 0.0f;
+	}
+}
+
 void Clickable::DrawBG(UIContext &dc, const Style &style, float radius) {
+	pressShift_ = 0.0f;
+	if (UsePressEffect() && IsEnabled()) {
+		// Draw the hard base first: the same round rect as the face, offset
+		// down by the full press depth, in a dark solid tint. The face drawn
+		// below covers all but the bottom sliver of the base, and the sliver
+		// shrinks to nothing as the face sinks onto the base.
+		Bounds baseBounds = bounds_;
+		baseBounds.y += PRESS_DEPTH;
+		dc.FillRoundRect(Drawable(PRESS_BASE_COLOR), baseBounds, radius, roundCorners_);
+		const float pressOffset = UpdatePressOffset();
+		if (pressOffset != 0.0f) {
+			// Temporarily shift our bounds so the face, and everything the
+			// subclass draws on top of it (label, icons), sink together.
+			// RestorePressShift() undoes this at the end of the subclass'
+			// Draw, so measured size/layout never change and hit testing
+			// (which only runs between frames) never sees shifted bounds.
+			bounds_.y += pressOffset;
+			pressShift_ = pressOffset;
+		}
+	}
 	if (style.background.type == DRAW_SOLID_COLOR) {
 		if (time_now_d() - bgColorLast_ >= 0.25f) {
 			bgColor_->Reset(style.background.color);
@@ -464,6 +536,8 @@ void ClickableItem::Draw(UIContext &dc) {
 	}
 
 	DrawBG(dc, style, dc.GetTheme().choiceRoundRadius);
+
+	RestorePressShift();
 }
 
 static constexpr float HINT_PADDING_X = 12.0f;
@@ -612,6 +686,8 @@ void Choice::Draw(UIContext &dc) {
 	if (selected_) {
 		dc.Draw()->DrawImage(ImageID("I_CHECKMARK"), bounds.x2() - 30, bounds.centerY(), 1.0f, style.fgColor, ALIGN_CENTER);
 	}
+
+	RestorePressShift();
 }
 
 std::string Choice::DescribeText() const {
@@ -796,6 +872,8 @@ void CollapsibleHeader::Draw(UIContext &dc) {
 	if (hasSubItems_) {
 		dc.Draw()->DrawImageRotated(ImageID("I_ARROW"), bounds_.x + 20.0f, bounds_.y + 20.0f, 1.0f, *toggle_ ? -M_PI / 2 : M_PI, style.fgColor);
 	}
+
+	RestorePressShift();
 }
 
 void CollapsibleHeader::GetContentDimensionsBySpec(const UIContext &dc, MeasureSpec horiz, MeasureSpec vert, float &w, float &h) const {
@@ -919,6 +997,8 @@ void CheckBox::Draw(UIContext &dc) {
 	dc.Draw()->DrawImage(image, bounds.x2() - paddingX, bounds.centerY(), 1.0f, style.fgColor, ALIGN_RIGHT | ALIGN_VCENTER);
 	DrawHint(dc, style);
 	dc.SetFontScale(1.0f, 1.0f);
+
+	RestorePressShift();
 }
 
 std::string CheckBox::DescribeText() const {
@@ -1091,6 +1171,8 @@ void Button::Draw(UIContext &dc) {
 	if (tw > bounds_.w || imageId.isValid()) {
 		dc.PopScissor();
 	}
+
+	RestorePressShift();
 }
 
 void RadioButton::GetContentDimensionsBySpec(const UIContext &dc, MeasureSpec horiz, MeasureSpec vert, float &w, float &h) const {
@@ -1148,6 +1230,8 @@ void RadioButton::Draw(UIContext &dc) {
 	}
 
 	DrawHint(dc, style);
+
+	RestorePressShift();
 }
 
 ImageView::ImageView(ImageID atlasImage, const std::string &text, LayoutParams *layoutParams)

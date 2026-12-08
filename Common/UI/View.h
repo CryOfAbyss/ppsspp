@@ -582,6 +582,12 @@ public:
 	void SetHighlighted(bool highlighted) { highlighted_ = highlighted; }
 	bool IsHighlighted() const { return highlighted_; }
 
+	// PPSSPP Classic: opt in to the 3D press effect (see DrawBG in View.cpp).
+	// Buttons opt in automatically; other clickables get the effect when they
+	// sit inside a menu ChoiceGroup (settings list rows never do).
+	void SetPressEffectEnabled(bool enabled) { pressEffect_ = enabled; }
+	bool PressEffectEnabled() const { return pressEffect_; }
+
 	Event OnClick;
 
 protected:
@@ -590,6 +596,10 @@ protected:
 	// Use it for checking/unchecking checkboxes, etc.
 	virtual void ClickInternal();
 	void DrawBG(UIContext &dc, const Style &style, float radius);
+	// PPSSPP Classic: helpers for the 3D press effect in DrawBG.
+	bool UsePressEffect();
+	float UpdatePressOffset();
+	void RestorePressShift();
 
 	CallbackColorTween *bgColor_ = nullptr;
 	float bgColorLast_ = 0.0f;
@@ -599,6 +609,13 @@ protected:
 	bool highlighted_ = false;
 	// A touch went down on this while disabled.
 	bool disabledTap_ = false;
+	// PPSSPP Classic: 3D press effect state.
+	bool pressEffect_ = false;
+	bool pressEffectResolved_ = false;
+	bool pressEffectAuto_ = false;
+	float pressAnim_ = 0.0f;
+	double pressAnimLast_ = 0.0;
+	float pressShift_ = 0.0f;
 };
 
 // TODO: Very similar to Choice, should probably merge them.
@@ -606,9 +623,9 @@ protected:
 class Button : public Clickable {
 public:
 	Button(std::string_view text, LayoutParams *layoutParams = 0)
-		: Clickable(layoutParams), text_(text), imageID_(ImageID::invalid()) {}
+		: Clickable(layoutParams), text_(text), imageID_(ImageID::invalid()) { pressEffect_ = true; }
 	Button(std::string_view text, ImageID imageID, LayoutParams *layoutParams = 0)
-		: Clickable(layoutParams), text_(text), imageID_(imageID) {}
+		: Clickable(layoutParams), text_(text), imageID_(imageID) { pressEffect_ = true; }
 
 	void Draw(UIContext &dc) override;
 	void GetContentDimensions(const UIContext &dc, float &w, float &h) const override;
