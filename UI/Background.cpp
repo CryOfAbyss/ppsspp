@@ -35,8 +35,9 @@ static Draw::Texture *bgTexture;
 // (Waves, floating symbols, recent games, ...) are gone: the
 // iBackgroundAnimation setting no longer affects the background.
 // The grain tile is generated procedurally at startup (see
-// CreateGrainTexture below): sparse low-alpha speckles (~6%,
-// "Grain 6%"), identical on every launch, drawn tiled over the flat
+// CreateGrainTexture below): very sparse, very low-alpha speckles
+// ("Grain 6%" strength: ~2% of pixels at ~5% alpha), identical on
+// every launch, drawn tiled over the flat
 // colour, so the result is a still, slightly textured navy backdrop.
 // Text and panels are drawn after this, unaffected.
 static Draw::Texture *grainTexture;
@@ -82,10 +83,10 @@ static Draw::Texture *CreateGrainTexture(Draw::DrawContext *draw) {
 		state ^= state >> 17;
 		state ^= state << 5;
 		const uint32_t bucket = state % 100;
-		if (bucket < 3) {
-			pixels[i] = 0x1AFFFFFFu;  // faint white speckle (alpha ~10%)
-		} else if (bucket < 6) {
-			pixels[i] = 0x1A000000u;  // faint black speckle (alpha ~10%)
+		if (bucket < 1) {
+			pixels[i] = 0x0CFFFFFFu;  // very faint white speckle (alpha 12/255, ~5%)
+		} else if (bucket < 2) {
+			pixels[i] = 0x0A000000u;  // very faint black speckle (alpha 10/255, ~4%)
 		}
 	}
 	Draw::TextureDesc desc{};
