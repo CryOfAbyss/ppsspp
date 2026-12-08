@@ -34,10 +34,11 @@ static Draw::Texture *bgTexture;
 // with a fine grain texture over it. The stock animated backgrounds
 // (Waves, floating symbols, recent games, ...) are gone: the
 // iBackgroundAnimation setting no longer affects the background.
-// The grain tile ships in assets as theme_ui/grain.png (see the
-// unpackThemeUiAssets Gradle task) and is drawn tiled at its baked-in
-// low alpha (~6% speckle), so the result is a still, slightly textured
-// navy backdrop. Text and panels are drawn after this, unaffected.
+// The grain tile is generated procedurally at startup (see
+// CreateGrainTexture below): sparse low-alpha speckles (~6%,
+// "Grain 6%"), identical on every launch, drawn tiled over the flat
+// colour, so the result is a still, slightly textured navy backdrop.
+// Text and panels are drawn after this, unaffected.
 static Draw::Texture *grainTexture;
 static bool bgTextureInited = false;  // Separate variable because init could fail.
 
@@ -66,6 +67,39 @@ static void DrawGrainTexture(UIContext &dc, float alpha) {
 	dc.RebindTexture();
 }
 
+// PPSSPP Classic: builds the grain tile in memory. A deterministic
+// xorshift PRNG scatters faint white and black speckles over a fully
+// transparent 256x256 tile. Generating it here, instead of shipping a
+// PNG through a Gradle unpack step, keeps the Android build script
+// free of fork-specific asset plumbing for the theme.
+static Draw::Texture *CreateGrainTexture(Draw::DrawContext *draw) {
+	const int size = 256;
+	std::vector<uint32_t> pixels(size * size, 0x00000000u);
+	uint32_t state = 0x9E3779B9u;  // fixed seed: same tile every launch
+	for (size_t i = 0; i < pixels.size(); i++) {
+		// xorshift32
+		state ^= state << 13;
+		state ^= state >> 17;
+		state ^= state << 5;
+		const uint32_t bucket = state % 100;
+		if (bucket < 3) {
+			pixels[i] = 0x1AFFFFFFu;  // faint white speckle (alpha ~10%)
+		} else if (bucket < 6) {
+			pixels[i] = 0x1A000000u;  // faint black speckle (alpha ~10%)
+		}
+	}
+	Draw::TextureDesc desc{};
+	desc.type = Draw::TextureType::LINEAR2D;
+	desc.format = Draw::DataFormat::R8G8B8A8_UNORM;
+	desc.width = size;
+	desc.height = size;
+	desc.depth = 1;
+	desc.mipLevels = 1;
+	desc.initData.push_back((const uint8_t *)pixels.data());
+	desc.tag = "GrainTexture";
+	return draw->CreateTexture(desc);
+}
+
 void UIBackgroundInit(UIContext &dc) {
 	const Path bgPng = GetSysDirectory(DIRECTORY_SYSTEM) / "background.png";
 	const Path bgJpg = GetSysDirectory(DIRECTORY_SYSTEM) / "background.jpg";
@@ -74,7 +108,7 @@ void UIBackgroundInit(UIContext &dc) {
 		bgTexture = CreateTextureFromFile(dc.GetDrawContext(), bgFile.c_str(), ImageFileType::DETECT, true);
 	}
 	if (!grainTexture) {
-		grainTexture = CreateTextureFromFile(dc.GetDrawContext(), "theme_ui/grain.png", ImageFileType::PNG, false);
+		grainTexture = CreateGrainTexture(dc.GetDrawContext());
 	}
 }
 
