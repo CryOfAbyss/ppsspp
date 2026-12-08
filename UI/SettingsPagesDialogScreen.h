@@ -29,6 +29,11 @@
 #include "UI/SettingsPage.h"
 #include "UI/TabbedDialogScreen.h"
 
+namespace UI {
+class ScrollView;
+class TextEdit;
+}
+
 // Tabs described by SettingsPages, whose settings show up in search. Their pages can link to more pages,
 // which open on top of them in the same tab, under a bar showing where you are (with search and help
 // buttons). In portrait, instead of a strip of tabs, a page links to them, so all tabs must be settings tabs.
@@ -36,6 +41,7 @@ class SettingsPagesDialogScreen : public UITabbedBaseDialogScreen, public Settin
 public:
 	SettingsPagesDialogScreen(const Path &gamePath, int *currentTabSetting = nullptr, TabDialogFlags flags = TabDialogFlags::Default)
 		: UITabbedBaseDialogScreen(gamePath, currentTabSetting, flags) {}
+	~SettingsPagesDialogScreen();
 
 	// If helpTag is set, the bar links to the docs. build may be called at any time (also for search), so it
 	// shouldn't create views.
@@ -50,6 +56,7 @@ public:
 	void update() override;
 	bool key(const KeyInput &key) override;
 	bool touch(const TouchInput &touch) override;
+	void focusChanged(ScreenFocusChange focusChange) override;
 
 	ScreenManager *PageScreenManager() override { return screenManager(); }
 	int PageRequesterToken() override { return GetRequesterToken(); }
@@ -66,6 +73,9 @@ protected:
 
 	// Whether there's a way to type a search.
 	static bool CanShowSearch();
+	// Whether a focused text field can be typed in here, which the inline
+	// search field needs (a hardware keyboard, or Android's forced keyboard).
+	static bool CanInlineSearch();
 
 private:
 	struct SettingsTab {
@@ -97,6 +107,23 @@ private:
 	int OpenRequestedPage();
 	void AskForSearchText();
 	void SetSearchText(std::string_view text);
+	// PPSSPP Classic: the inline expanding search field, the alternative to
+	// the AskForSearchText dialog where CanInlineSearch() allows it.
+	void OpenSearchField();
+	void CloseSearchField();
+	// Enter in the field: like OK in the dialog, applies the text and closes
+	// the field, keeping the results.
+	void ApplySearchField();
+	// Per-keystroke search updates. Unlike SetSearchText, these don't recreate
+	// the views, which would destroy the field (and drop the device keyboard)
+	// on every keystroke: only the current tab's scroll contents are rebuilt.
+	void SetSearchTextLive(std::string_view text);
+	void RefreshCurrentTabContents();
+	// Builds the contents of a tab's scroll view (the search results, or the
+	// page's settings), without touching its nav bar.
+	void FillTabContents(int settingsTab, UI::ScrollView *scroll, UI::ViewGroup *contents, SettingsPage &page, const std::string &pageKey);
+	void ForceSearchKeyboard();
+	void UnforceSearchKeyboard();
 	// Shows the page at path in the tab, and focuses itemIndex on it (if not -1). When stacked, that's under
 	// the page linking to the tabs.
 	void ShowPage(int settingsTab, const std::vector<int> &path, int itemIndex);
@@ -113,6 +140,13 @@ private:
 	std::map<std::string, float> scrollPositions_;
 	std::string searchText_;
 	std::string searchEditText_;  // For the text input popup.
+	// The inline search field in the nav bar, when open. Owned by the view
+	// hierarchy; reset whenever the views are recreated.
+	UI::TextEdit *searchField_ = nullptr;
+	bool searchFieldOpen_ = false;
+	bool searchFieldFocusPending_ = false;  // Focus searchField_ once it's laid out.
+	bool searchKeyboardForced_ = false;  // We raised the device keyboard for the field.
+	float searchScrollPos_ = 0.0f;  // The search results scroll separately from the pages.
 
 	// In portrait there's no tab holder. Instead, the settings tab stackRootTab_ (added after the others) links
 	// to the others, and is the only one shown. See StackRootItemForTab for which item links to which tab.

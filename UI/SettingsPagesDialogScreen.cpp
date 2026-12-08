@@ -25,6 +25,7 @@
 #include "Common/UI/ScreenManager.h"
 #include "Common/UI/ScrollView.h"
 #include "Common/UI/TabHolder.h"
+#include "Common/UI/Tween.h"
 #include "Common/UI/ViewGroup.h"
 #include "Core/Config.h"
 #include "UI/MiscViews.h"
@@ -33,6 +34,48 @@
 
 // Pages can link to each other, so search doesn't follow links forever.
 static const int MAX_PAGE_DEPTH = 8;
+
+namespace {
+// Animates a horizontal layout weight from zero up to a target, ease-out.
+// Given to the inline search field with AddTween: as its weight grows, the
+// nav bar's spacer gives up the space, so the field widens smoothly at any
+// bar width (the same trick the framework's own tweens use, applied to a
+// layout weight instead of a color or a position).
+class SearchFieldWeightTween : public UI::Tween {
+public:
+	SearchFieldWeightTween(float to, float duration)
+		: UI::Tween(duration, [](float f) { return 1.0f - (1.0f - f) * (1.0f - f); }), to_(to) {
+		valid_ = true;
+	}
+	void PersistData(UI::PersistStatus, std::string, UI::PersistMap &) override {}
+
+protected:
+	void DoApply(UI::View *view, float pos) override {
+		if (UI::LinearLayoutParams *lp = view->GetLayoutParams()->As<UI::LinearLayoutParams>()) {
+			lp->weight = to_ * pos;
+		}
+	}
+
+private:
+	float to_;
+};
+}  // namespace
+
+SettingsPagesDialogScreen::~SettingsPagesDialogScreen() {
+	// Don't leave the device keyboard forced up if the screen goes away with
+	// the search field open.
+	UnforceSearchKeyboard();
+}
+
+void SettingsPagesDialogScreen::focusChanged(ScreenFocusChange focusChange) {
+	if (focusChange == ScreenFocusChange::FOCUS_LOST_TOP) {
+		// A popup or another screen took over: don't leave the device keyboard
+		// forced up over it. update() raises it again if the search field
+		// still has focus when this screen comes back.
+		UnforceSearchKeyboard();
+	}
+	UIBaseDialogScreen::focusChanged(focusChange);
+}
 
 void SettingsPagesDialogScreen::AddSettingsTab(const char *tag, std::string_view title, ImageID imageId, I18NCat cat, std::function<void(SettingsPage *)> build, const char *helpTag) {
 	int index = (int)settingsTabs_.size();
@@ -123,18 +166,31 @@ void SettingsPagesDialogScreen::CreateSettingsTabContents(int settingsTab, UI::L
 	// Search results get their own tag, so their scroll position isn't restored onto the page when leaving them.
 	scroll->SetTag(searchText_.empty() ? pageKey : pageKey + "/search");
 	LinearLayout *contents = scroll->Add(new ChoiceGroupList());
+	FillTabContents(settingsTab, scroll, contents, *page, pageKey);
+}
+
+// Builds what goes in a tab's scroll view: the search results while searching,
+// or the page's settings. Kept separate from CreateSettingsTabContents so the
+// live search can rebuild it without recreating the nav bar above it.
+void SettingsPagesDialogScreen::FillTabContents(int settingsTab, UI::ScrollView *scroll, UI::ViewGroup *contents, SettingsPage &page, const std::string &pageKey) {
+	using namespace UI;
+	SettingsTab &tab = settingsTabs_[settingsTab];
+	const std::vector<int> &path = pagePaths_[tab.tag];
 
 	tab.views.clear();
 	if (!searchText_.empty()) {
+		// The results have their own scroll position, so scrolling them
+		// doesn't move the page's remembered one.
+		scroll->RememberPosition(&searchScrollPos_);
 		CreateSearchResults(contents);
 		return;
 	}
 
 	// Each page remembers where it was scrolled to, for coming back to it.
 	scroll->RememberPosition(&scrollPositions_[pageKey]);
-	CreateSettingViews(*page, contents, screenManager(), &tab.views);
+	CreateSettingViews(page, contents, screenManager(), &tab.views);
 
-	const std::deque<SettingItem> &items = page->Items();
+	const std::deque<SettingItem> &items = page.Items();
 	for (int i = 0; i < (int)items.size() && i < (int)tab.views.size(); i++) {
 		if (items[i].type == SettingType::Link && tab.views[i]) {
 			static_cast<Choice *>(tab.views[i])->OnClick.Add([this, settingsTab, i, shownPath = path](UI::EventParams &) {
@@ -220,11 +276,43 @@ void SettingsPagesDialogScreen::CreateNavBar(UI::ViewGroup *parent, int settings
 
 	// While searching, the back button leaves the search, and this changes it.
 	if (CanShowSearch()) {
-		Choice *searchButton = bar->Add(new Choice(ImageID("I_SEARCH"), new LinearLayoutParams(ITEM_HEIGHT, ITEM_HEIGHT, Margins(8, 0, 0, 0))));
-		searchButton->SetRoundCorners(RoundCorners::All);
-		searchButton->OnClick.Add([this](UI::EventParams &) {
-			AskForSearchText();
-		});
+		auto se = GetI18NCategory(I18NCat::SEARCH);
+		if (searchFieldOpen_ && CanInlineSearch()) {
+			// PPSSPP Classic: the search field, expanded inline in the bar
+			// instead of a dialog. It starts at layout weight zero and a
+			// tween grows the weight, so it widens smoothly into the space
+			// the spacer gives up. Typing filters the settings live (see
+			// SetSearchTextLive); the button next to it closes it again.
+			TextEdit *searchField = new TextEdit(searchText_, se->T("Find settings"), se->T("Find settings"), new LinearLayoutParams(0.0f, ITEM_HEIGHT, 0.0f, Gravity::G_VCENTER, Margins(8, 0, 0, 0)));
+			searchField->SetMaxLen(64);
+			searchField->AddTween(new SearchFieldWeightTween(3.0f, 0.22f));
+			searchField->OnTextChange.Add([this, searchField](UI::EventParams &) {
+				SetSearchTextLive(searchField->GetText());
+			});
+			searchField->OnEnter.Add([this](UI::EventParams &) {
+				ApplySearchField();
+			});
+			bar->Add(searchField);
+			searchField_ = searchField;
+
+			Choice *closeButton = bar->Add(new Choice(ImageID("I_CANCEL"), new LinearLayoutParams(ITEM_HEIGHT, ITEM_HEIGHT, Margins(8, 0, 0, 0))));
+			closeButton->SetRoundCorners(RoundCorners::All);
+			closeButton->OnClick.Add([this](UI::EventParams &) {
+				CloseSearchField();
+			});
+		} else {
+			Choice *searchButton = bar->Add(new Choice(ImageID("I_SEARCH"), new LinearLayoutParams(ITEM_HEIGHT, ITEM_HEIGHT, Margins(8, 0, 0, 0))));
+			searchButton->SetRoundCorners(RoundCorners::All);
+			searchButton->OnClick.Add([this](UI::EventParams &) {
+				if (!CanInlineSearch()) {
+					AskForSearchText();
+				} else if (searchFieldOpen_) {
+					CloseSearchField();
+				} else {
+					OpenSearchField();
+				}
+			});
+		}
 	}
 
 	if (!helpTag.empty() && searchText_.empty()) {
@@ -270,6 +358,117 @@ void SettingsPagesDialogScreen::SetSearchText(std::string_view text) {
 	RecreateViews();
 }
 
+bool SettingsPagesDialogScreen::CanInlineSearch() {
+	// Typing in the inline field goes through a focused TextEdit, so there has
+	// to be a hardware keyboard, or Android, where the device keyboard can be
+	// forced up for it (see ForceSearchKeyboard). Platforms that only have a
+	// system text input dialog (like iOS) keep using AskForSearchText.
+	if (System_GetPropertyBool(SYSPROP_HAS_KEYBOARD)) {
+		return true;
+	}
+#if PPSSPP_PLATFORM(ANDROID)
+	return true;
+#else
+	return false;
+#endif
+}
+
+void SettingsPagesDialogScreen::OpenSearchField() {
+	searchFieldOpen_ = true;
+	searchFieldFocusPending_ = true;
+	pageChange_ = true;
+	RecreateViews();
+}
+
+void SettingsPagesDialogScreen::CloseSearchField() {
+	searchFieldOpen_ = false;
+	searchFieldFocusPending_ = false;
+	UnforceSearchKeyboard();
+	if (!searchText_.empty()) {
+		// Recreates the views, which swaps the field back to the search button.
+		SetSearchText("");
+	} else {
+		pageChange_ = true;
+		RecreateViews();
+	}
+}
+
+void SettingsPagesDialogScreen::ApplySearchField() {
+	std::string text = searchField_ ? std::string(StripSpaces(searchField_->GetText())) : searchText_;
+	bool changed = text != searchText_;
+	searchFieldOpen_ = false;
+	searchFieldFocusPending_ = false;
+	UnforceSearchKeyboard();
+	SetSearchText(text);
+	if (!changed) {
+		// SetSearchText didn't recreate the views, but the field has to go.
+		pageChange_ = true;
+		RecreateViews();
+	}
+}
+
+void SettingsPagesDialogScreen::SetSearchTextLive(std::string_view text) {
+	if (text == searchText_) {
+		return;
+	}
+	searchText_ = text;
+	RefreshCurrentTabContents();
+}
+
+// Rebuilds only the current tab's scroll contents (child 1 of its contents;
+// child 0 is the nav bar). The nav bar holds the search field, and recreating
+// it would destroy the field, its focus, and the device keyboard with it.
+void SettingsPagesDialogScreen::RefreshCurrentTabContents() {
+	int settingsTab = CurrentSettingsTab();
+	if (settingsTab < 0) {
+		return;
+	}
+	UI::ViewGroup *tabContents = nullptr;
+	if (stacked_) {
+		tabContents = root_;
+	} else if (tabHolder_) {
+		tabContents = tabHolder_->GetTabContentViews()[settingsTabs_[settingsTab].tabIndex];
+	}
+	if (!tabContents || tabContents->GetNumSubviews() < 2) {
+		return;
+	}
+	UI::ScrollView *scroll = static_cast<UI::ScrollView *>(tabContents->GetViewByIndex(1));
+	ClearHighlight();
+	pendingFocusView_ = nullptr;
+
+	SettingsTab &tab = settingsTabs_[settingsTab];
+	std::vector<int> &path = pagePaths_[tab.tag];
+	std::vector<std::string> titles;
+	std::string helpTag;
+	std::unique_ptr<SettingsPage> page = BuildPage(tab, &path, &titles, &helpTag);
+	std::string pageKey = tab.tag;
+	for (int index : path) {
+		pageKey += "/" + std::to_string(index);
+	}
+	scroll->Clear();
+	UI::LinearLayout *contents = scroll->Add(new UI::ChoiceGroupList());
+	FillTabContents(settingsTab, scroll, contents, *page, pageKey);
+}
+
+void SettingsPagesDialogScreen::ForceSearchKeyboard() {
+	if (searchKeyboardForced_) {
+		return;
+	}
+	// Keeps the device keyboard up, typing into the field as key and char
+	// events, the same mechanism the ImGui debugger's text fields use. Only
+	// Android implements it; the request is ignored everywhere else.
+	System_SetSoftKeyboardForced(true, false);
+	searchKeyboardForced_ = true;
+}
+
+void SettingsPagesDialogScreen::UnforceSearchKeyboard() {
+	if (!searchKeyboardForced_) {
+		return;
+	}
+	System_SetSoftKeyboardForced(false, false);
+	searchKeyboardForced_ = false;
+}
+
 // Recreating the views shows it. That waits for update, since this is usually called from a click on a view
 // that will be deleted.
 void SettingsPagesDialogScreen::ShowPage(int settingsTab, const std::vector<int> &path, int itemIndex) {
@@ -288,8 +487,8 @@ void SettingsPagesDialogScreen::ShowPage(int settingsTab, const std::vector<int>
 }
 
 bool SettingsPagesDialogScreen::GoBack(int settingsTab) {
-	if (!searchText_.empty()) {
-		SetSearchText("");
+	if (searchFieldOpen_ || !searchText_.empty()) {
+		CloseSearchField();
 		return true;
 	}
 	if (settingsTab < 0) {
@@ -548,6 +747,10 @@ bool SettingsPagesDialogScreen::SearchPage(UI::ViewGroup *parent, int settingsTa
 // Leaves the search, and shows the page at path in its tab, with the item focused (in update, so it's
 // highlighted and scrolled into view).
 void SettingsPagesDialogScreen::GoToPage(int settingsTab, const std::vector<int> &path, int itemIndex) {
+	// A result was picked: the inline search field closes with the search.
+	searchFieldOpen_ = false;
+	searchFieldFocusPending_ = false;
+	UnforceSearchKeyboard();
 	SetSearchText("");
 	if (!stacked_) {
 		// The tab strip keeps showing its tab when the views are recreated. This creates the tab if it wasn't
@@ -563,6 +766,21 @@ void SettingsPagesDialogScreen::GoToPage(int settingsTab, const std::vector<int>
 
 void SettingsPagesDialogScreen::update() {
 	UIBaseDialogScreen::update();
+
+	// Focus the inline search field once it's laid out (the same pattern as
+	// pendingFocusView_ below), and keep the forced device keyboard matched
+	// to its focus, so it doesn't linger when the focus moves elsewhere.
+	if (searchFieldFocusPending_ && searchField_ && searchField_->GetBounds().h > 0.0f) {
+		UI::SetFocusedView(searchField_, UI::FocusFlags::CAUSE_FORCED);
+		searchFieldFocusPending_ = false;
+	}
+	if (searchFieldOpen_ && searchField_) {
+		if (searchField_->HasFocus()) {
+			ForceSearchKeyboard();
+		} else {
+			UnforceSearchKeyboard();
+		}
+	}
 
 	// The tab may have just been created, or not been laid out while hidden. Scrolling needs the
 	// view's position, so wait for a layout.
@@ -594,6 +812,11 @@ void SettingsPagesDialogScreen::CreateViews() {
 	keepPageOnTabChange_ = false;
 	pendingFocusView_ = nullptr;
 	highlightedView_ = nullptr;
+	searchField_ = nullptr;
+	if (searchFieldOpen_) {
+		// The field is rebuilt with the nav bars; focus it again once laid out.
+		searchFieldFocusPending_ = true;
+	}
 
 	bool wasStacked = stacked_;
 	stacked_ = GetDeviceOrientation() == DeviceOrientation::Portrait;
@@ -650,6 +873,14 @@ int SettingsPagesDialogScreen::InitialTab() {
 // Picking a tab means leaving the search for it. The tab opens on its root page, unless a search result
 // on it is being shown.
 void SettingsPagesDialogScreen::TabChanged(int tab) {
+	// Picking a tab also closes the inline search field.
+	bool hadSearchField = searchFieldOpen_;
+	bool hadSearchText = !searchText_.empty();
+	if (hadSearchField) {
+		searchFieldOpen_ = false;
+		searchFieldFocusPending_ = false;
+		UnforceSearchKeyboard();
+	}
 	int settingsTab = CurrentSettingsTab();
 	if (keepPageOnTabChange_) {
 		keepPageOnTabChange_ = false;
@@ -661,6 +892,12 @@ void SettingsPagesDialogScreen::TabChanged(int tab) {
 		}
 	}
 	SetSearchText("");
+	if (hadSearchField && !hadSearchText) {
+		// SetSearchText didn't recreate the views (the text was already
+		// empty), but the other tabs' nav bars still hold the open field.
+		pageChange_ = true;
+		RecreateViews();
+	}
 }
 
 // Without recreating the other views, so the tab can be switched to while sliding in.
