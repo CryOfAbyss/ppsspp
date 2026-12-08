@@ -480,7 +480,46 @@ tasks.register("unpackDualUiAssets") {
 	}
 }
 
-tasks.named("preBuild") { dependsOn("unpackMclaUiAssets", "unpackJu2UiAssets", "unpackJeUiAssets", "unpackDualUiAssets", "unpackOrigUiAssets") }
+// PPSSPP Classic fork: same treatment for the regenerated UI font
+// atlases (font_ui/pack.b64 in the repo root). The pack contains
+// font_atlas.zim/.meta and asciifont_atlas.zim/.meta, regenerated with
+// the in-repo atlastool from Inter (SIL Open Font License 1.1, see
+// font_ui/INTER_LICENSE.txt) instead of Roboto Condensed; the full
+// atlas keeps its CJK/Hebrew/Thai coverage from open Noto fonts. The
+// entries land in assets/ root, overwriting the stock atlas files in
+// the checkout before the asset merge step, so the APK ships the new
+// UI font. Regeneration inputs are documented in font_atlasscript.txt
+// and asciifont_atlasscript.txt.
+tasks.register("unpackFontUiAssets") {
+	doLast {
+		// Anchor on this module's own directory (android/), whose parent
+		// is the repo root (same fix as unpackMclaUiAssets).
+		val repoRoot = projectDir.parentFile
+		val packFile = File(repoRoot, "font_ui/pack.b64")
+		if (!packFile.exists()) {
+			throw GradleException("unpackFontUiAssets: pack not found at ${packFile.absolutePath}")
+		}
+		val zipBytes = Base64.getMimeDecoder().decode(packFile.readText())
+		val destDir = File(repoRoot, "assets")
+		var count = 0
+		ZipInputStream(zipBytes.inputStream()).use { zip ->
+			var entry = zip.nextEntry
+			while (entry != null) {
+				if (!entry.isDirectory) {
+					val outFile = File(destDir, entry.name)
+					outFile.parentFile.mkdirs()
+					outFile.outputStream().use { out -> zip.copyTo(out) }
+					count++
+				}
+				zip.closeEntry()
+				entry = zip.nextEntry
+			}
+		}
+		println("unpackFontUiAssets: unpacked $count files into ${destDir.absolutePath}")
+	}
+}
+
+tasks.named("preBuild") { dependsOn("unpackMclaUiAssets", "unpackJu2UiAssets", "unpackJeUiAssets", "unpackDualUiAssets", "unpackOrigUiAssets", "unpackFontUiAssets") }
 
 // PPSSPP Classic fork: name the built APK file after the rebuild,
 // so downloads are recognizable (the workflow packages *.apk by

@@ -1,3 +1,16 @@
 2048
-font UBUNTU24 assets/Roboto_Condensed-Regular.ttf UWERS 34 -2
-font UBUNTU24 C:/dev/ARIALUNI.ttf UWEhkcRGHKVTeS 30 0
+# PPSSPP Classic fork: the UI font is Inter (SIL Open Font License 1.1,
+# see font_ui/INTER_LICENSE.txt), replacing Roboto Condensed. The stock
+# script's second line used a maintainer-local Arial Unicode for the
+# remaining scripts; it is replaced here by open Noto fonts (also OFL):
+# Noto Sans CJK JP/SC/KR cover kana, kanji and hangul, Noto Sans Hebrew
+# and Noto Sans Thai cover Hebrew and Thai, and Inter itself covers
+# Greek, Latin Extended-B and Vietnamese. To regenerate, place the font
+# files under font_ui/fonts/ and run build_fontatlas.sh; the prebuilt
+# atlases ship in font_ui/pack.b64 and are unpacked at build time.
+font UBUNTU24 font_ui/fonts/Inter-Regular.ttf UWERSGeV 34 -2
+font UBUNTU24 font_ui/fonts/NotoSansCJKjp-Regular.otf hkc 30 0
+font UBUNTU24 font_ui/fonts/NotoSansCJKsc-Regular.otf c 30 0
+font UBUNTU24 font_ui/fonts/NotoSansCJKkr-Regular.otf K 30 0
+font UBUNTU24 font_ui/fonts/NotoSansHebrew-Regular.ttf H 30 0
+font UBUNTU24 font_ui/fonts/NotoSansThai-Regular.ttf T 30 0
