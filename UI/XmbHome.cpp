@@ -174,9 +174,9 @@ XmbView::XmbView(XmbHomeState *state, XmbHomeCallbacks callbacks, ScreenManager 
 
 	// The settings items column. Positioned by Layout() from the drill
 	// animation; hidden until a settings page is entered.
-	settingsScroll_ = Add(new UI::ScrollView(UI::ORIENT_VERTICAL, new UI::AnchorLayoutParams(0.0f, 0.0f, 0.0f, 0.0f)));
+	settingsScroll_ = Add(new UI::ScrollView(ORIENT_VERTICAL, new UI::AnchorLayoutParams(0.0f, 0.0f, 0.0f, 0.0f)));
 	settingsScroll_->SetVisibility(UI::V_GONE);
-	settingsContents_ = new UI::LinearLayout(UI::ORIENT_VERTICAL, new UI::LinearLayoutParams(UI::FILL_PARENT, UI::WRAP_CONTENT));
+	settingsContents_ = new UI::LinearLayout(ORIENT_VERTICAL, new UI::LinearLayoutParams(UI::FILL_PARENT, UI::WRAP_CONTENT));
 	settingsScroll_->Add(settingsContents_);
 
 	catAnimFrom_ = (float)state_->category;
@@ -244,7 +244,7 @@ float XmbView::IconSpacing() const {
 // ---------------------------------------------------------------------------
 
 void XmbView::BuildRows(int category) {
-	auto *mm = GetI18NCategory(I18NCat::MAINMENU);
+	auto mm = GetI18NCategory(I18NCat::MAINMENU);
 	auto &rows = rows_[category];
 	rows.clear();
 
@@ -512,7 +512,7 @@ void XmbView::ActivateRow(int category, int index, bool infoButton) {
 		break;
 	case ACT_BROWSE_FOLDER: {
 		// Same folder picker flow as GameBrowser's Browse button.
-		auto *mm = GetI18NCategory(I18NCat::MAINMENU);
+		auto mm = GetI18NCategory(I18NCat::MAINMENU);
 		System_BrowseForFolder(requesterToken_, mm->T("Choose folder"), gamesPath_.GetPath(), [this](std::string_view value, int) {
 			Path newPath = Path(std::string(value));
 			g_Config.currentDirectory = newPath;
@@ -683,10 +683,10 @@ void XmbView::RebuildSettingsViews() {
 		UI::View *view = views[vi++];
 		const SettingItem &item = items[i];
 		if (view && item.type == SettingType::Link) {
-			auto *choice = view->As<UI::Choice>();
+			auto *choice = dynamic_cast<UI::Choice *>(view);
 			if (choice) {
 				auto build = item.linkBuild;
-				I18NCat cat = item.linkPageCat;
+				I18NCat cat = item.linkCat;
 				I18NCat textCat = cat != I18NCat::NONE ? cat : top.cat;
 				std::string title(item.text.Translate(textCat));
 				choice->OnClick.Add([this, build, cat, title](UI::EventParams &) {
@@ -783,7 +783,7 @@ void XmbView::Update() {
 					UI::ScrollFocusedViewIntoView();
 					return true;
 				}
-				if (auto *sub = v->As<UI::ViewGroup>()) {
+				if (auto *sub = dynamic_cast<UI::ViewGroup *>(v)) {
 					if (focusFirst(sub)) {
 						return true;
 					}
@@ -881,7 +881,7 @@ void XmbView::DrawHeader(UIContext &dc) {
 
 void XmbView::DrawCategoryBar(UIContext &dc, double now) {
 	const UI::Theme &theme = dc.GetTheme();
-	auto *mm = GetI18NCategory(I18NCat::MAINMENU);
+	auto mm = GetI18NCategory(I18NCat::MAINMENU);
 	const char *labels[XMB_CATEGORY_COUNT] = {
 		mm->T("Recent"),
 		mm->T("Games"),
@@ -984,7 +984,7 @@ void XmbView::DrawGameRow(UIContext &dc, const Row &row, const Bounds &rowBounds
 			dc.Draw()->Flush();
 			dc.Draw()->DrawTexRect(tb, 0.0f, 0.0f, 1.0f, 1.0f, ScaleAlpha(0xFFFFFFFF, brightness));
 			dc.Draw()->Flush();
-			dc.Draw()->RebindTexture();
+			dc.RebindTexture();
 			drewCover = true;
 		}
 	}
