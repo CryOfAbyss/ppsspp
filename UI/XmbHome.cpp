@@ -58,6 +58,7 @@ constexpr float kRowH = 92.0f;
 constexpr float kCoverW = 120.0f;
 constexpr float kCoverH = 67.0f;
 constexpr float kTextRowH = 56.0f;  // Pengaturan pages list pitch (single-line text rows).
+constexpr float kListRaise = 28.0f;  // How far the lists followed the bar up to the header line (user: "sedikit").
 constexpr uint32_t kAccentColor = 0xFFE3B48F;  // Spec accent #8FB4E3 (ABGR storage), selected category icons.
 
 float EaseOutCubic(float t) {
@@ -214,16 +215,30 @@ XmbView::~XmbView() {
 
 // ---------------------------------------------------------------------------
 // Layout geometry. Fractions of the content bounds follow the user's own
-// layout reference: the bar is centered in the upper zone (~20% height),
-// the lists are anchored left (~6% from the edge), rows reach to ~68%.
+// layout reference: the lists are anchored left (~6% from the edge),
+// rows reach to ~68%. The category bar rides on the header line (user
+// directive): its icons sit level with the PPSSPP wordmark on the left
+// and the clock/date on the right. The lists follow the bar up only a
+// little (kListRaise, ~28 units — a modest raise, not the full
+// distance), and both list anchors keep a hard floor below the bar's
+// labels so nothing can ever reach into the bar/header zone.
 // ---------------------------------------------------------------------------
 
 float XmbView::BarCenterY() const {
-	return std::max(bounds_.y + 96.0f, bounds_.y + bounds_.h * 0.20f);
+	// Header line: the wordmark is drawn at bounds_.y + 10 and the
+	// clock block (big time over small date) spans roughly
+	// bounds_.y + 12 .. +78, so the line they share centres about
+	// 46 units below the top edge. The tallest glyph (selected gear,
+	// half-extent ~38) then starts at ~y + 8: no clipping at the top.
+	return bounds_.y + 46.0f;
 }
 
 float XmbView::ListTop() const {
-	return bounds_.y + bounds_.h * 0.325f;
+	// Raised by kListRaise now that the bar sits on the header line,
+	// but never above the floor BarCenterY + 88: the bar's labels end
+	// around BarCenterY + 80, so on short screens the raise shrinks
+	// before a list could ever touch them.
+	return std::max(bounds_.y + bounds_.h * 0.325f - kListRaise, BarCenterY() + 88.0f);
 }
 
 float XmbView::ListBottom() const {
@@ -248,16 +263,30 @@ float XmbView::AnchorX() const {
 }
 
 float XmbView::IconSpacing() const {
-	return std::clamp(bounds_.w * 0.106f, 92.0f, 170.0f);
+	float spacing = std::clamp(bounds_.w * 0.106f, 92.0f, 170.0f);
+	// Now that the bar shares the header line, keep it clear of the
+	// header elements on narrower screens: the title block (icon +
+	// wordmark + watermark) ends ~340 units from the left edge and
+	// the clock/date block reaches ~250 units in from the right.
+	// Tighten the spacing before ever letting an outer icon (plus its
+	// ~46-unit half-extent and margin) run into either block. On wide
+	// screens this guard does not engage and the spacing is unchanged.
+	float avail = std::min(AnchorX() - (bounds_.x + 340.0f),
+		(bounds_.x2() - 250.0f) - AnchorX());
+	spacing = std::min(spacing, std::max(56.0f, (avail - 46.0f) * 0.5f));
+	return spacing;
 }
 
 float XmbView::DrillTop() const {
 	// Everything drill-related (items column, receded pages column,
-	// the divider between them) starts below the category bar: the
-	// bar's labels end around BarCenterY + 80, and on shorter screens
-	// the proportional ListTop() alone is not below them, which let
-	// the items column cover the labels on device.
-	return std::max(ListTop(), BarCenterY() + 88.0f);
+	// the divider between them) starts below the category bar. The
+	// drill follows the lists' modest raise exactly: the second term
+	// is the anchor this function had when the bar sat in the upper
+	// zone (old BarCenterY + 88), shifted up by the same kListRaise,
+	// so the drill top moves up by precisely that amount on every
+	// screen — and ListTop()'s own floor (BarCenterY + 88, below the
+	// raised bar's labels) still bounds it from above.
+	return std::max(ListTop(), bounds_.y + std::max(96.0f, bounds_.h * 0.20f) + 88.0f - kListRaise);
 }
 
 float XmbView::ItemsX() const {
