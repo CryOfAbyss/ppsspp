@@ -127,6 +127,7 @@ private:
 		ACT_ORG_SITE,
 		ACT_ALLOW_STORAGE,
 		ACT_IGNORE_TEMP,
+		ACT_SEARCH_SETTINGS,
 	};
 
 	void BuildRows(int category);
@@ -151,6 +152,11 @@ private:
 	float RowWidth() const;
 	float AnchorX() const;
 	float IconSpacing() const;
+	float DrillTop() const;
+	float ItemsX() const;
+	float ListTopFor(int category) const;
+	float RowPitch(int category) const;
+	Bounds SettingsPanelBounds() const;
 
 	void DrawHeader(UIContext &dc);
 	void DrawCategoryBar(UIContext &dc, double now);
@@ -160,14 +166,12 @@ private:
 	void DrawCategoryIcon(UIContext &dc, int category, float cx, float cy, float scale, uint32_t color);
 	void DrawInfoBadge(UIContext &dc, float cx, float cy, uint32_t color);
 	void DrawExitDoor(UIContext &dc);
-	void DrawMagnifier(UIContext &dc, float cx, float cy, uint32_t color);
 
 	// Hit testing, shared by touch. Returns the row index or -1; sets
 	// infoButton when the (i) badge of a game row was hit.
 	int HitRow(float x, float y, bool *infoButton);
 	bool HitExit(float x, float y) const;
 	int HitCategory(float x, float y) const;
-	bool HitMagnifier(float x, float y) const;
 	bool HitPagesColumn(float x, float y) const;
 
 	XmbHomeState *state_;
@@ -212,6 +216,14 @@ private:
 	float pressStartY_ = 0.0f;
 	float pressStartScroll_ = 0.0f;
 	bool dragScrolling_ = false;
+	// Fling inertia (stock ScrollView physics) and the selection-
+	// follow suppression a touch scroll leaves behind: while either
+	// is active, Update must not pull the list toward the selection.
+	float scrollVelocity_[XMB_CATEGORY_COUNT] = {};
+	bool suppressFollow_[XMB_CATEGORY_COUNT] = {};
+	float dragVelY_ = 0.0f;  // Smoothed finger velocity, dp/s.
+	float dragLastY_ = 0.0f;
+	double dragLastTime_ = 0.0;
 	bool focusPending_ = false;  // Move focus into the settings column after the next layout.
 
 	// Activations are deferred to Update(): Touch/HandleKey run inside
@@ -249,4 +261,8 @@ private:
 	SystemPageState systemState_;
 	bool systemStateRead_ = false;
 	bool settingsViewsBuilt_ = false;
+	// The settings column is re-measured at its real panel size in
+	// Draw when the panel moved or the content was rebuilt.
+	bool panelMeasureDirty_ = true;
+	Bounds measuredPanelBounds_;
 };

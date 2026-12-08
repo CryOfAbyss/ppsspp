@@ -57,6 +57,8 @@ constexpr float kAnimSeconds = 0.28f;
 constexpr float kRowH = 92.0f;
 constexpr float kCoverW = 120.0f;
 constexpr float kCoverH = 67.0f;
+constexpr float kTextRowH = 56.0f;  // Pengaturan pages list pitch (single-line text rows).
+constexpr uint32_t kAccentColor = 0xFFE3B48F;  // Spec accent #8FB4E3 (ABGR storage), selected category icons.
 
 float EaseOutCubic(float t) {
 	t = std::clamp(t, 0.0f, 1.0f);
@@ -86,7 +88,13 @@ uint32_t ScaleAlpha(uint32_t color, float mul) {
 uint32_t BlendColor(uint32_t a, uint32_t b, float t) {
 	t = std::clamp(t, 0.0f, 1.0f);
 	auto ch = [t](uint32_t x, uint32_t y) -> uint32_t {
-		return (uint32_t)(x + (y - x) * t);
+		// Signed math: in uint32_t, (y - x) underflows whenever a
+		// channel decreases - which is every dimming blend - and the
+		// wrapped value produced garbage hues on device (saturated
+		// blue game names, teal icons) instead of the spec palette
+		// blends. The palette constants were always correct.
+		float v = (float)x + ((float)y - (float)x) * t;
+		return (uint32_t)std::clamp(v, 0.0f, 255.0f);
 	};
 	return (ch((a >> 24) & 0xFF, (b >> 24) & 0xFF) << 24) |
 		(ch((a >> 16) & 0xFF, (b >> 16) & 0xFF) << 16) |
@@ -239,6 +247,45 @@ float XmbView::IconSpacing() const {
 	return std::clamp(bounds_.w * 0.106f, 92.0f, 170.0f);
 }
 
+float XmbView::DrillTop() const {
+	// Everything drill-related (page title, items panel, receded
+	// pages column) starts below the category bar: the bar's labels
+	// end around BarCenterY + 80, and on shorter screens the
+	// proportional ListTop() alone is not below them, which let the
+	// items panel cover the labels and the page title poke into the
+	// bar zone on device.
+	return std::max(ListTop(), BarCenterY() + 88.0f);
+}
+
+float XmbView::ItemsX() const {
+	return ListX() + (bounds_.w < 640.0f ? 150.0f : 216.0f);
+}
+
+float XmbView::ListTopFor(int category) const {
+	if (category == (int)XmbCategory::Settings && IsDrilled()) {
+		return DrillTop();
+	}
+	return ListTop();
+}
+
+float XmbView::RowPitch(int category) const {
+	// Game rows need the tall cover pitch; the Pengaturan pages are
+	// single-line text and looked loose and uneven at the same pitch.
+	return category == (int)XmbCategory::Settings ? kTextRowH : kRowH;
+}
+
+Bounds XmbView::SettingsPanelBounds() const {
+	float p = TweenValue(drillAnimFrom_, drillAnimTo_, drillAnimStart_, time_now_d());
+	float slide = (1.0f - p) * 140.0f;
+	float rise = (1.0f - p) * 14.0f;
+	Bounds b;
+	b.x = ItemsX() + slide;
+	b.y = DrillTop() + rise;
+	b.w = std::max(0.0f, bounds_.x2() - 14.0f - b.x);
+	b.h = std::max(0.0f, ListBottom() - b.y + 8.0f);
+	return b;
+}
+
 // ---------------------------------------------------------------------------
 // Row building
 // ---------------------------------------------------------------------------
@@ -296,7 +343,17 @@ void XmbView::BuildRows(int category) {
 		rows.push_back(refresh);
 		break;
 	}
-	case XmbCategory::Settings:
+	case XmbCategory::Settings: {
+		// Search is the first row of the pages list (it used to be a
+		// floating magnifier overlapping the category bar). It opens
+		// the full settings screen, exactly like the magnifier did,
+		// and is labelled like the stock search (MAINSETTINGS
+		// "Search", the string SettingsPagesDialogScreen uses).
+		Row search;
+		search.kind = Row::Kind::Action;
+		search.id = ACT_SEARCH_SETTINGS;
+		search.label = GetI18NCategory(I18NCat::MAINSETTINGS)->T("Search");
+		rows.push_back(search);
 		for (size_t i = 0; i < pageDefs_.size(); i++) {
 			Row page;
 			page.kind = Row::Kind::Page;
@@ -305,6 +362,7 @@ void XmbView::BuildRows(int category) {
 			rows.push_back(page);
 		}
 		break;
+	}
 	case XmbCategory::About: {
 		Row version;
 		version.kind = Row::Kind::Info;
@@ -458,6 +516,7 @@ void XmbView::SetCategory(int category) {
 		drillAnimFrom_ = drillAnimTo_ = 0.0f;
 		drillAnimStart_ = 0.0;
 	}
+	suppressFollow_[category] = false;
 	state_->category = category;
 	rowsDirty_ = true;
 }
@@ -500,6 +559,11 @@ void XmbView::ActivateRow(int category, int index, bool infoButton) {
 	}
 
 	switch (row.id) {
+	case ACT_SEARCH_SETTINGS:
+		if (callbacks_.openSettingsScreen) {
+			callbacks_.openSettingsScreen();
+		}
+		break;
 	case ACT_DOWNLOAD_GAME:
 		if (callbacks_.downloadGame) {
 			callbacks_.downloadGame();
@@ -596,6 +660,7 @@ void XmbView::FocusGame(const Path &path) {
 			if (rows_[cat][i].kind == Row::Kind::Game && rows_[cat][i].gamePath == path) {
 				state_->category = cat;
 				state_->rowSel[cat] = (int)i;
+				suppressFollow_[cat] = false;
 				catAnimFrom_ = (float)cat;
 				catAnimStart_ = 0.0;
 				return;
@@ -697,6 +762,7 @@ void XmbView::RebuildSettingsViews() {
 	}
 	settingsViewsBuilt_ = true;
 	focusPending_ = true;
+	panelMeasureDirty_ = true;
 }
 
 void XmbView::ClearSettingsViews() {
@@ -705,6 +771,7 @@ void XmbView::ClearSettingsViews() {
 		settingsContents_->Clear();
 	}
 	settingsViewsBuilt_ = false;
+	panelMeasureDirty_ = true;
 }
 
 void XmbView::RecreatePageViews() {
@@ -757,18 +824,50 @@ void XmbView::Update() {
 	lastUpdateTime_ = now;
 
 	int cat = state_->category;
-	float listH = ListBottom() - ListTop();
-	float maxScroll = std::max(0.0f, (float)rows_[cat].size() * kRowH - listH);
-	float target = 0.0f;
-	int sel = state_->rowSel[cat];
-	if (sel > 0) {
-		target = std::clamp(sel * kRowH - kRowH, 0.0f, maxScroll);
-	}
+	float pitch = RowPitch(cat);
+	float listH = ListBottom() - ListTopFor(cat);
+	float maxScroll = std::max(0.0f, (float)rows_[cat].size() * pitch - listH);
 	float &offset = scrollOffset_[cat];
-	float step = 1.0f - std::pow(0.0001f, dt);  // fast, smooth approach
-	offset += (target - offset) * std::min(step, 1.0f);
-	if (std::fabs(target - offset) < 0.5f) {
-		offset = target;
+	bool fingerDown = pressRow_ >= 0 && pressCategory_ == cat;
+	if (fingerDown) {
+		// The finger owns the offset: Touch tracks it 1:1. This block
+		// used to ease the offset toward the selection-derived target
+		// every frame unconditionally, so a drag constantly fought a
+		// pull back toward the selected row - the "heavy, hard"
+		// scrolling the user reported.
+		scrollVelocity_[cat] = 0.0f;
+	} else if (scrollVelocity_[cat] != 0.0f) {
+		// Fling, with the stock ScrollView's physics: keep the drag
+		// velocity, decay it by 0.92 per frame (at 60 fps), stop
+		// below its 0.1 dp/frame threshold, and die at the edges.
+		float v = scrollVelocity_[cat];
+		offset += v * dt;
+		v *= std::pow(0.92f, dt * 60.0f);
+		if (offset <= 0.0f || offset >= maxScroll) {
+			offset = std::clamp(offset, 0.0f, maxScroll);
+			v = 0.0f;
+		}
+		if (std::fabs(v) < 6.0f) {
+			v = 0.0f;
+		}
+		scrollVelocity_[cat] = v;
+	} else if (!suppressFollow_[cat]) {
+		// Selection-follow easing, for gamepad/keyboard navigation.
+		// After a touch scroll it stays off (suppressFollow_) until
+		// keys move the selection again, so the list is never yanked
+		// back toward the selected row once the fling settles.
+		float target = 0.0f;
+		int sel = state_->rowSel[cat];
+		if (sel > 0) {
+			target = std::clamp(sel * pitch - pitch, 0.0f, maxScroll);
+		}
+		float step = 1.0f - std::pow(0.0001f, dt);  // fast, smooth approach
+		offset += (target - offset) * std::min(step, 1.0f);
+		if (std::fabs(target - offset) < 0.5f) {
+			offset = target;
+		}
+	} else {
+		offset = std::clamp(offset, 0.0f, maxScroll);
 	}
 
 	if (focusPending_ && IsDrilled() && settingsScroll_->GetBounds().w > 0.0f) {
@@ -806,22 +905,10 @@ void XmbView::Update() {
 void XmbView::Layout() {
 	// Position the settings column by hand: AnchorLayout would size it
 	// from its measured size, but the column must track the drill
-	// animation (slide in from the right with a slight rise).
+	// animation (slide in from the right with a slight rise). The
+	// width-correct measure happens in Draw (see there).
 	if (settingsScroll_) {
-		float p = TweenValue(drillAnimFrom_, drillAnimTo_, drillAnimStart_, time_now_d());
-		float listX = ListX();
-		float itemsX = listX + 216.0f;
-		if (bounds_.w < 640.0f) {
-			itemsX = listX + 150.0f;
-		}
-		float slide = (1.0f - p) * 140.0f;
-		float rise = (1.0f - p) * 14.0f;
-		Bounds b;
-		b.x = itemsX + slide;
-		b.y = ListTop() - 2.0f + rise;
-		b.w = std::max(0.0f, bounds_.x2() - 14.0f - b.x);
-		b.h = std::max(0.0f, ListBottom() - b.y + 8.0f);
-		settingsScroll_->SetBounds(b);
+		settingsScroll_->SetBounds(SettingsPanelBounds());
 		settingsScroll_->Layout();
 	}
 }
@@ -843,6 +930,22 @@ void XmbView::Draw(UIContext &dc) {
 		bounds_.x + 14.0f, bounds_.y2() - 10.0f, theme.infoStyle.fgColor, ALIGN_BOTTOMLEFT);
 
 	// The settings items column (a real view subtree) draws on top.
+	// First make sure it is measured at its real panel size: the root
+	// measure pass measures the column at full-screen width (its
+	// anchor params are full-bleed) and ScrollView::Layout lays the
+	// content out at that measured width, which pushed the items -
+	// and their right-aligned values - off the panel's right edge.
+	if (settingsScroll_ && settingsScroll_->GetVisibility() == UI::V_VISIBLE) {
+		Bounds b = SettingsPanelBounds();
+		if (panelMeasureDirty_ || b.x != measuredPanelBounds_.x || b.y != measuredPanelBounds_.y ||
+			b.w != measuredPanelBounds_.w || b.h != measuredPanelBounds_.h) {
+			settingsScroll_->SetBounds(b);
+			settingsScroll_->Measure(dc, UI::MeasureSpec(UI::EXACTLY, b.w), UI::MeasureSpec(UI::EXACTLY, b.h));
+			settingsScroll_->Layout();
+			measuredPanelBounds_ = b;
+			panelMeasureDirty_ = false;
+		}
+	}
 	UI::AnchorLayout::Draw(dc);
 }
 
@@ -897,9 +1000,23 @@ void XmbView::DrawCategoryBar(UIContext &dc, double now) {
 		float dist = std::min(std::fabs((float)i - animCat), 1.0f);
 		float scale = 1.34f - 0.42f * dist;
 		uint32_t color = BlendColor(theme.itemStyle.fgColor, theme.infoStyle.fgColor, dist * 0.85f);
-		DrawCategoryIcon(dc, i, cx, cy, scale, color);
+		// Icons sit in the spec accent when selected, dimming toward
+		// muted with distance; labels keep the off-white -> muted ramp.
+		uint32_t iconColor = BlendColor(kAccentColor, theme.infoStyle.fgColor, dist * 0.85f);
+		DrawCategoryIcon(dc, i, cx, cy, scale, iconColor);
 		const FontStyle *style = UI::GetTextStyle(dc, dist < 0.5f ? UI::TextSize::Normal : UI::TextSize::Small);
-		dc.DrawText(*style, labels[i], cx, cy + 30.0f * scale + 14.0f, color, ALIGN_TOP | ALIGN_HCENTER);
+		float labelY = cy + 30.0f * scale + 14.0f;
+		float glow = std::clamp(1.0f - dist, 0.0f, 1.0f);
+		if (glow > 0.01f) {
+			// Selected category label: the same tight white glyph
+			// halo as the selected list rows (REQ 6).
+			const uint32_t haloColor = ScaleAlpha(0xFFFFFFFF, 0.45f * glow);
+			static const float offsets[4][2] = { { 1.0f, 0.0f }, { -1.0f, 0.0f }, { 0.0f, 1.0f }, { 0.0f, -1.0f } };
+			for (const auto &offset : offsets) {
+				dc.DrawText(*style, labels[i], cx + offset[0], labelY + offset[1], haloColor, ALIGN_TOP | ALIGN_HCENTER);
+			}
+		}
+		dc.DrawText(*style, labels[i], cx, labelY, color, ALIGN_TOP | ALIGN_HCENTER);
 	}
 }
 
@@ -914,7 +1031,10 @@ void XmbView::DrawList(UIContext &dc, double now) {
 	float brightMul = 1.0f;
 	if (cat == (int)XmbCategory::Settings) {
 		// The pages column recedes left and dims as the items emerge.
-		colX += -120.0f * drillP;
+		// The recession is small: ListX is only ~5% of the width, so
+		// the old 120 dp shift pushed the column off the left edge
+		// and only word fragments stayed visible.
+		colX += -34.0f * drillP;
 		brightMul = 1.0f - 0.62f * drillP;
 	}
 
@@ -922,12 +1042,13 @@ void XmbView::DrawList(UIContext &dc, double now) {
 	float slideX = (1.0f - tp) * 110.0f * (float)listAnimDir_;
 	float alphaMul = (0.30f + 0.70f * tp) * brightMul;
 
-	float y0 = ListTop();
+	float y0 = ListTopFor(cat);
 	float y1 = ListBottom();
 	dc.PushScissor(Bounds(bounds_.x, y0 - 6.0f, bounds_.w, (y1 - y0) + 12.0f));
+	float pitch = RowPitch(cat);
 	for (size_t i = 0; i < rows.size(); i++) {
-		float rowY = y0 + (float)i * kRowH - scrollOffset_[cat];
-		if (rowY + kRowH < y0 - 12.0f || rowY > y1 + 12.0f) {
+		float rowY = y0 + (float)i * pitch - scrollOffset_[cat];
+		if (rowY + pitch < y0 - 12.0f || rowY > y1 + 12.0f) {
 			continue;
 		}
 		int dist = std::abs((int)i - sel);
@@ -941,7 +1062,7 @@ void XmbView::DrawList(UIContext &dc, double now) {
 		} else if (pressReleaseCategory_ == cat && pressReleaseRow_ == (int)i) {
 			pressFx = std::max(0.0f, 1.0f - (float)((now - pressReleaseTime_) / 0.1));
 		}
-		Bounds rowBounds(colX + slideX, rowY + 1.5f * pressFx, RowWidth(), kRowH);
+		Bounds rowBounds(colX + slideX, rowY + 1.5f * pressFx, RowWidth(), pitch);
 		if (rows[i].kind == Row::Kind::Game) {
 			DrawGameRow(dc, rows[i], rowBounds, bright * alphaMul, (int)i == sel, pressFx);
 			if (badgeCx_[cat].size() != rows.size()) {
@@ -958,13 +1079,12 @@ void XmbView::DrawList(UIContext &dc, double now) {
 
 	if (cat == (int)XmbCategory::Settings) {
 		const UI::Theme &theme = dc.GetTheme();
-		if (!drilled) {
-			// The search exception: opens the full settings screen.
-			DrawMagnifier(dc, ListX() + 272.0f, y0 - 42.0f, theme.infoStyle.fgColor);
-		} else if (!pageStack_.empty() && !pageStack_.back().title.empty()) {
-			float itemsX = ListX() + (bounds_.w < 640.0f ? 150.0f : 216.0f);
+		if (drilled && !pageStack_.empty() && !pageStack_.back().title.empty()) {
+			// The entered page's title, in the gap between the bar
+			// and the items panel - both anchored to DrillTop, so it
+			// can never collide with the category labels.
 			dc.DrawText(*UI::GetTextStyle(dc, UI::TextSize::Small), pageStack_.back().title,
-				itemsX + 4.0f, y0 - 30.0f, ScaleAlpha(theme.itemStyle.fgColor, drillP), ALIGN_TOPLEFT);
+				ItemsX() + 4.0f, DrillTop() - 30.0f, ScaleAlpha(theme.itemStyle.fgColor, drillP), ALIGN_TOPLEFT);
 		}
 	}
 }
@@ -989,8 +1109,16 @@ void XmbView::DrawGameRow(UIContext &dc, const Row &row, const Bounds &rowBounds
 			float nw = tw * s;
 			float nh = th * s;
 			Bounds tb(cover.x + (kCoverW - nw) * 0.5f, cover.y + (kCoverH - nh) * 0.5f, nw, nh);
-			dc.GetDrawContext()->BindTexture(0, texture);
+			// Flush BEFORE binding the cover texture (the stock
+			// GameButton order): DrawBuffer::Flush renders everything
+			// buffered so far with the texture bound at flush time,
+			// so flushing after BindTexture drew the previous row's
+			// buffered atlas work - its (i) badge - sampling this
+			// row's cover, as a dark filled square with a wrong-
+			// coloured glyph. The last row's badge flushed later,
+			// after RebindTexture, which is why it alone was correct.
 			dc.Draw()->Flush();
+			dc.GetDrawContext()->BindTexture(0, texture);
 			dc.Draw()->DrawTexRect(tb, 0.0f, 0.0f, 1.0f, 1.0f, ScaleAlpha(0xFFFFFFFF, brightness));
 			dc.Draw()->Flush();
 			dc.RebindTexture();
@@ -1012,9 +1140,14 @@ void XmbView::DrawGameRow(UIContext &dc, const Row &row, const Bounds &rowBounds
 	ReplaceAll(title, "\r", " ");
 	const FontStyle *nameStyle = UI::GetTextStyle(dc, selected ? UI::TextSize::Big : UI::TextSize::Normal);
 	Bounds nameBounds(nameX, rowBounds.y + 6.0f, nameW, 40.0f);
-	if (pressGlow > 0.0f) {
+	// The selected row's name carries the tight white glyph halo
+	// persistently, like the Dolphin XMB's selected game name
+	// (REQ 6); a press adds its own via pressGlow - take the
+	// stronger of the two so they never stack.
+	float glow = std::max(pressGlow, selected ? 1.0f : 0.0f);
+	if (glow > 0.0f) {
 		// Tight white halo hugging the glyphs, like the framework's.
-		const uint32_t haloColor = ScaleAlpha(0xFFFFFFFF, 0.45f * pressGlow);
+		const uint32_t haloColor = ScaleAlpha(0xFFFFFFFF, 0.45f * glow);
 		static const float offsets[4][2] = { { 1.0f, 0.0f }, { -1.0f, 0.0f }, { 0.0f, 1.0f }, { 0.0f, -1.0f } };
 		for (const auto &offset : offsets) {
 			Bounds haloBounds = nameBounds;
@@ -1061,10 +1194,12 @@ void XmbView::DrawTextRow(UIContext &dc, const Row &row, const Bounds &rowBounds
 	}
 	const FontStyle *style = UI::GetTextStyle(dc, UI::TextSize::Normal);
 	float textX = rowBounds.x + 6.0f;
-	Bounds labelBounds(textX, rowBounds.y, rowBounds.w - 12.0f, kRowH);
-	if (pressGlow > 0.0f) {
+	Bounds labelBounds(textX, rowBounds.y, rowBounds.w - 12.0f, rowBounds.h);
+	// Selected rows glow persistently, like the game names (REQ 6).
+	float glow = std::max(pressGlow, selected ? 1.0f : 0.0f);
+	if (glow > 0.0f) {
 		// Tight white halo hugging the glyphs, like the framework's.
-		const uint32_t haloColor = ScaleAlpha(0xFFFFFFFF, 0.45f * pressGlow);
+		const uint32_t haloColor = ScaleAlpha(0xFFFFFFFF, 0.45f * glow);
 		static const float offsets[4][2] = { { 1.0f, 0.0f }, { -1.0f, 0.0f }, { 0.0f, 1.0f }, { 0.0f, -1.0f } };
 		for (const auto &offset : offsets) {
 			Bounds haloBounds = labelBounds;
@@ -1090,12 +1225,6 @@ void XmbView::DrawInfoBadge(UIContext &dc, float cx, float cy, uint32_t color) {
 	dc.Draw()->DrawRoundRect(Bounds(cx - 12.5f, cy - 12.5f, 25.0f, 25.0f), 12.5f, color, RoundRectStyle::OutlineMedium);
 	dc.Draw()->DrawRoundRect(Bounds(cx - 2.2f, cy - 7.7f, 4.4f, 4.4f), 2.2f, color, RoundRectStyle::Filled);
 	dc.Draw()->DrawImageStretch(ImageID("I_SOLIDWHITE"), Bounds(cx - 1.6f, cy - 1.0f, 3.2f, 8.0f), color);
-}
-
-void XmbView::DrawMagnifier(UIContext &dc, float cx, float cy, uint32_t color) {
-	dc.Draw()->DrawRoundRect(Bounds(cx - 11.0f, cy - 11.0f, 22.0f, 22.0f), 11.0f, color, RoundRectStyle::OutlineMedium);
-	// Handle: a short thick line down-right from the ring.
-	DrawThickLine(dc, cx + 8.0f, cy + 8.0f, cx + 17.0f, cy + 17.0f, 2.6f, color);
 }
 
 void XmbView::DrawExitDoor(UIContext &dc) {
@@ -1188,11 +1317,12 @@ int XmbView::HitRow(float x, float y, bool *infoButton) {
 	if (x < lx - 10.0f || x > lx + RowWidth() + 70.0f) {
 		return -1;
 	}
-	if (y < ListTop() || y > ListBottom()) {
+	float top = ListTopFor(cat);
+	if (y < top || y > ListBottom()) {
 		return -1;
 	}
-	float rel = y - ListTop() + scrollOffset_[cat];
-	int i = (int)(rel / kRowH);
+	float rel = y - top + scrollOffset_[cat];
+	int i = (int)(rel / RowPitch(cat));
 	if (i < 0 || i >= (int)rows_[cat].size()) {
 		return -1;
 	}
@@ -1230,14 +1360,10 @@ int XmbView::HitCategory(float x, float y) const {
 	return -1;
 }
 
-bool XmbView::HitMagnifier(float x, float y) const {
-	float dx = x - (ListX() + 272.0f);
-	float dy = y - (ListTop() - 42.0f);
-	return dx * dx + dy * dy < 32.0f * 32.0f;
-}
-
 bool XmbView::HitPagesColumn(float x, float y) const {
-	return x >= ListX() - 130.0f && x <= ListX() + 300.0f && y >= ListTop() - 12.0f && y <= ListBottom() + 12.0f;
+	// Matches the drawn receded column: from its shifted left edge
+	// to the items panel's left edge.
+	return x >= ListX() - 46.0f && x <= ItemsX() + 10.0f && y >= ListTopFor((int)XmbCategory::Settings) - 12.0f && y <= ListBottom() + 12.0f;
 }
 
 bool XmbView::Touch(const TouchInput &input) {
@@ -1264,10 +1390,6 @@ bool XmbView::Touch(const TouchInput &input) {
 			SetCategory(cat);
 			return true;
 		}
-		if (state_->category == (int)XmbCategory::Settings && HitMagnifier(input.x, input.y)) {
-			pendingCallback_ = callbacks_.openSettingsScreen;
-			return true;
-		}
 		bool info = false;
 		int row = HitRow(input.x, input.y, &info);
 		if (row >= 0) {
@@ -1278,6 +1400,15 @@ bool XmbView::Touch(const TouchInput &input) {
 			pressStartY_ = input.y;
 			pressStartScroll_ = scrollOffset_[state_->category];
 			dragScrolling_ = false;
+			// A new press stops any fling (the stock ScrollView does
+			// the same) and hands this list to the finger: Update
+			// must not ease it toward the selection while it is held,
+			// and the follow stays suppressed after release.
+			scrollVelocity_[state_->category] = 0.0f;
+			suppressFollow_[state_->category] = true;
+			dragVelY_ = 0.0f;
+			dragLastY_ = input.y;
+			dragLastTime_ = now;
 			SetSelection(state_->category, row);
 			return true;
 		}
@@ -1286,13 +1417,21 @@ bool XmbView::Touch(const TouchInput &input) {
 
 	if (input.flags & TouchInputFlags::MOVE) {
 		if (pressRow_ >= 0 && pressCategory_ == state_->category) {
+			// Track a smoothed finger velocity for the release fling.
+			double dtm = now - dragLastTime_;
+			if (dtm > 0.001) {
+				float instV = (input.y - dragLastY_) / (float)dtm;
+				dragVelY_ = dragVelY_ * 0.6f + instV * 0.4f;
+				dragLastY_ = input.y;
+				dragLastTime_ = now;
+			}
 			float dy = input.y - pressStartY_;
 			if (!dragScrolling_ && std::fabs(dy) > 16.0f) {
 				dragScrolling_ = true;
 			}
 			if (dragScrolling_) {
 				int cat = state_->category;
-				float maxScroll = std::max(0.0f, (float)rows_[cat].size() * kRowH - (ListBottom() - ListTop()));
+				float maxScroll = std::max(0.0f, (float)rows_[cat].size() * RowPitch(cat) - (ListBottom() - ListTopFor(cat)));
 				scrollOffset_[cat] = std::clamp(pressStartScroll_ - dy, 0.0f, maxScroll);
 				return true;
 			}
@@ -1312,6 +1451,13 @@ bool XmbView::Touch(const TouchInput &input) {
 			int row = pressRow_;
 			int cat = pressCategory_;
 			bool wasScroll = dragScrolling_;
+			if (wasScroll) {
+				// Fling: the list keeps the finger's velocity and
+				// Update decays it (stock ScrollView physics). A
+				// finger that paused before lifting doesn't fling.
+				float v = (now - dragLastTime_ < 0.08) ? -dragVelY_ : 0.0f;
+				scrollVelocity_[cat] = std::fabs(v) > 30.0f ? v : 0.0f;
+			}
 			bool info = pressOnInfo_ || (now - pressStart_) > 0.5;
 			if (!wasScroll) {
 				pressReleaseRow_ = row;
@@ -1392,9 +1538,11 @@ bool XmbView::HandleKey(const KeyInput &key) {
 		return true;
 	case NKCODE_DPAD_UP:
 		SetSelection(cat, state_->rowSel[cat] - 1);
+		suppressFollow_[cat] = false;
 		return true;
 	case NKCODE_DPAD_DOWN:
 		SetSelection(cat, state_->rowSel[cat] + 1);
+		suppressFollow_[cat] = false;
 		return true;
 	case NKCODE_ENTER:
 	case NKCODE_NUMPAD_ENTER:
