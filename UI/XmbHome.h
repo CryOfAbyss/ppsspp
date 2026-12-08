@@ -62,7 +62,7 @@ struct XmbHomeCallbacks {
 	std::function<void(const Path &)> gameInfo;     // (i) button / hold a game row: the game info screen.
 	std::function<void()> downloadGame;             // "Download game" row in Game.
 	std::function<void()> requestUI;                // "Request UI Istimewa" row in Game.
-	std::function<void()> openCredits;              // Tentang PPSSPP / Kredit / Lisensi rows.
+	std::function<void()> openCredits;              // Tentang PPSSPP row (the stock credits screen).
 	std::function<void()> openSettingsScreen;       // Search exception: the full settings screen.
 	std::function<void()> openOrgSite;              // www.ppsspp.org row.
 	std::function<void()> allowStorage;             // Storage permission row (no access yet).
@@ -86,6 +86,7 @@ public:
 	void Draw(UIContext &dc) override;
 	void Update() override;
 	void Layout() override;
+	void Measure(const UIContext &dc, UI::MeasureSpec horiz, UI::MeasureSpec vert) override;
 	bool Touch(const TouchInput &input) override;
 
 	// MainScreen::key forwards keys here before the framework sees them.
@@ -105,6 +106,15 @@ public:
 	void RestartOrDo(std::function<void()> otherwise) override;
 
 private:
+	// Logo-style vector glyphs for text rows (REQ 12), drawn by
+	// DrawRowIcon in the category icons' line style - never emoji,
+	// never raster art. Game rows keep their covers instead.
+	enum class RowIcon {
+		None, Search, Monitor, Sliders, Speaker, Gamepad, Chip, Wifi,
+		Multiplayer, Folder, Home, Storage, Refresh, Tag, Info, People,
+		Document, Globe, Download, Touch,
+	};
+
 	struct Row {
 		enum class Kind { Game, Action, Info, Page } kind = Kind::Action;
 		Path gamePath;          // Game rows.
@@ -113,6 +123,7 @@ private:
 		std::string value;      // Info rows: right-hand value text.
 		int id = -1;            // Action: which action. Page: settings page index.
 		bool enabled = true;
+		RowIcon icon = RowIcon::None;  // Text rows: glyph left of the label.
 	};
 
 	// Actions for Row::Kind::Action, per category.
@@ -164,6 +175,7 @@ private:
 	void DrawGameRow(UIContext &dc, const Row &row, const Bounds &rowBounds, float brightness, bool selected, float pressGlow);
 	void DrawTextRow(UIContext &dc, const Row &row, const Bounds &rowBounds, float brightness, bool selected, float pressGlow);
 	void DrawCategoryIcon(UIContext &dc, int category, float cx, float cy, float scale, uint32_t color);
+	void DrawRowIcon(UIContext &dc, RowIcon icon, float cx, float cy, uint32_t color);
 	void DrawInfoBadge(UIContext &dc, float cx, float cy, uint32_t color);
 	void DrawExitDoor(UIContext &dc);
 
@@ -246,13 +258,14 @@ private:
 	struct SettingsPageDef {
 		const char *titleKey;   // In MAINSETTINGS, like GameSettingsScreen's page table.
 		I18NCat pageCat;
+		RowIcon icon;           // The pages-list row's glyph.
 		std::function<void(SettingsPage *)> build;
 	};
 	std::vector<SettingsPageDef> pageDefs_;
 	struct BuiltSettingsPage {
 		std::function<void(SettingsPage *)> build;
 		I18NCat cat = I18NCat::NONE;
-		std::string title;  // Shown above the items column.
+		std::string title;  // The page's name. Not drawn separately: the pages column highlights it.
 		std::unique_ptr<SettingsPage> page;
 	};
 	std::vector<BuiltSettingsPage> pageStack_;
@@ -261,8 +274,4 @@ private:
 	SystemPageState systemState_;
 	bool systemStateRead_ = false;
 	bool settingsViewsBuilt_ = false;
-	// The settings column is re-measured at its real panel size in
-	// Draw when the panel moved or the content was rebuilt.
-	bool panelMeasureDirty_ = true;
-	Bounds measuredPanelBounds_;
 };

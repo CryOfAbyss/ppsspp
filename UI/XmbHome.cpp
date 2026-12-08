@@ -168,13 +168,13 @@ XmbView::XmbView(XmbHomeState *state, XmbHomeCallbacks callbacks, ScreenManager 
 	// out in the user's language ("Graphic Setup" -> "Setelan Grafis"
 	// in id_ID) and items keep their stock translations.
 	pageDefs_ = {
-		{ "Graphics", I18NCat::GRAPHICS, [](SettingsPage *p) { BuildGraphicsSettings(p); } },
-		{ "Graphic Setup", I18NCat::GRAPHICS, [](SettingsPage *p) { BuildGraphicSetupSettings(p); } },
-		{ "Audio", I18NCat::AUDIO, [](SettingsPage *p) { BuildAudioSettings(p); } },
-		{ "Controls", I18NCat::CONTROLS, [](SettingsPage *p) { BuildControlsSettings(p); } },
-		{ "System", I18NCat::SYSTEM, [this](SettingsPage *p) { BuildSystemSettings(p, &systemState_); } },
-		{ "Networking", I18NCat::NETWORKING, [](SettingsPage *p) { BuildNetworkingSettings(p); } },
-		{ "Konfigurasi Multiplayer", I18NCat::NETWORKING, [](SettingsPage *p) { BuildMultiplayerSettings(p); } },
+		{ "Graphics", I18NCat::GRAPHICS, RowIcon::Monitor, [](SettingsPage *p) { BuildGraphicsSettings(p); } },
+		{ "Graphic Setup", I18NCat::GRAPHICS, RowIcon::Sliders, [](SettingsPage *p) { BuildGraphicSetupSettings(p); } },
+		{ "Audio", I18NCat::AUDIO, RowIcon::Speaker, [](SettingsPage *p) { BuildAudioSettings(p); } },
+		{ "Controls", I18NCat::CONTROLS, RowIcon::Gamepad, [](SettingsPage *p) { BuildControlsSettings(p); } },
+		{ "System", I18NCat::SYSTEM, RowIcon::Chip, [this](SettingsPage *p) { BuildSystemSettings(p, &systemState_); } },
+		{ "Networking", I18NCat::NETWORKING, RowIcon::Wifi, [](SettingsPage *p) { BuildNetworkingSettings(p); } },
+		{ "Konfigurasi Multiplayer", I18NCat::NETWORKING, RowIcon::Multiplayer, [](SettingsPage *p) { BuildMultiplayerSettings(p); } },
 	};
 
 	gamesPath_.SetUserAgent(StringFromFormat("PPSSPP/%s", PPSSPP_GIT_VERSION));
@@ -184,6 +184,10 @@ XmbView::XmbView(XmbHomeState *state, XmbHomeCallbacks callbacks, ScreenManager 
 	// animation; hidden until a settings page is entered.
 	settingsScroll_ = Add(new UI::ScrollView(ORIENT_VERTICAL, new UI::AnchorLayoutParams(0.0f, 0.0f, 0.0f, 0.0f)));
 	settingsScroll_->SetVisibility(UI::V_GONE);
+	// The scroll view's drop shadows paint up to 40 dp ABOVE its top
+	// edge once scrolled - straight into the category bar zone. The
+	// items column must stay strictly below the bar, so they are off.
+	settingsScroll_->SetShadows(false);
 	settingsContents_ = new UI::LinearLayout(ORIENT_VERTICAL, new UI::LinearLayoutParams(UI::FILL_PARENT, UI::WRAP_CONTENT));
 	settingsScroll_->Add(settingsContents_);
 
@@ -248,12 +252,11 @@ float XmbView::IconSpacing() const {
 }
 
 float XmbView::DrillTop() const {
-	// Everything drill-related (page title, items panel, receded
-	// pages column) starts below the category bar: the bar's labels
-	// end around BarCenterY + 80, and on shorter screens the
-	// proportional ListTop() alone is not below them, which let the
-	// items panel cover the labels and the page title poke into the
-	// bar zone on device.
+	// Everything drill-related (items column, receded pages column,
+	// the divider between them) starts below the category bar: the
+	// bar's labels end around BarCenterY + 80, and on shorter screens
+	// the proportional ListTop() alone is not below them, which let
+	// the items column cover the labels on device.
 	return std::max(ListTop(), BarCenterY() + 88.0f);
 }
 
@@ -323,22 +326,26 @@ void XmbView::BuildRows(int category) {
 		Row browse;
 		browse.kind = Row::Kind::Action;
 		browse.id = ACT_BROWSE_FOLDER;
+		browse.icon = RowIcon::Folder;
 		browse.label = "Telusuri folder\xe2\x80\xa6";
 		rows.push_back(browse);
 		Row home;
 		home.kind = Row::Kind::Action;
 		home.id = ACT_HOME_FOLDER;
+		home.icon = RowIcon::Home;
 		home.label = "Folder utama";
 		rows.push_back(home);
 		Row storage;
 		storage.kind = Row::Kind::Action;
 		storage.id = ACT_SWITCH_STORAGE;
+		storage.icon = RowIcon::Storage;
 		storage.label = "Ganti penyimpanan";
 		storage.enabled = !System_GetPropertyStringVec(SYSPROP_ADDITIONAL_STORAGE_DIRS).empty();
 		rows.push_back(storage);
 		Row refresh;
 		refresh.kind = Row::Kind::Action;
 		refresh.id = ACT_REFRESH;
+		refresh.icon = RowIcon::Refresh;
 		refresh.label = "Segarkan";
 		rows.push_back(refresh);
 		break;
@@ -352,12 +359,14 @@ void XmbView::BuildRows(int category) {
 		Row search;
 		search.kind = Row::Kind::Action;
 		search.id = ACT_SEARCH_SETTINGS;
+		search.icon = RowIcon::Search;
 		search.label = GetI18NCategory(I18NCat::MAINSETTINGS)->T("Search");
 		rows.push_back(search);
 		for (size_t i = 0; i < pageDefs_.size(); i++) {
 			Row page;
 			page.kind = Row::Kind::Page;
 			page.id = (int)i;
+			page.icon = pageDefs_[i].icon;
 			page.label = GetI18NCategory(I18NCat::MAINSETTINGS)->T(pageDefs_[i].titleKey);
 			rows.push_back(page);
 		}
@@ -366,27 +375,23 @@ void XmbView::BuildRows(int category) {
 	case XmbCategory::About: {
 		Row version;
 		version.kind = Row::Kind::Info;
+		version.icon = RowIcon::Tag;
 		version.label = "Versi";
 		version.value = PPSSPP_GIT_VERSION;
 		rows.push_back(version);
 		Row about;
 		about.kind = Row::Kind::Action;
 		about.id = ACT_ABOUT_SCREEN;
+		about.icon = RowIcon::Info;
 		about.label = mm->T("About PPSSPP");
 		rows.push_back(about);
-		Row credits;
-		credits.kind = Row::Kind::Action;
-		credits.id = ACT_ABOUT_SCREEN;
-		credits.label = "Kredit";
-		rows.push_back(credits);
-		Row license;
-		license.kind = Row::Kind::Action;
-		license.id = ACT_ABOUT_SCREEN;
-		license.label = "Lisensi";
-		rows.push_back(license);
+		// No separate Kredit / Lisensi rows (REQ 13): all three used
+		// to open the same stock credits screen, so only
+		// "Tentang PPSSPP" stays - one row per function.
 		Row site;
 		site.kind = Row::Kind::Action;
 		site.id = ACT_ORG_SITE;
+		site.icon = RowIcon::Globe;
 		site.label = "www.ppsspp.org";
 		rows.push_back(site);
 		break;
@@ -486,11 +491,13 @@ void XmbView::BuildGameRowsFromListing() {
 	Row download;
 	download.kind = Row::Kind::Action;
 	download.id = ACT_DOWNLOAD_GAME;
+	download.icon = RowIcon::Download;
 	download.label = GetI18NCategory(I18NCat::MAINMENU)->T("Download game");
 	rows.push_back(download);
 	Row request;
 	request.kind = Row::Kind::Action;
 	request.id = ACT_REQUEST_UI;
+	request.icon = RowIcon::Touch;
 	request.label = "Request UI Istimewa";
 	rows.push_back(request);
 }
@@ -738,6 +745,32 @@ void XmbView::RebuildSettingsViews() {
 	std::vector<UI::View *> views;
 	CreateSettingViews(*top.page, settingsContents_, screenManager_, &views);
 
+	// PPSSPP Classic: in the drill-down the settings cards render
+	// flat ("hapus bingkai" - the user's prescription). Opting every
+	// group in as a menu group makes its items draw text-only via
+	// the framework's menu-text treatment (no fills, the XMB's sink +
+	// glow press language), its section header a plain heading over
+	// its divider line, and its info rows fill-free; framed
+	// description boxes lose their frame. The rows sit directly on
+	// the Waves background, like the XMB's own lists. The full
+	// settings screen hosts the same pages without opting in, so it
+	// keeps the stock cards untouched.
+	std::function<void(UI::ViewGroup *)> flattenGroups = [&](UI::ViewGroup *group) {
+		for (int i = 0; i < group->GetNumSubviews(); i++) {
+			UI::View *v = group->GetViewByIndex(i);
+			if (auto *choiceGroup = dynamic_cast<UI::ChoiceGroup *>(v)) {
+				choiceGroup->SetMenuTextEnabled(true);
+			}
+			if (auto *textView = dynamic_cast<UI::TextView *>(v)) {
+				textView->SetFrame(false);
+			}
+			if (auto *sub = dynamic_cast<UI::ViewGroup *>(v)) {
+				flattenGroups(sub);
+			}
+		}
+	};
+	flattenGroups(settingsContents_);
+
 	// Link rows are plain Choice views; CreateSettingViews cannot know
 	// where they lead ("The screen showing the page handles the click"),
 	// so wire their clicks here (parallel vectors: one view per
@@ -762,7 +795,6 @@ void XmbView::RebuildSettingsViews() {
 	}
 	settingsViewsBuilt_ = true;
 	focusPending_ = true;
-	panelMeasureDirty_ = true;
 }
 
 void XmbView::ClearSettingsViews() {
@@ -771,7 +803,6 @@ void XmbView::ClearSettingsViews() {
 		settingsContents_->Clear();
 	}
 	settingsViewsBuilt_ = false;
-	panelMeasureDirty_ = true;
 }
 
 void XmbView::RecreatePageViews() {
@@ -903,13 +934,44 @@ void XmbView::Update() {
 }
 
 void XmbView::Layout() {
-	// Position the settings column by hand: AnchorLayout would size it
-	// from its measured size, but the column must track the drill
-	// animation (slide in from the right with a slight rise). The
-	// width-correct measure happens in Draw (see there).
+	// Position the settings column by hand: AnchorLayout would place
+	// it from its anchor params, but the column must track the drill
+	// animation (slide in from the right with a slight rise). Its
+	// measured size is already the panel size (see Measure), so this
+	// lays the content out at the panel's real width.
 	if (settingsScroll_) {
 		settingsScroll_->SetBounds(SettingsPanelBounds());
 		settingsScroll_->Layout();
+	}
+}
+
+void XmbView::Measure(const UIContext &dc, UI::MeasureSpec horiz, UI::MeasureSpec vert) {
+	UI::AnchorLayout::Measure(dc, horiz, vert);
+
+	// The settings column must be measured at its panel size, not at
+	// the size its anchor params imply. The framework runs a full
+	// measure + layout pass every frame (UIScreen::render ->
+	// LayoutViewHierarchy), and AnchorLayout measures the column
+	// from its full-bleed anchor params (0,0,0,0) - at full screen
+	// width. The stock settings items then lay out at that width
+	// inside the much narrower panel, which pushes their
+	// right-aligned values off the screen's right edge: the
+	// persistent "kepotong" from the user's screenshots. The old
+	// Draw-time re-measure could never hold against this: the very
+	// next frame's pass re-measured the column at full width again,
+	// while the panel bounds themselves no longer changed, so its
+	// change-guard never fired.
+	// Owning the measure instead: after the stock pass, measure the
+	// column once more at the panel bounds. Every frame's Layout
+	// then works from the bounded measured size - at rest, at any
+	// scroll position, and at every point of the drill animation -
+	// so every row and every right-aligned value stays inside the
+	// screen with the panel's right margin to spare.
+	if (settingsScroll_ && settingsScroll_->GetVisibility() != UI::V_GONE) {
+		Bounds b = SettingsPanelBounds();
+		if (b.w > 0.0f && b.h > 0.0f) {
+			settingsScroll_->Measure(dc, UI::MeasureSpec(UI::EXACTLY, b.w), UI::MeasureSpec(UI::EXACTLY, b.h));
+		}
 	}
 }
 
@@ -930,22 +992,7 @@ void XmbView::Draw(UIContext &dc) {
 		bounds_.x + 14.0f, bounds_.y2() - 10.0f, theme.infoStyle.fgColor, ALIGN_BOTTOMLEFT);
 
 	// The settings items column (a real view subtree) draws on top.
-	// First make sure it is measured at its real panel size: the root
-	// measure pass measures the column at full-screen width (its
-	// anchor params are full-bleed) and ScrollView::Layout lays the
-	// content out at that measured width, which pushed the items -
-	// and their right-aligned values - off the panel's right edge.
-	if (settingsScroll_ && settingsScroll_->GetVisibility() == UI::V_VISIBLE) {
-		Bounds b = SettingsPanelBounds();
-		if (panelMeasureDirty_ || b.x != measuredPanelBounds_.x || b.y != measuredPanelBounds_.y ||
-			b.w != measuredPanelBounds_.w || b.h != measuredPanelBounds_.h) {
-			settingsScroll_->SetBounds(b);
-			settingsScroll_->Measure(dc, UI::MeasureSpec(UI::EXACTLY, b.w), UI::MeasureSpec(UI::EXACTLY, b.h));
-			settingsScroll_->Layout();
-			measuredPanelBounds_ = b;
-			panelMeasureDirty_ = false;
-		}
-	}
+	// It was measured at its panel size in Measure(), above.
 	UI::AnchorLayout::Draw(dc);
 }
 
@@ -1077,15 +1124,19 @@ void XmbView::DrawList(UIContext &dc, double now) {
 	}
 	dc.PopScissor();
 
-	if (cat == (int)XmbCategory::Settings) {
+	if (cat == (int)XmbCategory::Settings && drilled && drillP > 0.001f) {
+		// The divider ("pembatas" - the user's sketch: the pages
+		// column, then a rule, then the items): a thin muted vertical
+		// line at the column boundary, running the drill area's
+		// height and fading in with the drill animation. There is no
+		// separate page title above the items anymore - the pages
+		// column already names the current page (bright, with its
+		// ">" marker), and the old floating title was what overlapped
+		// the category labels in the bar zone.
 		const UI::Theme &theme = dc.GetTheme();
-		if (drilled && !pageStack_.empty() && !pageStack_.back().title.empty()) {
-			// The entered page's title, in the gap between the bar
-			// and the items panel - both anchored to DrillTop, so it
-			// can never collide with the category labels.
-			dc.DrawText(*UI::GetTextStyle(dc, UI::TextSize::Small), pageStack_.back().title,
-				ItemsX() + 4.0f, DrillTop() - 30.0f, ScaleAlpha(theme.itemStyle.fgColor, drillP), ALIGN_TOPLEFT);
-		}
+		float dividerX = ItemsX() - 16.0f;
+		uint32_t dividerColor = ScaleAlpha(theme.infoStyle.fgColor, 0.55f * drillP);
+		dc.Draw()->DrawImageCenterTexel(theme.whiteImage, dividerX, DrillTop(), dividerX + 2.0f, ListBottom(), dividerColor);
 	}
 }
 
@@ -1194,7 +1245,15 @@ void XmbView::DrawTextRow(UIContext &dc, const Row &row, const Bounds &rowBounds
 	}
 	const FontStyle *style = UI::GetTextStyle(dc, UI::TextSize::Normal);
 	float textX = rowBounds.x + 6.0f;
-	Bounds labelBounds(textX, rowBounds.y, rowBounds.w - 12.0f, rowBounds.h);
+	if (row.icon != RowIcon::None) {
+		// The row's logo-style glyph (REQ 12), in the row's own
+		// colour: muted rows draw it muted, the selected row draws
+		// it bright right alongside its glowing text. Same slot on
+		// every row, so the labels stay aligned down the list.
+		DrawRowIcon(dc, row.icon, rowBounds.x + 6.0f + 13.0f, rowBounds.centerY(), color);
+		textX = rowBounds.x + 6.0f + 34.0f;
+	}
+	Bounds labelBounds(textX, rowBounds.y, rowBounds.x2() - 6.0f - textX, rowBounds.h);
 	// Selected rows glow persistently, like the game names (REQ 6).
 	float glow = std::max(pressGlow, selected ? 1.0f : 0.0f);
 	if (glow > 0.0f) {
@@ -1221,6 +1280,187 @@ void XmbView::DrawTextRow(UIContext &dc, const Row &row, const Bounds &rowBounds
 	}
 }
 
+// Row glyphs (REQ 12): small logo-style icons in the same line
+// vocabulary as the category icons - round-rect outlines, solid
+// bars and thick lines, arcs approximated by line segments (the
+// draw buffer has no arc primitive). Drawn in a 26 dp box around
+// (cx, cy), in the row's colour. No emoji, no raster art.
+void XmbView::DrawRowIcon(UIContext &dc, RowIcon icon, float cx, float cy, uint32_t color) {
+	auto *draw = dc.Draw();
+	auto bar = [&](float x, float y, float w, float h) {
+		draw->DrawImageStretch(ImageID("I_SOLIDWHITE"), Bounds(x, y, w, h), color);
+	};
+	auto dot = [&](float x, float y, float d) {
+		draw->DrawRoundRect(Bounds(x - d * 0.5f, y - d * 0.5f, d, d), d * 0.5f, color, RoundRectStyle::Filled);
+	};
+	auto ring = [&](float x, float y, float r) {
+		draw->DrawRoundRect(Bounds(x - r, y - r, r * 2.0f, r * 2.0f), r, color, RoundRectStyle::OutlineMedium);
+	};
+	// Arc from angle a0 to a1 (radians, y-down) around (x, y).
+	auto arc = [&](float x, float y, float r, float a0, float a1, int steps) {
+		for (int i = 0; i < steps; i++) {
+			float t0 = a0 + (a1 - a0) * (float)i / (float)steps;
+			float t1 = a0 + (a1 - a0) * (float)(i + 1) / (float)steps;
+			DrawThickLine(dc, x + std::cos(t0) * r, y + std::sin(t0) * r, x + std::cos(t1) * r, y + std::sin(t1) * r, 1.4f, color);
+		}
+	};
+
+	switch (icon) {
+	case RowIcon::Search:
+		// Magnifier: ring + handle.
+		ring(cx - 2.0f, cy - 2.0f, 7.5f);
+		DrawThickLine(dc, cx + 3.4f, cy + 3.4f, cx + 10.5f, cy + 10.5f, 1.7f, color);
+		break;
+	case RowIcon::Monitor:
+		// Display: outlined screen + stand + base.
+		draw->DrawRoundRect(Bounds(cx - 11.5f, cy - 9.0f, 23.0f, 15.0f), 2.0f, color, RoundRectStyle::OutlineMedium);
+		bar(cx - 1.2f, cy + 6.0f, 2.4f, 3.6f);
+		bar(cx - 6.5f, cy + 9.6f, 13.0f, 2.4f);
+		break;
+	case RowIcon::Sliders:
+		// Three faders, knobs at different positions.
+		for (int i = 0; i < 3; i++) {
+			float y = cy - 7.5f + (float)i * 7.5f;
+			bar(cx - 11.0f, y - 1.3f, 22.0f, 2.6f);
+		}
+		dot(cx - 4.0f, cy - 7.5f, 5.6f);
+		dot(cx + 5.0f, cy, 5.6f);
+		dot(cx - 1.5f, cy + 7.5f, 5.6f);
+		break;
+	case RowIcon::Speaker:
+		// Speaker body + cone + two sound arcs.
+		bar(cx - 10.5f, cy - 3.4f, 4.6f, 6.8f);
+		DrawThickLine(dc, cx - 5.9f, cy - 3.4f, cx - 0.5f, cy - 8.6f, 1.5f, color);
+		DrawThickLine(dc, cx - 0.5f, cy - 8.6f, cx - 0.5f, cy + 8.6f, 1.5f, color);
+		DrawThickLine(dc, cx - 0.5f, cy + 8.6f, cx - 5.9f, cy + 3.4f, 1.5f, color);
+		arc(cx - 1.0f, cy, 7.6f, -0.85f, 0.85f, 4);
+		arc(cx - 1.0f, cy, 11.4f, -0.85f, 0.85f, 4);
+		break;
+	case RowIcon::Gamepad:
+		// The category gamepad, small: body, D-pad cross, two buttons.
+		draw->DrawRoundRect(Bounds(cx - 13.0f, cy - 8.0f, 26.0f, 16.0f), 6.0f, color, RoundRectStyle::OutlineMedium);
+		bar(cx - 10.4f, cy - 1.9f, 7.6f, 3.8f);
+		bar(cx - 8.5f, cy - 5.7f, 3.8f, 7.6f);
+		dot(cx + 5.8f, cy - 3.2f, 4.2f);
+		dot(cx + 9.6f, cy + 0.8f, 4.2f);
+		break;
+	case RowIcon::Chip:
+		// Chip: outlined die in an outlined package, three pins a side.
+		draw->DrawRoundRect(Bounds(cx - 8.6f, cy - 8.6f, 17.2f, 17.2f), 2.0f, color, RoundRectStyle::OutlineMedium);
+		draw->DrawRoundRect(Bounds(cx - 3.4f, cy - 3.4f, 6.8f, 6.8f), 1.0f, color, RoundRectStyle::OutlineMedium);
+		for (int i = -1; i <= 1; i++) {
+			float off = (float)i * 5.2f;
+			bar(cx + off - 1.1f, cy - 12.2f, 2.2f, 3.6f);
+			bar(cx + off - 1.1f, cy + 8.6f, 2.2f, 3.6f);
+			bar(cx - 12.2f, cy + off - 1.1f, 3.6f, 2.2f);
+			bar(cx + 8.6f, cy + off - 1.1f, 3.6f, 2.2f);
+		}
+		break;
+	case RowIcon::Wifi:
+		// Radiating fan over a dot.
+		dot(cx, cy + 8.6f, 4.2f);
+		arc(cx, cy + 8.6f, 7.2f, -2.42f, -0.72f, 4);
+		arc(cx, cy + 8.6f, 11.6f, -2.42f, -0.72f, 4);
+		break;
+	case RowIcon::Multiplayer: {
+		// Two players, front and back, with a small wifi fan above.
+		dot(cx + 0.5f, cy - 8.0f, 2.4f);
+		arc(cx + 0.5f, cy - 8.0f, 4.4f, -2.5f, -0.64f, 3);
+		dot(cx - 4.8f, cy - 3.2f, 6.0f);
+		draw->DrawRoundRect(Bounds(cx - 10.6f, cy + 1.4f, 11.4f, 8.2f), 3.4f, color, RoundRectStyle::Filled);
+		dot(cx + 5.8f, cy - 3.8f, 5.4f);
+		draw->DrawRoundRect(Bounds(cx + 1.0f, cy + 0.8f, 10.4f, 8.2f), 3.2f, color, RoundRectStyle::Filled);
+		break;
+	}
+	case RowIcon::Folder:
+		// The category folder, small: tab + outlined body.
+		bar(cx - 12.0f, cy - 9.6f, 10.5f, 3.2f);
+		draw->DrawRoundRect(Bounds(cx - 12.0f, cy - 6.4f, 24.0f, 15.4f), 2.5f, color, RoundRectStyle::OutlineMedium);
+		break;
+	case RowIcon::Home:
+		// House: chevron roof, outlined walls, door.
+		DrawThickLine(dc, cx - 11.5f, cy - 0.5f, cx, cy - 10.5f, 1.6f, color);
+		DrawThickLine(dc, cx, cy - 10.5f, cx + 11.5f, cy - 0.5f, 1.6f, color);
+		draw->DrawRoundRect(Bounds(cx - 8.2f, cy - 0.5f, 16.4f, 10.6f), 1.5f, color, RoundRectStyle::OutlineMedium);
+		bar(cx - 1.9f, cy + 4.2f, 3.8f, 5.9f);
+		break;
+	case RowIcon::Storage:
+		// SD card: outlined card, two contacts, label window.
+		draw->DrawRoundRect(Bounds(cx - 8.2f, cy - 11.0f, 16.4f, 22.0f), 2.0f, color, RoundRectStyle::OutlineMedium);
+		bar(cx - 5.6f, cy - 8.2f, 3.1f, 5.2f);
+		bar(cx - 1.2f, cy - 8.2f, 3.1f, 5.2f);
+		draw->DrawRoundRect(Bounds(cx - 5.2f, cy + 1.6f, 10.4f, 6.8f), 1.5f, color, RoundRectStyle::OutlineMedium);
+		break;
+	case RowIcon::Refresh:
+		// Two chasing arcs, an arrowhead at each end.
+		arc(cx, cy, 9.6f, -2.83f, -0.16f, 5);
+		arc(cx, cy, 9.6f, 0.31f, 2.98f, 5);
+		DrawThickLine(dc, cx + 9.47f, cy - 1.53f, cx + 3.9f, cy - 2.6f, 1.5f, color);
+		DrawThickLine(dc, cx + 9.47f, cy - 1.53f, cx + 8.3f, cy + 4.4f, 1.5f, color);
+		DrawThickLine(dc, cx - 9.45f, cy + 1.55f, cx - 3.9f, cy + 2.6f, 1.5f, color);
+		DrawThickLine(dc, cx - 9.45f, cy + 1.55f, cx - 8.3f, cy - 4.4f, 1.5f, color);
+		break;
+	case RowIcon::Tag:
+		// Price tag: a diamond outline with its hole.
+		DrawThickLine(dc, cx, cy - 11.5f, cx + 11.5f, cy, 1.5f, color);
+		DrawThickLine(dc, cx + 11.5f, cy, cx, cy + 11.5f, 1.5f, color);
+		DrawThickLine(dc, cx, cy + 11.5f, cx - 11.5f, cy, 1.5f, color);
+		DrawThickLine(dc, cx - 11.5f, cy, cx, cy - 11.5f, 1.5f, color);
+		dot(cx + 4.6f, cy - 4.6f, 3.8f);
+		break;
+	case RowIcon::Info:
+		// The info badge glyph: ring, dot, stem.
+		ring(cx, cy, 10.6f);
+		dot(cx, cy - 4.6f, 4.2f);
+		bar(cx - 1.5f, cy - 0.4f, 3.0f, 6.8f);
+		break;
+	case RowIcon::People:
+		// Two figures side by side: heads over shoulders.
+		dot(cx - 5.6f, cy - 4.8f, 6.2f);
+		dot(cx + 5.6f, cy - 4.8f, 6.2f);
+		draw->DrawRoundRect(Bounds(cx - 11.4f, cy + 0.4f, 11.2f, 8.4f), 3.4f, color, RoundRectStyle::Filled);
+		draw->DrawRoundRect(Bounds(cx + 0.2f, cy + 0.4f, 11.2f, 8.4f), 3.4f, color, RoundRectStyle::Filled);
+		break;
+	case RowIcon::Document:
+		// Page: outline, folded corner, three text lines.
+		draw->DrawRoundRect(Bounds(cx - 8.2f, cy - 11.0f, 16.4f, 22.0f), 2.0f, color, RoundRectStyle::OutlineMedium);
+		DrawThickLine(dc, cx + 3.4f, cy - 11.0f, cx + 8.2f, cy - 6.2f, 1.2f, color);
+		bar(cx - 5.2f, cy - 1.5f, 10.4f, 2.1f);
+		bar(cx - 5.2f, cy + 2.8f, 10.4f, 2.1f);
+		bar(cx - 5.2f, cy + 7.1f, 6.8f, 2.1f);
+		break;
+	case RowIcon::Globe: {
+		// Globe: ring, equator, a slim meridian ellipse.
+		ring(cx, cy, 10.6f);
+		bar(cx - 10.6f, cy - 1.1f, 21.2f, 2.2f);
+		for (int i = 0; i < 8; i++) {
+			float u0 = (-80.0f + (float)i * 42.5f) * 0.0174533f;
+			float u1 = (-80.0f + (float)(i + 1) * 42.5f) * 0.0174533f;
+			DrawThickLine(dc, cx + std::cos(u0) * 4.6f, cy + std::sin(u0) * 10.6f, cx + std::cos(u1) * 4.6f, cy + std::sin(u1) * 10.6f, 1.1f, color);
+		}
+		break;
+	}
+	case RowIcon::Download:
+		// Arrow down into a tray.
+		bar(cx - 1.7f, cy - 10.5f, 3.4f, 11.5f);
+		DrawThickLine(dc, cx - 6.8f, cy - 3.2f, cx, cy + 3.4f, 1.7f, color);
+		DrawThickLine(dc, cx, cy + 3.4f, cx + 6.8f, cy - 3.2f, 1.7f, color);
+		bar(cx - 10.5f, cy + 8.2f, 21.0f, 2.6f);
+		bar(cx - 10.5f, cy + 3.4f, 2.6f, 7.4f);
+		bar(cx + 7.9f, cy + 3.4f, 2.6f, 7.4f);
+		break;
+	case RowIcon::Touch:
+		// Fingertip with radiating ticks.
+		ring(cx, cy + 2.5f, 4.6f);
+		DrawThickLine(dc, cx, cy - 4.5f, cx, cy - 10.0f, 1.4f, color);
+		DrawThickLine(dc, cx - 5.5f, cy - 3.2f, cx - 9.3f, cy - 7.6f, 1.4f, color);
+		DrawThickLine(dc, cx + 5.5f, cy - 3.2f, cx + 9.3f, cy - 7.6f, 1.4f, color);
+		break;
+	case RowIcon::None:
+		break;
+	}
+}
+
 void XmbView::DrawInfoBadge(UIContext &dc, float cx, float cy, uint32_t color) {
 	dc.Draw()->DrawRoundRect(Bounds(cx - 12.5f, cy - 12.5f, 25.0f, 25.0f), 12.5f, color, RoundRectStyle::OutlineMedium);
 	dc.Draw()->DrawRoundRect(Bounds(cx - 2.2f, cy - 7.7f, 4.4f, 4.4f), 2.2f, color, RoundRectStyle::Filled);
@@ -1232,7 +1472,11 @@ void XmbView::DrawExitDoor(UIContext &dc) {
 		return;
 	}
 	const UI::Theme &theme = dc.GetTheme();
-	uint32_t color = theme.itemStyle.fgColor;
+	// While a settings page is drilled open the door is inactive
+	// (REQ 11): drawn dimmed so the state is visible. At the top
+	// level - any category list, the pages list included - it is
+	// fully lit and one tap quits, as before.
+	uint32_t color = IsDrilled() ? ScaleAlpha(theme.infoStyle.fgColor, 0.5f) : theme.itemStyle.fgColor;
 	float cx = bounds_.x2() - 44.0f;
 	float cy = bounds_.y2() - 46.0f;
 	// Door: an outlined rectangle, arrow pointing out through its right.
@@ -1338,6 +1582,12 @@ int XmbView::HitRow(float x, float y, bool *infoButton) {
 
 bool XmbView::HitExit(float x, float y) const {
 	if (g_Config.bHideExitButton) {
+		return false;
+	}
+	// Inactive while a settings page is drilled open (REQ 11): a
+	// stray tap in the corner must do nothing. Backing out to the
+	// pages list re-activates the door.
+	if (IsDrilled()) {
 		return false;
 	}
 	float dx = x - (bounds_.x2() - 44.0f);
