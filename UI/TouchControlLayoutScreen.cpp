@@ -312,52 +312,18 @@ private:
 
 class PSPDPadButtons : public DragDropButton {
 public:
-	// PPSSPP Classic fork: arms (optional) points at the four
-	// per-arm config entries in Draw order (right, down, left, up),
-	// so the preview mirrors the in-game per-arm placement.
-	PSPDPadButtons(ConfigTouchPos &pos, const char *key, float &spacing, const Bounds &screenBounds, ConfigTouchPos *const *arms = nullptr)
+	PSPDPadButtons(ConfigTouchPos &pos, const char *key, float &spacing, const Bounds &screenBounds)
 		: DragDropButton(pos, key, ImageID::invalid(), ImageID::invalid(), screenBounds), spacing_(spacing) {
-		for (int i = 0; i < 4; i++) {
-			arms_[i] = arms ? arms[i] : nullptr;
-		}
 	}
 
 	void Draw(UIContext &dc) override {
-		scale_ = theScale_*layoutAreaScale;
-		float opacity = GamepadGetOpacity();
-		uint32_t colorBg = colorAlpha(GetButtonColor(), opacity);
-		uint32_t color = colorAlpha(0xFFFFFF, opacity);
-
-		static const float xoff[4] = {1, 0, -1, 0};
-		static const float yoff[4] = {0, 1, 0, -1};
-
-		ImageID dirImage = g_Config.iTouchButtonStyle ? ImageID("I_DIR_LINE") : ImageID("I_DIR");
-
-		for (int i = 0; i < 4; i++) {
-			// PPSSPP Classic fork: per-arm placement, mirroring the
-			// in-game PSPDpad - hidden arms are skipped, custom arms
-			// preview at their stored position with their own scale.
-			const ConfigTouchPos *arm = arms_[i];
-			if (arm && !arm->show) {
-				continue;
-			}
-			float r = D_pad_Radius * spacing_ * layoutAreaScale;
-			float x = bounds_.centerX() + xoff[i] * r;
-			float y = bounds_.centerY() + yoff[i] * r;
-			float armScale = scale_;
-			if (arm && arm->x != -1.0f) {
-				x = bounds_.centerX() + (arm->x - x_) * screenBounds_.w;
-				y = bounds_.centerY() + (arm->y - y_) * screenBounds_.h;
-				armScale = arm->scale * layoutAreaScale;
-			}
-			float x2 = x + xoff[i] * 10.f * armScale;
-			float y2 = y + yoff[i] * 10.f * armScale;
-			float angle = i * M_PI / 2;
-
-			dc.Draw()->DrawImageRotated(dirImage, x, y, armScale, angle + PI, colorBg, false);
-			dc.Draw()->DrawImageRotated(ImageID("I_ARROW"), x2, y2, armScale, angle + PI, color);
-		}
-		scale_ = theScale_ / layoutAreaScale;
+		// PPSSPP Classic fork: this control draws nothing. It is the
+		// cluster handle for the D-pad's centre position and spacing;
+		// the four arms themselves are drawn by their individual
+		// controls (see ControlLayoutView::CreateViews), which is also
+		// where they are dragged and resized one by one. When this
+		// control drew the arms as well, every arm appeared twice in
+		// the preview.
 	}
 
 	void GetContentDimensions(const UIContext &dc, float &w, float &h) const override {
@@ -371,7 +337,6 @@ public:
 
 private:
 	float &spacing_;
-	ConfigTouchPos *arms_[4] = {};
 };
 
 class PSPStickDragDrop : public DragDropButton {
@@ -457,6 +422,10 @@ public:
 	bool Touch(const TouchInput &input) override;
 	void CreateViews();
 	void Draw(UIContext& ui) override;
+	// PPSSPP Classic fork: re-derive the D-pad arm controls that
+	// still follow the cluster after the combined D-pad control has
+	// been dragged or resized (see ReseedDpadArms below).
+	void ReseedDpadArms();
 	bool HasCreatedViews() const {
 		return !controls_.empty();
 	}
@@ -466,6 +435,12 @@ public:
 private:
 	DragDropButton *getPickedControl(const int x, const int y);
 	DragDropButton *pickedControl_ = nullptr;
+
+	// PPSSPP Classic fork: the combined D-pad cluster handle and the
+	// four individual arm controls (right, down, left, up), kept so a
+	// cluster drag/resize can re-seed the arms that follow it.
+	PSPDPadButtons *dpadControl_ = nullptr;
+	IndividualButtonDragDrop *dpadArmControls_[4] = {};
 
 	std::vector<DragDropButton *> controls_;
 
@@ -558,6 +533,12 @@ bool ControlLayoutView::Touch(const TouchInput &touch) {
 	}
 	if ((touch.flags & TouchInputFlags::UP) && pickedControl_ != 0) {
 		pickedControl_->SavePosition();
+		// PPSSPP Classic fork: if the D-pad cluster handle was the
+		// picked control, the arms that follow the cluster must be
+		// re-derived from its new position/spacing/scale.
+		if (pickedControl_ == dpadControl_) {
+			ReseedDpadArms();
+		}
 		pickedControl_ = 0;
 	}
 	return true;
@@ -655,8 +636,8 @@ void ControlLayoutView::CreateViews() {
 	}
 
 	if (touch.touchDpad.show) {
-		ConfigTouchPos *dpadArms[4] = { &touch.touchDpadRight, &touch.touchDpadDown, &touch.touchDpadLeft, &touch.touchDpadUp };
-		controls_.push_back(new PSPDPadButtons(touch.touchDpad, "D-pad", touch.fDpadSpacing, bounds, dpadArms));
+		dpadControl_ = new PSPDPadButtons(touch.touchDpad, "D-pad", touch.fDpadSpacing, bounds);
+		controls_.push_back(dpadControl_);
 	}
 
 	// PPSSPP Classic fork: the four D-pad arms as individual
@@ -694,6 +675,7 @@ void ControlLayoutView::CreateViews() {
 			}
 			auto *b = new IndividualButtonDragDrop(scratch, def.perArm, def.key, dirImage, ImageID("I_ARROW"), bounds);
 			b->SetAngle(i * 90.0f + 180.0f);
+			dpadArmControls_[i] = b;
 			controls_.push_back(b);
 		}
 	}
@@ -749,6 +731,39 @@ void ControlLayoutView::CreateViews() {
 	Add(new SnapGrid(0, bounds.w, 0, bounds.h, 0x3FFFFFFF));
 }
 
+// PPSSPP Classic fork: the individual D-pad arm controls are seeded
+// from the cluster (centre + spacing offset) when they have no stored
+// position of their own. After the combined D-pad control moves the
+// cluster or changes its spacing/scale, re-derive the arms that still
+// follow it so the preview matches what the game will draw. Arms the
+// user has placed individually (stored x != -1) are independent of
+// the cluster and stay where they are.
+void ControlLayoutView::ReseedDpadArms() {
+	if (!dpadControl_) {
+		return;
+	}
+	const Bounds &bounds = GetBounds();
+	if (bounds.w == 0.0f || bounds.h == 0.0f) {
+		return;
+	}
+	TouchControlConfig &touch = TouchConfigForSlot(layoutSlot_, deviceOrientation_);
+	const float rPx = D_pad_Radius * touch.fDpadSpacing * layoutAreaScale;
+	ConfigTouchPos *arms[4] = { &touch.touchDpadRight, &touch.touchDpadDown, &touch.touchDpadLeft, &touch.touchDpadUp };
+	const float offX[4] = { rPx, 0.0f, -rPx, 0.0f };
+	const float offY[4] = { 0.0f, rPx, 0.0f, -rPx };
+	for (int i = 0; i < 4; i++) {
+		if (!dpadArmControls_[i] || arms[i]->x != -1.0f) {
+			continue;
+		}
+		ConfigTouchPos &scratch = individualScratch_[4 + i];
+		scratch.x = touch.touchDpad.x + offX[i] / bounds.w;
+		scratch.y = touch.touchDpad.y + offY[i] / bounds.h;
+		scratch.scale = touch.touchDpad.scale;
+		scratch.show = true;
+		dpadArmControls_[i]->ReplaceLayoutParams(new UI::AnchorLayoutParams(scratch.x * bounds.w, scratch.y * bounds.h, UI::NONE, UI::NONE, UI::Centering::Both));
+	}
+}
+
 // return the control which was picked up by the touchEvent. If a control
 // was already picked up, then it's being dragged around, so just return that instead
 DragDropButton *ControlLayoutView::getPickedControl(const int x, const int y) {
@@ -801,6 +816,17 @@ void TouchControlLayoutScreen::OnReset(UI::EventParams &e) {
 		TouchControlConfig &touch = TouchConfigForSlot(layoutSlot_, orientation);
 		touch.ResetLayout();
 		InitPadLayout(&touch, orientation, bounds.w, bounds.h);
+		// PPSSPP Classic fork: the Dual Layout "UI" switch button is
+		// not part of either layout profile - it keeps its position
+		// and size in the one global g_Config.touchLayoutSwitchKey -
+		// so ResetLayout above never touches it, and its size used to
+		// survive a reset while every other control's was restored.
+		// Reset its size along with the layout (0.92 is the default
+		// scale, the pause button's - see the member in Core/Config.h).
+		// Its position is deliberately kept: the button is shared by
+		// both layouts, so where it sits is a global preference, not
+		// profile data.
+		g_Config.touchLayoutSwitchKey.scale = 0.92f;
 		RecreateViews();
 	}));
 };
