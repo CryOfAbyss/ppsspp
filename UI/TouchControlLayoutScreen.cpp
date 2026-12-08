@@ -188,38 +188,18 @@ public:
 	}
 
 	void Draw(UIContext &dc) override {
-		scale_ = theScale_*layoutAreaScale;
-		float opacity = GamepadGetOpacity();
-		uint32_t colorBg = colorAlpha(GetButtonColor(), opacity);
-		uint32_t color = colorAlpha(0xFFFFFF, opacity);
-
-		int centerX = bounds_.centerX();
-		int centerY = bounds_.centerY();
-
-		float spacing = spacing_ * baseActionButtonSpacing * layoutAreaScale;
-		if (circleVisible_) {
-			dc.Draw()->DrawImageRotated(roundId_, centerX + spacing, centerY, scale_, 0, colorBg, false);
-			dc.Draw()->DrawImageRotated(circleId_,  centerX + spacing, centerY, scale_, 0, color, false);
-		}
-
-		if (crossVisible_) {
-			dc.Draw()->DrawImageRotated(roundId_, centerX, centerY + spacing, scale_, 0, colorBg, false);
-			dc.Draw()->DrawImageRotated(crossId_, centerX, centerY + spacing, scale_, 0, color, false);
-		}
-
-		if (triangleVisible_) {
-			float y = centerY - spacing;
-			y -= 2.8f * scale_;
-			dc.Draw()->DrawImageRotated(roundId_, centerX, centerY - spacing, scale_, 0, colorBg, false);
-			dc.Draw()->DrawImageRotated(triangleId_, centerX, y, scale_, 0, color, false);
-		}
-
-		if (squareVisible_) {
-			dc.Draw()->DrawImageRotated(roundId_, centerX - spacing, centerY, scale_, 0, colorBg, false);
-			dc.Draw()->DrawImageRotated(squareId_, centerX - spacing, centerY, scale_, 0, color, false);
-		}
-		scale_ = theScale_/layoutAreaScale;
-	};
+		// PPSSPP Classic fork: this control draws nothing. It is the
+		// cluster handle for the action buttons' centre position and
+		// spacing; the four face buttons themselves are drawn by
+		// their individual controls (see
+		// ControlLayoutView::CreateViews), which is also where they
+		// are dragged and resized one by one. When this control drew
+		// the glyphs as well - at the cluster offsets, ignoring any
+		// per-button positions - every glyph appeared twice in the
+		// preview, and a button moved individually left a ghost at
+		// its cluster position. Same fix as the D-pad
+		// (PSPDPadButtons).
+	}
 
 	void GetContentDimensions(const UIContext &dc, float &w, float &h) const override {
 		const AtlasImage *image = dc.Draw()->GetAtlas()->getImage(roundId_);
@@ -302,10 +282,6 @@ private:
 	bool circleVisible_ = true, crossVisible_ = true, triangleVisible_ = true, squareVisible_ = true;
 
 	ImageID roundId_ = ImageID::invalid();
-	ImageID circleId_ = ImageID("I_CIRCLE");
-	ImageID crossId_ = ImageID("I_CROSS");
-	ImageID triangleId_ = ImageID("I_TRIANGLE");
-	ImageID squareId_ = ImageID("I_SQUARE");
 
 	float &spacing_;
 };
@@ -426,6 +402,10 @@ public:
 	// still follow the cluster after the combined D-pad control has
 	// been dragged or resized (see ReseedDpadArms below).
 	void ReseedDpadArms();
+	// PPSSPP Classic fork: same for the action buttons - re-derive
+	// the ones that still follow the cluster after the combined
+	// action-button control has been dragged or resized.
+	void ReseedActionButtons();
 	bool HasCreatedViews() const {
 		return !controls_.empty();
 	}
@@ -435,6 +415,13 @@ public:
 private:
 	DragDropButton *getPickedControl(const int x, const int y);
 	DragDropButton *pickedControl_ = nullptr;
+
+	// PPSSPP Classic fork: the combined action-button cluster
+	// handle and the four individual action button controls
+	// (circle, cross, triangle, square), kept so a cluster
+	// drag/resize can re-seed the buttons that follow it.
+	PSPActionButtons *actionButtonsControl_ = nullptr;
+	IndividualButtonDragDrop *actionButtonControls_[4] = {};
 
 	// PPSSPP Classic fork: the combined D-pad cluster handle and the
 	// four individual arm controls (right, down, left, up), kept so a
@@ -539,6 +526,9 @@ bool ControlLayoutView::Touch(const TouchInput &touch) {
 		if (pickedControl_ == dpadControl_) {
 			ReseedDpadArms();
 		}
+		if (pickedControl_ == actionButtonsControl_) {
+			ReseedActionButtons();
+		}
 		pickedControl_ = 0;
 	}
 	return true;
@@ -571,6 +561,7 @@ void ControlLayoutView::CreateViews() {
 		actionButtons->setCrossVisibility(touch.bShowTouchCross);
 		actionButtons->setTriangleVisibility(touch.bShowTouchTriangle);
 		actionButtons->setSquareVisibility(touch.bShowTouchSquare);
+		actionButtonsControl_ = actionButtons;
 		controls_.push_back(actionButtons);
 	}
 
@@ -631,6 +622,7 @@ void ControlLayoutView::CreateViews() {
 				scratch.show = true;
 			}
 			auto *b = new IndividualButtonDragDrop(scratch, def.perButton, def.key, roundImage, def.img, bounds);
+			actionButtonControls_[def.scratchIndex] = b;
 			controls_.push_back(b);
 		}
 	}
@@ -729,6 +721,39 @@ void ControlLayoutView::CreateViews() {
 	}
 
 	Add(new SnapGrid(0, bounds.w, 0, bounds.h, 0x3FFFFFFF));
+}
+
+// PPSSPP Classic fork: the individual action button controls are
+// seeded from the cluster (centre + spacing offset) when they have
+// no stored position of their own. After the combined action-button
+// control moves the cluster or changes its spacing/scale, re-derive
+// the buttons that still follow it so the preview matches what the
+// game will draw. Buttons the user has placed individually (stored
+// x != -1) are independent of the cluster and stay where they are.
+void ControlLayoutView::ReseedActionButtons() {
+	if (!actionButtonsControl_) {
+		return;
+	}
+	const Bounds &bounds = GetBounds();
+	if (bounds.w == 0.0f || bounds.h == 0.0f) {
+		return;
+	}
+	TouchControlConfig &touch = TouchConfigForSlot(layoutSlot_, deviceOrientation_);
+	const float spacingPx = touch.fActionButtonSpacing * baseActionButtonSpacing * layoutAreaScale;
+	ConfigTouchPos *buttons[4] = { &touch.touchActionCircle, &touch.touchActionCross, &touch.touchActionTriangle, &touch.touchActionSquare };
+	const float offX[4] = { spacingPx, 0.0f, 0.0f, -spacingPx };
+	const float offY[4] = { 0.0f, spacingPx, -spacingPx, 0.0f };
+	for (int i = 0; i < 4; i++) {
+		if (!actionButtonControls_[i] || buttons[i]->x != -1.0f) {
+			continue;
+		}
+		ConfigTouchPos &scratch = individualScratch_[i];
+		scratch.x = touch.touchActionButtonCenter.x + offX[i] / bounds.w;
+		scratch.y = touch.touchActionButtonCenter.y + offY[i] / bounds.h;
+		scratch.scale = touch.touchActionButtonCenter.scale;
+		scratch.show = true;
+		actionButtonControls_[i]->ReplaceLayoutParams(new UI::AnchorLayoutParams(scratch.x * bounds.w, scratch.y * bounds.h, UI::NONE, UI::NONE, UI::Centering::Both));
+	}
 }
 
 // PPSSPP Classic fork: the individual D-pad arm controls are seeded
