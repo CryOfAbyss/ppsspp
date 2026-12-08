@@ -37,31 +37,36 @@
 struct ThemeInfo {
 	std::string name;
 
-	uint32_t uItemStyleFg = 0xFFFFFFFF;
-	uint32_t uItemStyleBg = 0x55000000;
-	uint32_t uItemFocusedStyleFg = 0xFFFFFFFF;
-	uint32_t uItemFocusedStyleBg = 0xFFEDC24C;
-	uint32_t uItemDownStyleFg = 0xFFFFFFFF;
-	uint32_t uItemDownStyleBg = 0xFFBD9939;
-	uint32_t uItemDisabledStyleFg = 0x80EEEEEE;
-	uint32_t uItemDisabledStyleBg = 0x55000000;
+	// PPSSPP Classic: built-in fallback defaults are the "Midnight Navy"
+	// palette, same as the bundled Default theme in defaultthemes.ini
+	// (background #0C1B33, surface #16294A, text #EEF1F6, accent #8FB4E3,
+	// muted #8793A8; colours are 0xAABBGGRR). Surface fills carry partial
+	// alpha so panels read as glass over the static background.
+	uint32_t uItemStyleFg = 0xFFF6F1EE;
+	uint32_t uItemStyleBg = 0xD94A2916;
+	uint32_t uItemFocusedStyleFg = 0xFF331B0C;
+	uint32_t uItemFocusedStyleBg = 0xFFE3B48F;
+	uint32_t uItemDownStyleFg = 0xFF331B0C;
+	uint32_t uItemDownStyleBg = 0xFFC29672;
+	uint32_t uItemDisabledStyleFg = 0x80A89387;
+	uint32_t uItemDisabledStyleBg = 0x804A2916;
 
-	uint32_t uHeaderStyleFg = 0xFFFFFFFF;
+	uint32_t uHeaderStyleFg = 0xFFF6F1EE;
 	uint32_t uHeaderStyleBg = 0x00000000;
-	uint32_t uInfoStyleFg = 0xFFFFFFFF;
+	uint32_t uInfoStyleFg = 0xFFA89387;
 	uint32_t uInfoStyleBg = 0x00000000;
-	uint32_t uPopupStyleFg = 0xFFFFFFFF;
-	uint32_t uPopupStyleBg = 0xFF5E4D1F;
-	uint32_t uPopupTitleStyleFg = 0xFFFFFFFF;
+	uint32_t uPopupStyleFg = 0xFFF6F1EE;
+	uint32_t uPopupStyleBg = 0xF24A2916;
+	uint32_t uPopupTitleStyleFg = 0xFFF6F1EE;
 	uint32_t uPopupTitleStyleBg = 0x00000000;  // default to invisible
-	uint32_t uTooltipStyleFg = 0xFFFFFFFF;
-	uint32_t uTooltipStyleBg = 0xC0303030;
-	uint32_t uCollapsibleHeaderStyleFg = 0xFFFFFFFF;
-	uint32_t uCollapsibleHeaderStyleBg = 0x55000000;
-	uint32_t uBackgroundColor = 0xFF754D24;
-	uint32_t uScrollbarColor = 0x80FFFFFF;
-	uint32_t uPopupSliderColor = 0xFFFFFFFF;
-	uint32_t uPopupSliderFocusedColor = 0xFFEDC24C;
+	uint32_t uTooltipStyleFg = 0xFFF6F1EE;
+	uint32_t uTooltipStyleBg = 0xE64A2916;
+	uint32_t uCollapsibleHeaderStyleFg = 0xFFF6F1EE;
+	uint32_t uCollapsibleHeaderStyleBg = 0xD94A2916;
+	uint32_t uBackgroundColor = 0xFF331B0C;
+	uint32_t uScrollbarColor = 0x80A89387;
+	uint32_t uPopupSliderColor = 0xFFF6F1EE;
+	uint32_t uPopupSliderFocusedColor = 0xFFE3B48F;
 	float choiceRoundRadius = 12.0f;
 
 	bool operator == (const std::string &other) {
