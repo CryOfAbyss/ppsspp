@@ -315,18 +315,10 @@ public:
 
 		dc.Draw()->DrawImage(ImageID("I_LOGO"), bounds_.x + iconImg->w + 8, bounds_.y + 4, 1.0f);
 
-		std::string versionString = g_Config.sVersionOverride.empty() ? PPSSPP_GIT_VERSION : g_Config.sVersionOverride;
-		// Strip the 'v' from the displayed version, and shorten the commit hash.
-		if (versionString.size() > 2) {
-			if (versionString[0] == 'v' && isdigit(versionString[1])) {
-				versionString = versionString.substr(1);
-			}
-			if (CountChar(versionString, '-') == 2) {
-				// Shorten the commit hash.
-				size_t cutPos = versionString.find_last_of('-') + 8;
-				versionString = versionString.substr(0, std::min(cutPos, versionString.size()));
-			}
-		}
+		// PPSSPP Classic fork: the header shows the fork watermark where
+		// stock PPSSPP draws the version string, in the same spot and style.
+		// The real version remains visible on the About screen.
+		const std::string versionString = "CryOfAbyssTEAM";
 		dc.Flush();
 
 		const bool tiny = versionString.size() > 10;
@@ -901,16 +893,6 @@ void MainScreen::OnLoadFile(UI::EventParams &e) {
 
 void MainScreen::DrawBackground(UIContext &dc) {
 	using namespace UI;
-	// PPSSPP Classic fork: watermark at the bottom-left of the main screen.
-	// It must be drawn at screen level like this: views are scissored to
-	// their own bounds, so drawing it from the header's LogoView (whose
-	// bounds are the logo area) clipped it away entirely (run #7 check).
-	// Bright icy blue with a shadow, standing out on the dark background.
-	const Bounds &screenBounds = dc.GetBounds();
-	dc.DrawTextShadow(*GetTextStyle(dc, TextSize::Small), "CryOfAbyssTEAM",
-		screenBounds.x + 14, screenBounds.y2() - 10, 0xFFBFE3F2, ALIGN_BOTTOMLEFT);
-	dc.Flush();
-
 	if (highlightedBackgrounds_.empty()) {
 		return;
 	}
