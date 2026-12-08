@@ -582,12 +582,15 @@ public:
 	void SetHighlighted(bool highlighted) { highlighted_ = highlighted; }
 	bool IsHighlighted() const { return highlighted_; }
 
-	// PPSSPP Classic: opt in to the 3D press effect (see DrawBG in View.cpp).
-	// Buttons opt in automatically; other clickables get the effect when they
-	// sit inside a ChoiceGroup that opted in as a menu (see ViewGroup.h).
-	// Settings cards are ChoiceGroups too, but they never opt in.
-	void SetPressEffectEnabled(bool enabled) { pressEffect_ = enabled; }
-	bool PressEffectEnabled() const { return pressEffect_; }
+	// PPSSPP Classic: opt in to the menu text treatment (see DrawBG in
+	// View.cpp): no background fill, and the press feedback (slight sink +
+	// tight white glow) lives on the text and icon. Buttons opt in
+	// automatically; other clickables get it when they sit inside a
+	// ChoiceGroup that opted in as a menu (see ViewGroup.h), or when a
+	// screen opts them in individually. Settings value rows (the items
+	// inside settings cards) never opt in and keep the stock filled look.
+	void SetMenuTextEnabled(bool enabled) { menuText_ = enabled; }
+	bool MenuTextEnabled() const { return menuText_; }
 
 	Event OnClick;
 
@@ -597,10 +600,16 @@ protected:
 	// Use it for checking/unchecking checkboxes, etc.
 	virtual void ClickInternal();
 	void DrawBG(UIContext &dc, const Style &style, float radius);
-	// PPSSPP Classic: helpers for the 3D press effect in DrawBG.
-	bool UsePressEffect();
-	float UpdatePressOffset();
-	void RestorePressShift();
+	// PPSSPP Classic: helpers for the menu text treatment in DrawBG.
+	bool UseMenuText();
+	float UpdateMenuPress();
+	void RestoreMenuShift();
+	// PPSSPP Classic: draws the tight white halo behind a menu element's
+	// text or icon while it's pressed. Driven by menuGlow_ (the 0..1 press
+	// amount DrawBG computed); no-ops at rest.
+	void DrawMenuTextHalo(UIContext &dc, const FontStyle &font, std::string_view text, const Bounds &bounds, int align) const;
+	void DrawMenuImageHalo(UIContext &dc, ImageID image, float cx, float cy, float scale, float rot, bool flipH) const;
+	float MenuGlow() const { return menuGlow_; }
 
 	CallbackColorTween *bgColor_ = nullptr;
 	float bgColorLast_ = 0.0f;
@@ -610,13 +619,14 @@ protected:
 	bool highlighted_ = false;
 	// A touch went down on this while disabled.
 	bool disabledTap_ = false;
-	// PPSSPP Classic: 3D press effect state.
-	bool pressEffect_ = false;
-	bool pressEffectResolved_ = false;
-	bool pressEffectAuto_ = false;
-	float pressAnim_ = 0.0f;
-	double pressAnimLast_ = 0.0;
-	float pressShift_ = 0.0f;
+	// PPSSPP Classic: menu text treatment state.
+	bool menuText_ = false;
+	bool menuTextResolved_ = false;
+	bool menuTextAuto_ = false;
+	float menuAnim_ = 0.0f;
+	double menuAnimLast_ = 0.0;
+	float menuShift_ = 0.0f;
+	float menuGlow_ = 0.0f;
 };
 
 // TODO: Very similar to Choice, should probably merge them.
@@ -624,9 +634,9 @@ protected:
 class Button : public Clickable {
 public:
 	Button(std::string_view text, LayoutParams *layoutParams = 0)
-		: Clickable(layoutParams), text_(text), imageID_(ImageID::invalid()) { pressEffect_ = true; }
+		: Clickable(layoutParams), text_(text), imageID_(ImageID::invalid()) { menuText_ = true; }
 	Button(std::string_view text, ImageID imageID, LayoutParams *layoutParams = 0)
-		: Clickable(layoutParams), text_(text), imageID_(imageID) { pressEffect_ = true; }
+		: Clickable(layoutParams), text_(text), imageID_(imageID) { menuText_ = true; }
 
 	void Draw(UIContext &dc) override;
 	void GetContentDimensions(const UIContext &dc, float &w, float &h) const override;

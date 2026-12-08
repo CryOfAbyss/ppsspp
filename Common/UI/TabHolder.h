@@ -90,6 +90,10 @@ public:
 
 	void SetTopTabs(bool tabs) { topTabs_ = tabs; }
 
+	// PPSSPP Classic: the settings sidebar's tabs get the menu text
+	// treatment (see Clickable::SetMenuTextEnabled). TabHolder sets this.
+	void SetMenuTextEnabled(bool enabled) { menuText_ = enabled; }
+
 	std::string DescribeLog() const override { return "ChoiceStrip: " + View::DescribeLog(); }
 	std::string DescribeText() const override;
 
@@ -101,6 +105,7 @@ private:
 	std::vector<UI::StickyChoice *> choices_;
 	int selected_ = 0;   // Can be controlled with L/R.
 	bool topTabs_ = false;
+	bool menuText_ = false;
 };
 
 }  // namespace

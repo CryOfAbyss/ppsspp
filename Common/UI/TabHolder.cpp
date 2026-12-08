@@ -21,6 +21,7 @@ TabHolder::TabHolder(Orientation orientation, float stripSize, TabHolderFlags fl
 			LinearLayout *container = new LinearLayout(ORIENT_HORIZONTAL, new LinearLayoutParams(FILL_PARENT, WRAP_CONTENT, Margins(12, 0, 0, 0)));
 			container->SetSpacing(12);
 			Choice *backButton = new Choice(ImageID("I_CHEVRON_LEFT"), new LinearLayoutParams(ITEM_HEIGHT, ITEM_HEIGHT));
+			backButton->SetMenuTextEnabled(true);
 			backButton->OnClick.Add([](EventParams &e) {
 				e.bubbleResult = DR_BACK;
 			});
@@ -31,6 +32,7 @@ TabHolder::TabHolder(Orientation orientation, float stripSize, TabHolderFlags fl
 			container->Add(tabScroll_);
 			if (contextMenuCallback) {
 				Choice *menuChoice = new Choice(ImageID("I_THREE_DOTS"), new LinearLayoutParams(ITEM_HEIGHT, ITEM_HEIGHT));
+				menuChoice->SetMenuTextEnabled(true);
 				menuChoice->OnClick.Add([contextMenuCallback](EventParams &e) {
 					contextMenuCallback();
 				});
@@ -54,6 +56,9 @@ TabHolder::TabHolder(Orientation orientation, float stripSize, TabHolderFlags fl
 		tabContainer_->Add(tabScroll_);
 		Add(tabContainer_);
 	}
+	// PPSSPP Classic: sidebar tabs are menu elements - text only, with
+	// the sink + glow press feedback.
+	tabStrip_->SetMenuTextEnabled(true);
 	tabStrip_->OnChoice.Handle(this, &TabHolder::OnTabClick);
 
 	Add(new Spacer(4.0f))->SetSeparator();
@@ -73,6 +78,7 @@ void TabHolder::AddBack(UIScreen *parent) {
 		auto di = GetI18NCategory(I18NCat::DIALOG);
 		tabContainer_->Add(new UI::Spacer(8.0f));
 		Choice *backButton = tabContainer_->Add(new Choice(di->T("Back"), ImageID("I_CHEVRON_LEFT"), new LinearLayoutParams(FILL_PARENT, WRAP_CONTENT, 0.0f, Margins(0, 0, 12, 12))));
+		backButton->SetMenuTextEnabled(true);
 		backButton->SetRoundCorners(RoundCorners::All);
 		backButton->OnClick.Handle<UIScreen>(parent, &UIScreen::OnBack);
 	}
@@ -297,6 +303,7 @@ void ChoiceStrip::AddChoice(std::string_view title, ImageID imageId) {
 		orientation_ == ORIENT_HORIZONTAL ?
 		nullptr :
 		new LinearLayoutParams(FILL_PARENT, ITEM_HEIGHT));
+	c->SetMenuTextEnabled(menuText_);
 	c->OnClick.Handle(this, &ChoiceStrip::OnChoiceClick);
 	Add(c);
 	choices_.push_back(c);
@@ -309,6 +316,7 @@ void ChoiceStrip::AddChoice(ImageID buttonImage) {
 		orientation_ == ORIENT_HORIZONTAL ?
 		nullptr :
 		new LinearLayoutParams(FILL_PARENT, ITEM_HEIGHT));
+	c->SetMenuTextEnabled(menuText_);
 	c->OnClick.Handle(this, &ChoiceStrip::OnChoiceClick);
 	Add(c);
 	choices_.push_back(c);

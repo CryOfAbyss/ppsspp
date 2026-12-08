@@ -150,6 +150,12 @@ protected:
 		}
 		grid->Add(new Choice(di->T("Rename state"), ImageID("I_EDIT_TEXT")))->OnClick.Handle(this, &ScreenshotViewScreen::OnChangeState);
 		grid->Add(new Choice(di->T("Back"), ImageID("I_CHEVRON_LEFT")))->OnClick.Handle<UIScreen>(this, &UIScreen::OnBack);
+		// PPSSPP Classic: the popup's action choices are menu elements.
+		for (int i = 0; i < grid->GetNumSubviews(); i++) {
+			if (Choice *choice = dynamic_cast<Choice *>(grid->GetViewByIndex(i))) {
+				choice->SetMenuTextEnabled(true);
+			}
+		}
 		grid->SetRoundCorners();
 	}
 
@@ -750,7 +756,7 @@ void GamePauseScreen::CreateViews() {
 	buttonColumn->Add(rightColumnItems);
 
 	ChoiceGroup *topGroup = rightColumnItems->Add(new ChoiceGroup());
-	topGroup->SetPressEffectEnabled(true);
+	topGroup->SetMenuTextEnabled(true);
 	if (__KernelIsRunningVSH()) {
 		// The XMB notices discs coming and going by itself, like a PSP's.
 		if (__UmdIsInserted()) {
@@ -780,7 +786,7 @@ void GamePauseScreen::CreateViews() {
 	}
 
 	ChoiceGroup *mainGroup = rightColumnItems->Add(new ChoiceGroup());
-	mainGroup->SetPressEffectEnabled(true);
+	mainGroup->SetMenuTextEnabled(true);
 	if (g_paramSFO.IsValid() && g_Config.HasGameConfig(g_paramSFO.GetDiscID())) {
 		mainGroup->Add(new Choice(pa->T("Game Settings"), ImageID("I_GEAR")))->OnClick.Handle(this, &GamePauseScreen::OnGameSettings);
 		auto pa = GetI18NCategory(I18NCat::PAUSE);
@@ -870,6 +876,7 @@ void GamePauseScreen::CreateViews() {
 	} else {
 		exit = new Choice(pa->T("Exit to menu"), ImageID("I_EXIT"));
 	}
+	exit->SetMenuTextEnabled(true);
 	exit->SetRoundCorners();
 
 	if (portrait) {
@@ -878,6 +885,7 @@ void GamePauseScreen::CreateViews() {
 		exitRow->Add(exit);
 		exit->ReplaceLayoutParams(new UI::LinearLayoutParams(1.0f, Gravity::G_VCENTER));
 		Choice *continueChoice = new Choice(pa->T("Continue"), ImageID("I_PLAY"));
+		continueChoice->SetMenuTextEnabled(true);
 		continueChoice->OnClick.Handle<UIScreen>(this, &UIScreen::OnBack);
 		continueChoice->SetRoundCorners();
 		root_->SetDefaultFocusView(continueChoice);
@@ -893,6 +901,7 @@ void GamePauseScreen::CreateViews() {
 	if (middleColumn) {
 		middleColumn->SetSpacing(12.0f);
 		playButton_ = middleColumn->Add(new Choice(g_Config.bRunBehindPauseMenu ? ImageID("I_PAUSE_LINE") : ImageID("I_PLAY_LINE"), new LinearLayoutParams(64, 64)));
+		playButton_->SetMenuTextEnabled(true);
 		playButton_->OnClick.Add([this](UI::EventParams &e) {
 			g_Config.bRunBehindPauseMenu = !g_Config.bRunBehindPauseMenu;
 			playButton_->SetIconLeft(g_Config.bRunBehindPauseMenu ? ImageID("I_PAUSE_LINE") : ImageID("I_PLAY_LINE"));
@@ -902,6 +911,7 @@ void GamePauseScreen::CreateViews() {
 		playButton_->SetEnabled(!mustRunBehind);
 
 		Choice *infoButton = middleColumn->Add(new Choice(ImageID("I_INFO"), new LinearLayoutParams(64, 64)));
+		infoButton->SetMenuTextEnabled(true);
 		infoButton->OnClick.Add([this](UI::EventParams &e) {
 			screenManager()->push(new GameScreen(gamePath_, true));
 		});
@@ -912,6 +922,7 @@ void GamePauseScreen::CreateViews() {
 
 		if (!portrait) {
 			Choice *menuButton = middleColumn->Add(new Choice("", ImageID("I_THREE_DOTS"), new LinearLayoutParams(64, 64)));
+			menuButton->SetMenuTextEnabled(true);
 			menuButton->OnClick.Add([this, menuButton, portrait](UI::EventParams &e) {
 				ShowContextMenu(menuButton, portrait);
 			});
@@ -927,13 +938,17 @@ void GamePauseScreen::ShowContextMenu(UI::View *menuButton, bool portrait) {
 	using namespace UI;
 	PopupCallbackScreen *contextMenu = new UI::PopupCallbackScreen([this, portrait](UI::ViewGroup *parent) {
 		auto di = GetI18NCategory(I18NCat::DIALOG);
-		parent->Add(new Choice(di->T("Reset"), ImageID("I_WARNING")))->OnClick.Add([this](UI::EventParams &e) {
+		Choice *resetChoice = parent->Add(new Choice(di->T("Reset"), ImageID("I_WARNING")));
+		resetChoice->SetMenuTextEnabled(true);
+		resetChoice->OnClick.Add([this](UI::EventParams &e) {
 			ConfirmAndResetGame(screenManager(), [this]() {
 				FinishNextFrame(DR_BACK);  // resume
 			});
 		});
 		auto dev = GetI18NCategory(I18NCat::DEVELOPER);
-		parent->Add(new Choice(dev->T("DevMenu"), ImageID("I_DEBUGGER")))->OnClick.Add([this](UI::EventParams &e) {
+		Choice *devMenuChoice = parent->Add(new Choice(dev->T("DevMenu"), ImageID("I_DEBUGGER")));
+		devMenuChoice->SetMenuTextEnabled(true);
+		devMenuChoice->OnClick.Add([this](UI::EventParams &e) {
 			screenManager()->push(new DevMenuScreen(gamePath_, I18NCat::DEVELOPER));
 		});
 		if (portrait) {
@@ -948,7 +963,9 @@ void GamePauseScreen::AddExtraOptions(UI::ViewGroup *parent) {
 	// Add some other options that are removed from the main screen in portrait mode.
 	if (Reporting::IsSupported() && g_paramSFO.GetValueString("DISC_ID").size()) {
 		auto rp = GetI18NCategory(I18NCat::REPORTING);
-		parent->Add(new Choice(rp->T("ReportButton", "Report Feedback")))->OnClick.Handle(this, &GamePauseScreen::OnReportFeedback);
+		Choice *reportChoice = parent->Add(new Choice(rp->T("ReportButton", "Report Feedback")));
+		reportChoice->SetMenuTextEnabled(true);
+		reportChoice->OnClick.Handle(this, &GamePauseScreen::OnReportFeedback);
 	}
 }
 

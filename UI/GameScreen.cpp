@@ -422,7 +422,9 @@ void GameScreen::CreateContentViews(UI::ViewGroup *parent) {
 	if (info_->fileType == IdentifiedFileType::PSP_UMD_VIDEO_ISO && !lookupTask_ && lookupsStarted_ && lookups_.umdVideoVSHPath.empty()) {
 		auto er = GetI18NCategory(I18NCat::ERRORS);
 		leftColumn->Add(new NoticeView(NoticeLevel::INFO, ApplySafeSubstitutions(er->T("PSP firmware version %1 or later must be installed to play UMD video"), UMD_VIDEO_MIN_FIRMWARE), ""));
-		leftColumn->Add(new Choice(di->T("More info"), ImageID("I_LINK_OUT_QUESTION"), new LinearLayoutParams(WRAP_CONTENT, WRAP_CONTENT)))->OnClick.Add([](UI::EventParams &e) {
+		Choice *moreInfo = leftColumn->Add(new Choice(di->T("More info"), ImageID("I_LINK_OUT_QUESTION"), new LinearLayoutParams(WRAP_CONTENT, WRAP_CONTENT)));
+		moreInfo->SetMenuTextEnabled(true);
+		moreInfo->OnClick.Add([](UI::EventParams &e) {
 			System_LaunchUrl(LaunchUrlType::BROWSER_URL, "https://www.ppsspp.org/docs/reference/umd-video/");
 		});
 	}
@@ -485,6 +487,7 @@ void GameScreen::CreateContentViews(UI::ViewGroup *parent) {
 
 		auto di = GetI18NCategory(I18NCat::DIALOG);
 		Choice *btnResetTime = timeHoriz->Add(new Choice(di->T("Reset"), new LinearLayoutParams(0.0f, Gravity::G_VCENTER)));
+		btnResetTime->SetMenuTextEnabled(true);
 		btnResetTime->SetRoundCorners();
 		btnResetTime->OnClick.Add([this, ga, timeStr, title](UI::EventParams &) {
 			auto di = GetI18NCategory(I18NCat::DIALOG);
@@ -517,6 +520,7 @@ void GameScreen::CreateContentViews(UI::ViewGroup *parent) {
 
 			if (System_GetPropertyBool(SYSPROP_HAS_TEXT_CLIPBOARD)) {
 				Choice *tvCRCCopy = crcHoriz->Add(new Choice(ImageID("I_FILE_COPY"), new LinearLayoutParams(0.0, Gravity::G_VCENTER)));
+			tvCRCCopy->SetMenuTextEnabled(true);
 				tvCRCCopy->OnClick.Add([this](UI::EventParams &) {
 					auto di = GetI18NCategory(I18NCat::DIALOG);
 					u32 crc = Reporting::RetrieveCRC(gamePath_);
@@ -621,7 +625,9 @@ void GameScreen::CreateSettingsViews(UI::ViewGroup *rightColumn, bool inPopup) {
 	// UMD Video plays in the XMB, with the disc in the drive.
 	const Path vshPath = info_->fileType == IdentifiedFileType::PSP_UMD_VIDEO_ISO ? lookups_.umdVideoVSHPath : Path();
 	if (!inGame_ && (FileTypeIsPlayable(info_->fileType, lookups_.firmwareRunsPS1Discs) || !vshPath.empty())) {
-		Choice *play = rightColumnItems->Add(new ChoiceGroup())->Add(new Choice(ga->T("Play"), ImageID("I_PLAY")));
+		ChoiceGroup *playGroup = rightColumnItems->Add(new ChoiceGroup());
+		playGroup->SetMenuTextEnabled(true);
+		Choice *play = playGroup->Add(new Choice(ga->T("Play"), ImageID("I_PLAY")));
 		play->OnClick.Add([this, vshPath](UI::EventParams &e) {
 			if (vshPath.empty()) {
 				screenManager()->switchScreen(new EmuScreen(gamePath_));
@@ -635,6 +641,7 @@ void GameScreen::CreateSettingsViews(UI::ViewGroup *rightColumn, bool inPopup) {
 
 	// Only added if something ends up in it.
 	ChoiceGroup *choices = new ChoiceGroup();
+	choices->SetMenuTextEnabled(true);
 
 	if (!info_->id.empty() && !inGame_) {
 		if (info_->hasConfig) {
@@ -731,6 +738,7 @@ void GameScreen::CreateContextMenu(UI::ViewGroup *parent) {
 
 	// The groups are only added if something ends up in them.
 	ChoiceGroup *saveOptions = new ChoiceGroup();
+	saveOptions->SetMenuTextEnabled(true);
 
 	if (info_->saveDataSize || info_->installDataSize) {
 		auto sa = GetI18NCategory(I18NCat::SAVEDATA);
@@ -761,11 +769,14 @@ void GameScreen::CreateContextMenu(UI::ViewGroup *parent) {
 
 	if (info_->pic1.texture) {
 		Choice *btnSetBackground = parent->Add(new Choice(ga->T("Use background as UI background"), ImageID("I_DISPLAY")));
+		btnSetBackground->SetMenuTextEnabled(true);
 		btnSetBackground->OnClick.Handle(this, &GameScreen::OnSetBackground);
 	}
 
 	if ((knownFlags_ & GameInfoFlags::PARAM_SFO) && System_GetPropertyBool(SYSPROP_CAN_CREATE_SHORTCUT)) {
-		parent->Add(new Choice(ga->T("Create Shortcut"), ImageID("I_SHORTCUT")))->OnClick.Add([this](UI::EventParams &e) {
+		Choice *shortcutChoice = parent->Add(new Choice(ga->T("Create Shortcut"), ImageID("I_SHORTCUT")));
+		shortcutChoice->SetMenuTextEnabled(true);
+		shortcutChoice->OnClick.Add([this](UI::EventParams &e) {
 			GameInfoFlags hasFlags;
 			std::shared_ptr<GameInfo> info_ = g_gameInfoCache->GetInfo(NULL, gamePath_, GameInfoFlags::PARAM_SFO, &hasFlags);
 			if (hasFlags & GameInfoFlags::PARAM_SFO) {
@@ -777,6 +788,7 @@ void GameScreen::CreateContextMenu(UI::ViewGroup *parent) {
 	// TODO: This is synchronous, bad!
 	if (!inGame_ && g_recentFiles.ContainsFile(gamePath_.ToString())) {
 		Choice *removeButton = parent->Add(new Choice(ga->T("Remove From Recent"), ImageID("I_UNPIN")));
+		removeButton->SetMenuTextEnabled(true);
 		removeButton->OnClick.Add([this](UI::EventParams &e) {
 			g_recentFiles.Remove(gamePath_.ToString());
 			System_PostUIMessage(UIMessage::GAME_SELECTED, "");
@@ -790,6 +802,7 @@ void GameScreen::CreateContextMenu(UI::ViewGroup *parent) {
 	if (!inGame_ && (knownFlags_ & GameInfoFlags::BUNDLED_UPDATE_INFO) && info_->bundledUpdate.present) {
 		auto iz = GetI18NCategory(I18NCat::INSTALLZIP);
 		Choice *btnInstallFirmware = parent->Add(new Choice(iz->T("Install PSP firmware update"), ImageID("I_FOLDER_UPLOAD")));
+		btnInstallFirmware->SetMenuTextEnabled(true);
 		const BundledUpdateInfo update = info_->bundledUpdate;
 		btnInstallFirmware->OnClick.Add([this, update](UI::EventParams &e) {
 			screenManager()->push(new InstallUpdateScreen(gamePath_, update.title, false, update.archiveSize));
@@ -797,6 +810,7 @@ void GameScreen::CreateContextMenu(UI::ViewGroup *parent) {
 	}
 
 	ChoiceGroup *gameHandling = new ChoiceGroup();
+	gameHandling->SetMenuTextEnabled(true);
 
 	if (GamePacker::IsPacking(gamePath_)) {
 		gameHandling->Add(new Choice(di->T("Cancel"), ImageID("I_STOP")))->OnClick.Add([](UI::EventParams &) {

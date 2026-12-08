@@ -219,15 +219,21 @@ void PopupScreen::CreateViews() {
 		// Adjust button order to the platform default.
 		if (System_GetPropertyBool(SYSPROP_OK_BUTTON_LEFT)) {
 			defaultButton_ = buttonRow->Add(new Choice(button1_, button1Image_, new LinearLayoutParams(1.0f)));
+			defaultButton_->SetMenuTextEnabled(true);
 			defaultButton_->OnClick.Handle<UIScreen>(this, &UIScreen::OnOK);
 			if (!button2_.empty()) {
-				buttonRow->Add(new Choice(button2_, button2Image_, new LinearLayoutParams(1.0f)))->OnClick.Handle<UIScreen>(this, &UIScreen::OnCancel);
+				Choice *cancelButton = buttonRow->Add(new Choice(button2_, button2Image_, new LinearLayoutParams(1.0f)));
+				cancelButton->SetMenuTextEnabled(true);
+				cancelButton->OnClick.Handle<UIScreen>(this, &UIScreen::OnCancel);
 			}
 		} else {
 			if (!button2_.empty()) {
-				buttonRow->Add(new Choice(button2_, button2Image_, new LinearLayoutParams(1.0f)))->OnClick.Handle<UIScreen>(this, &UIScreen::OnCancel);
+				Choice *cancelButton = buttonRow->Add(new Choice(button2_, button2Image_, new LinearLayoutParams(1.0f)));
+				cancelButton->SetMenuTextEnabled(true);
+				cancelButton->OnClick.Handle<UIScreen>(this, &UIScreen::OnCancel);
 			}
 			defaultButton_ = buttonRow->Add(new Choice(button1_, button1Image_, new LinearLayoutParams(1.0f)));
+			defaultButton_->SetMenuTextEnabled(true);
 			defaultButton_->OnClick.Handle<UIScreen>(this, &UIScreen::OnOK);
 		}
 

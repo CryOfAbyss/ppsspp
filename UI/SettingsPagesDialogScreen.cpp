@@ -715,6 +715,8 @@ bool SettingsPagesDialogScreen::SearchPage(UI::ViewGroup *parent, int settingsTa
 		}
 		// Goes to the setting, highlighted, or opens the page that a link leads to.
 		Choice *result = group->Add(new Choice(item.searchLabel.empty() ? item.text.Translate(cat) : std::string_view(item.searchLabel)));
+		// PPSSPP Classic: search results are navigation rows - text only.
+		result->SetMenuTextEnabled(true);
 		result->SetIconRight(ImageID("I_CHEVRON_RIGHT"));
 		std::vector<int> pagePath = path;
 		int focusItem = i;

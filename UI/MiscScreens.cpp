@@ -204,6 +204,7 @@ void PromptScreen::CreateViews() {
 	}
 
 	Choice *yesButton = new Choice(yesButtonText_, portrait ? new LinearLayoutParams(1.0f) : nullptr);
+	yesButton->SetMenuTextEnabled(true);
 	yesButton->SetCentered(portrait);
 	yesButton->OnClick.Add([this](UI::EventParams &e) {
 		TriggerFinish(DR_OK);
@@ -211,6 +212,7 @@ void PromptScreen::CreateViews() {
 	Choice *noButton = nullptr;
 	if (!noButtonText_.empty()) {
 		noButton = new Choice(noButtonText_, portrait ? new LinearLayoutParams(1.0f) : nullptr);
+		noButton->SetMenuTextEnabled(true);
 		noButton->SetCentered(portrait);
 		noButton->OnClick.Add([this](UI::EventParams &e) {
 			TriggerFinish(DR_CANCEL);
