@@ -213,6 +213,11 @@ void View::DrawFocusOutline(UIContext &dc, float radius) const {
 // the shadow collapsed; 0.1 s transition). At rest the button face sits on a
 // hard offset "base"; while pressed, the face sinks by the full press depth,
 // lands on the base, and the base disappears. Releasing springs it back.
+// Only Buttons and the items of ChoiceGroups that opted in as menus (main
+// screen, pause screen) take part: settings cards are ChoiceGroups too and
+// must render exactly like stock. And since button faces are translucent,
+// the base is clipped to the strip below the face (see DrawBG) - painting
+// the opaque base under the whole face would darken the entire button.
 static constexpr float PRESS_DEPTH = 5.0f;      // UI units (~dp)
 static constexpr float PRESS_ANIM_TIME = 0.1f;  // seconds, like the CSS transition
 static constexpr uint32_t PRESS_BASE_COLOR = 0xFF0A141F;  // dark blue-black
@@ -223,11 +228,13 @@ bool Clickable::UsePressEffect() {
 	}
 	if (!pressEffectResolved_) {
 		pressEffectResolved_ = true;
-		// Menu choices (main screen, pause screen, popup menus) live inside a
-		// ChoiceGroup. Settings list rows don't, so they keep stock behaviour.
+		// The nearest enclosing ChoiceGroup decides. Settings cards are
+		// ChoiceGroups too (SettingsPage builds every settings item into
+		// one), so a group only confers the effect when it explicitly
+		// opted in as a menu - the main screen and pause screen groups do.
 		for (const ViewGroup *p = Parent(); p != nullptr; p = p->Parent()) {
-			if (dynamic_cast<const ChoiceGroup *>(p)) {
-				pressEffectAuto_ = true;
+			if (const ChoiceGroup *group = dynamic_cast<const ChoiceGroup *>(p)) {
+				pressEffectAuto_ = group->PressEffectEnabled();
 				break;
 			}
 		}
@@ -263,14 +270,24 @@ void Clickable::RestorePressShift() {
 void Clickable::DrawBG(UIContext &dc, const Style &style, float radius) {
 	pressShift_ = 0.0f;
 	if (UsePressEffect() && IsEnabled()) {
-		// Draw the hard base first: the same round rect as the face, offset
-		// down by the full press depth, in a dark solid tint. The face drawn
-		// below covers all but the bottom sliver of the base, and the sliver
-		// shrinks to nothing as the face sinks onto the base.
-		Bounds baseBounds = bounds_;
-		baseBounds.y += PRESS_DEPTH;
-		dc.FillRoundRect(Drawable(PRESS_BASE_COLOR), baseBounds, radius, roundCorners_);
 		const float pressOffset = UpdatePressOffset();
+		if (pressOffset < PRESS_DEPTH) {
+			// Draw the hard base: the same round rect as the face, offset
+			// down by the full press depth, in a dark solid tint - but
+			// clipped to the band between the face's bottom edge and the
+			// base's bottom edge. Button faces are translucent, so painting
+			// the opaque base anywhere under the face would darken the
+			// whole face; only the exposed strip may be painted. The strip
+			// shrinks to nothing as the face sinks onto the base.
+			Bounds strip = bounds_;
+			strip.y = bounds_.y + bounds_.h + pressOffset;
+			strip.h = PRESS_DEPTH - pressOffset;
+			dc.PushScissor(strip);
+			Bounds baseBounds = bounds_;
+			baseBounds.y += PRESS_DEPTH;
+			dc.FillRoundRect(Drawable(PRESS_BASE_COLOR), baseBounds, radius, roundCorners_);
+			dc.PopScissor();
+		}
 		if (pressOffset != 0.0f) {
 			// Temporarily shift our bounds so the face, and everything the
 			// subclass draws on top of it (label, icons), sink together.

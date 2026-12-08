@@ -584,7 +584,8 @@ public:
 
 	// PPSSPP Classic: opt in to the 3D press effect (see DrawBG in View.cpp).
 	// Buttons opt in automatically; other clickables get the effect when they
-	// sit inside a menu ChoiceGroup (settings list rows never do).
+	// sit inside a ChoiceGroup that opted in as a menu (see ViewGroup.h).
+	// Settings cards are ChoiceGroups too, but they never opt in.
 	void SetPressEffectEnabled(bool enabled) { pressEffect_ = enabled; }
 	bool PressEffectEnabled() const { return pressEffect_; }
 

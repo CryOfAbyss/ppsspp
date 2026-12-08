@@ -269,8 +269,15 @@ public:
 
 	void Draw(UIContext &dc) override;
 
+	// PPSSPP Classic: menu groups (main screen, pause screen) set this so
+	// their items get the 3D press effect. Settings cards are ChoiceGroups
+	// too but must render exactly like stock, so they never set it.
+	void SetPressEffectEnabled(bool enabled) { pressEffect_ = enabled; }
+	bool PressEffectEnabled() const { return pressEffect_; }
+
 private:
 	std::string title_;
+	bool pressEffect_ = false;
 };
 
 // A vertical list that spaces out the ChoiceGroups in it and keeps them off its edges.

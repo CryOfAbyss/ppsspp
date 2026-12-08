@@ -750,6 +750,7 @@ void GamePauseScreen::CreateViews() {
 	buttonColumn->Add(rightColumnItems);
 
 	ChoiceGroup *topGroup = rightColumnItems->Add(new ChoiceGroup());
+	topGroup->SetPressEffectEnabled(true);
 	if (__KernelIsRunningVSH()) {
 		// The XMB notices discs coming and going by itself, like a PSP's.
 		if (__UmdIsInserted()) {
@@ -779,6 +780,7 @@ void GamePauseScreen::CreateViews() {
 	}
 
 	ChoiceGroup *mainGroup = rightColumnItems->Add(new ChoiceGroup());
+	mainGroup->SetPressEffectEnabled(true);
 	if (g_paramSFO.IsValid() && g_Config.HasGameConfig(g_paramSFO.GetDiscID())) {
 		mainGroup->Add(new Choice(pa->T("Game Settings"), ImageID("I_GEAR")))->OnClick.Handle(this, &GamePauseScreen::OnGameSettings);
 		auto pa = GetI18NCategory(I18NCat::PAUSE);

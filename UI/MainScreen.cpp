@@ -392,6 +392,7 @@ void MainScreen::CreateMainButtons(UI::LinearLayout *parent, bool portrait) {
 		buttons->SetSpacing(12.0f);
 
 		ChoiceGroup *mainButtons = buttons->Add(new ChoiceGroup());
+		mainButtons->SetPressEffectEnabled(true);
 
 		if (System_GetPropertyBool(SYSPROP_HAS_FILE_BROWSER)) {
 			mainButtons->Add(new Choice(mm->T("Load", "Load...")))->OnClick.Handle(this, &MainScreen::OnLoadFile);
