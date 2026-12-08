@@ -30,6 +30,7 @@
 #include "Common/File/PathBrowser.h"
 
 #include "UI/GameBrowser.h"
+#include "UI/XmbHome.h"
 
 class RemoteISOBrowseScreen;
 
@@ -83,6 +84,12 @@ protected:
 	void RefreshGamesTab();
 
 	UI::TabHolder *tabHolder_ = nullptr;
+
+	// PPSSPP Classic fork: the XMB home view (see UI/XmbHome.h) and the
+	// state that must survive view recreation. tabHolder_/gameBrowsers_
+	// stay for RemoteISOBrowseScreen, which builds its own tabs.
+	XmbView *xmbView_ = nullptr;
+	XmbHomeState xmbState_;
 
 	Path restoreFocusGamePath_;
 	std::vector<GameBrowser *> gameBrowsers_;

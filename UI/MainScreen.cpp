@@ -534,253 +534,88 @@ private:
 };
 
 void MainScreen::CreateViews() {
-	// Information in the top left.
-	// Back button to the bottom left.
-	// Scrolling action menu to the right.
 	using namespace UI;
 
-	const bool vertical = GetDeviceOrientation() == DeviceOrientation::Portrait;
-
-	auto mm = GetI18NCategory(I18NCat::MAINMENU);
-
-	// Thie is the true root, leaves room for persistent notifications.
-	root_ = new LinearLayout(ORIENT_VERTICAL, new LinearLayoutParams(FILL_PARENT, FILL_PARENT));
-
-	tabHolder_ = new TabHolder(ORIENT_HORIZONTAL, 64, TabHolderFlags::Default, nullptr, nullptr, new LinearLayoutParams(FILL_PARENT, WRAP_CONTENT, 1.0f, Margins(12, vertical ? 0 : 12, 0, 0)));
-	ViewGroup *leftColumn = tabHolder_;
-	tabHolder_->SetTag("MainScreenGames");
+	// PPSSPP Classic fork: the main screen is the PS3 XMB-style home
+	// (see UI/XmbHome.h). The stock tabs, toolbar and right panel are
+	// gone; every function they had lives in exactly one XMB category:
+	// Terbaru / Game / Telusuri / Pengaturan / Tentang, plus the bare
+	// exit door at bottom-right. RemoteISOBrowseScreen derives from
+	// MainScreen but overrides CreateViews with its own tab UI, so it
+	// is unaffected (tabHolder_ simply stays null here).
+	root_ = new AnchorLayout(new LayoutParams(FILL_PARENT, FILL_PARENT));
+	tabHolder_ = nullptr;
 	gameBrowsers_.clear();
+	createdMainTabs_ = false;
+	recentTabShown_ = g_Config.iMaxRecent > 0;
 
-	tabHolder_->SetClip(true);
-
-	bool showRecent = g_Config.iMaxRecent > 0;
+	// Same storage computations the stock main screen made.
 	bool hasStorageAccess = !System_GetPropertyBool(SYSPROP_SUPPORTS_PERMISSIONS) ||
 		System_GetPermissionStatus(SYSTEM_PERMISSION_STORAGE) == PERMISSION_STATUS_GRANTED;
 	bool storageIsTemporary = IsTempPath(GetSysDirectory(DIRECTORY_SAVEDATA)) && !confirmedTemporary_;
-	if (showRecent && !hasStorageAccess) {
-		showRecent = g_recentFiles.HasAny();
-	}
 
-	if (showRecent) {
-		CreateRecentTab();
-	}
-	recentTabShown_ = showRecent;
-	createdMainTabs_ = true;
-
-	Button *focusButton = nullptr;
-	if (hasStorageAccess) {
-		// PPSSPP Classic fork: the Games tab's link button is labelled
-		// "Download game" (was "How to get games") and is gated behind
-		// a warning dialog: the getgames page only opens after the
-		// user accepts that this app ships no games and that only
-		// Redump dumps of legally owned games may be used.
-		GameBrowser *gamesBrowser = CreateBrowserTab(Path(g_Config.currentDirectory), "Games", "Download game", getGamesUri, BrowseFlags::STANDARD, &g_Config.iGameBrowserView2, &g_Config.fGameListScrollPosition);
-		ScreenManager *sm = screenManager();
-		gamesBrowser->SetLastClickConfirm([sm](std::function<void()> onAccept) {
-			sm->push(new UI::MessagePopupScreen("Download game",
-				"This app does not include any games.\nOnly use Redump-verified dumps of games you legally own.\nDownloading games you do not own is piracy.",
-				"Accept", "Decline",
-				[onAccept](bool accepted) {
-					if (accepted) {
-						onAccept();
-					}
-				}));
-		});
-		// PPSSPP Classic fork: "Request UI Istimewa" button directly
-		// below "Download game" on the Games tab. It opens the
-		// request dialog (see RequestUIPopupScreen above), where the
-		// user enters a game name and sends a prefilled request
-		// email from their own mail app.
-		gamesBrowser->SetRequestUIClick([sm]() {
-			sm->push(new RequestUIPopupScreen());
-		});
-		// PPSSPP Classic fork: no Homebrew & Demos tab on the main screen
-		// (Stage 3.2 condensed menu: Games / Settings / Exit). Homebrew
-		// games are normal files and still show up in the Games tab.
-
-		if (g_Config.bRemoteTab && !g_Config.sLastRemoteISOServer.empty()) {
-			Path remotePath(FormatRemoteISOUrl(g_Config.sLastRemoteISOServer.c_str(), g_Config.iLastRemoteISOPort, RemoteSubdir().c_str()));
-			GameBrowser *remoteBrowser = CreateBrowserTab(remotePath, "Remote disc streaming", "Remote disc streaming", remoteGamesUri, BrowseFlags::NAVIGATE, &g_Config.iGameBrowserView4, &g_Config.fRemoteScrollPosition, I18NCat::REMOTEISO);
-			remoteBrowser->SetHomePath(remotePath);
+	ScreenManager *sm = screenManager();
+	XmbHomeCallbacks callbacks;
+	callbacks.launchGame = [this, sm](const Path &path) {
+		LaunchFile(sm, nullptr, path);
+	};
+	callbacks.gameInfo = [this](const Path &path) {
+		// Route through the stock handler: it sets up the focus
+		// restore and background audio, then pushes the GameScreen.
+		highlightedGamePath_ = path;
+		UI::EventParams e;
+		e.s = path.ToString();
+		OnGameSelected(e);
+	};
+	callbacks.downloadGame = [sm]() {
+		// The fork's gate, same as the Games tab's button had: the
+		// getgames page only opens after the user accepts.
+		sm->push(new UI::MessagePopupScreen("Download game",
+			"This app does not include any games.\nOnly use Redump-verified dumps of games you legally own.\nDownloading games you do not own is piracy.",
+			"Accept", "Decline",
+			[](bool accepted) {
+				if (accepted) {
+					System_LaunchUrl(LaunchUrlType::BROWSER_URL, std::string(getGamesUri));
+				}
+			}));
+	};
+	callbacks.requestUI = [sm]() {
+		sm->push(new RequestUIPopupScreen());
+	};
+	callbacks.openCredits = [this]() {
+		UI::EventParams e;
+		OnCredits(e);
+	};
+	callbacks.openSettingsScreen = [this]() {
+		UI::EventParams e;
+		OnGameSettings(e);
+	};
+	callbacks.openOrgSite = [this]() {
+		UI::EventParams e;
+		OnPPSSPPOrg(e);
+	};
+	callbacks.allowStorage = [this]() {
+		UI::EventParams e;
+		OnAllowStorage(e);
+	};
+	callbacks.ignoreTempWarning = [this]() {
+		confirmedTemporary_ = true;
+		RecreateViews();
+	};
+	callbacks.exitApp = []() {
+		// The stock Exit choice's behavior.
+		if (!g_Config.Save("MainScreen::OnExit")) {
+			System_Toast("Failed to save settings!\nCheck permissions, or try to restart the device.");
 		}
-
-		if (g_lastMainScreenTab >= 0 && g_lastMainScreenHadRecent == showRecent) {
-			tabHolder_->SetCurrentTab(g_lastMainScreenTab, true);
-		} else {
-			// 0 is Recent, 1 is Games.
-			// PPSSPP Classic fork: clamp to 1, there is no Homebrew tab anymore.
-			int defaultTab = std::clamp(g_Config.iDefaultTab, 0, 1);
-			if (defaultTab == 0 && (!showRecent || !g_recentFiles.HasAny())) {
-				// Nothing to show in Recent.
-				defaultTab = 1;
-			}
-			// Without the Recent tab, the others move down one.
-			tabHolder_->SetCurrentTab(showRecent ? defaultTab : defaultTab - 1, true);
-		}
-
-		if (backFromStore_ || showHomebrewTab) {
-			// PPSSPP Classic fork: this used to land on the Homebrew & Demos
-			// tab; that tab is gone, so land on Games instead (which is
-			// first if there's no Recent tab).
-			tabHolder_->SetCurrentTab(showRecent ? 1 : 0, true);
-			backFromStore_ = false;
-			showHomebrewTab = false;
-		}
-
-		if (storageIsTemporary) {
-			LinearLayout *buttonHolder = new LinearLayout(ORIENT_HORIZONTAL, new LinearLayoutParams(WRAP_CONTENT, WRAP_CONTENT));
-			buttonHolder->Add(new Spacer(new LinearLayoutParams(1.0f)));
-			focusButton = new Button(mm->T("SavesAreTemporaryIgnore", "Ignore warning"), new LinearLayoutParams(WRAP_CONTENT, WRAP_CONTENT));
-			focusButton->SetPadding(32, 16);
-			buttonHolder->Add(focusButton)->OnClick.Add([this](UI::EventParams &e) {
-				confirmedTemporary_ = true;
-				RecreateViews();
-			});
-			buttonHolder->Add(new Spacer(new LinearLayoutParams(1.0f)));
-
-			leftColumn->Add(new Spacer(new LinearLayoutParams(0.1f)));
-			leftColumn->Add(new TextView(mm->T("SavesAreTemporary", "PPSSPP saving in temporary storage"), ALIGN_HCENTER, false));
-			leftColumn->Add(new TextView(mm->T("SavesAreTemporaryGuidance", "Extract PPSSPP somewhere to save permanently"), ALIGN_HCENTER, false));
-			leftColumn->Add(new Spacer(10.0f));
-			leftColumn->Add(buttonHolder);
-			leftColumn->Add(new Spacer(new LinearLayoutParams(0.1f)));
-		}
-	} else {
-		if (!showRecent) {
-			leftColumn = new LinearLayout(ORIENT_VERTICAL, new LinearLayoutParams(FILL_PARENT, WRAP_CONTENT, 1.0f));
-			// Just so it's destroyed on recreate.
-			leftColumn->Add(tabHolder_);
-			tabHolder_->SetVisibility(V_GONE);
-		}
-
-		LinearLayout *buttonHolder = new LinearLayout(ORIENT_HORIZONTAL, new LinearLayoutParams(WRAP_CONTENT, WRAP_CONTENT));
-		buttonHolder->Add(new Spacer(new LinearLayoutParams(1.0f)));
-		focusButton = new Button(mm->T("Give PPSSPP permission to access storage"), new LinearLayoutParams(WRAP_CONTENT, WRAP_CONTENT));
-		focusButton->SetPadding(32, 16);
-		buttonHolder->Add(focusButton)->OnClick.Handle(this, &MainScreen::OnAllowStorage);
-		buttonHolder->Add(new Spacer(new LinearLayoutParams(1.0f)));
-
-		leftColumn->Add(new Spacer(new LinearLayoutParams(0.1f)));
-		leftColumn->Add(buttonHolder);
-		leftColumn->Add(new Spacer(10.0f));
-		leftColumn->Add(new TextView(mm->T("PPSSPP can't load games or save right now"), ALIGN_HCENTER, false));
-		leftColumn->Add(new Spacer(new LinearLayoutParams(0.1f)));
-	}
-
-	if (vertical) {
-		LinearLayout *header = new LinearLayout(ORIENT_HORIZONTAL, new LinearLayoutParams(FILL_PARENT, WRAP_CONTENT, Margins(0, 24, 0, 24)));
-		header->SetSpacing(4.0f);
-		header->Add(new LogoView(true, new LinearLayoutParams(1.0f)));
-
-		LinearLayout *buttonGroup = new LinearLayout(ORIENT_HORIZONTAL, new LinearLayoutParams(WRAP_CONTENT, WRAP_CONTENT, 1.0f, UI::Gravity::G_VCENTER));
-
-		buttonGroup->SetPadding(Margins(0, 0, 0, 12));
-
-		CreateMainButtons(buttonGroup, vertical);
-		header->Add(buttonGroup);
-
-		LinearLayout *rootLayout = new LinearLayout(ORIENT_VERTICAL, new LinearLayoutParams(1.0f, Margins(12, 0, 12, 0)));
-		rootLayout->SetSpacing(0.0f);
-
-		leftColumn->ReplaceLayoutParams(new LinearLayoutParams(1.0f));
-		rootLayout->Add(header);
-		rootLayout->Add(leftColumn);
-		root_->Add(rootLayout);
-
-		// no space for a fullscreen button!
-	} else {
-		const Margins actionMenuMargins(0, 12, 12, 0);
-		ViewGroup *rightColumn = new ScrollView(ORIENT_VERTICAL, new LinearLayoutParams(320, FILL_PARENT, actionMenuMargins));
-		LinearLayout *rightColumnItems = new LinearLayout(ORIENT_VERTICAL, new LinearLayoutParams(FILL_PARENT, WRAP_CONTENT));
-		rightColumnItems->SetSpacing(0.0f);
-		ViewGroup *logo = new LogoView(false, new LinearLayoutParams(FILL_PARENT, 80.0f));
-
-		if (System_GetPropertyInt(SYSPROP_DEVICE_TYPE) == DEVICE_TYPE_DESKTOP) {
-			auto gr = GetI18NCategory(I18NCat::GRAPHICS);
-			Button *fullscreenButton = logo->Add(new Button("", ImageID(), new AnchorLayoutParams(52, 52, NONE, 0, 0, NONE, Centering::None)));
-			fullscreenButton->SetIgnoreText(true);
-			fullscreenButton->OnClick.Add([](UI::EventParams &e) {
-				g_Config.bFullScreen = !g_Config.bFullScreen;
-				System_ApplyFullscreenState();
-			});
-			fullscreenButton->SetImageIDFunc([]() {
-				return g_Config.bFullScreen ? ImageID("I_RESTORE") : ImageID("I_FULLSCREEN");
-			});
-			fullscreenButton->SetRoundCorners();
-		}
-		rightColumnItems->Add(logo);
-
-		LinearLayout *rightColumnChoices = rightColumnItems;
-		CreateMainButtons(rightColumnChoices, vertical);
-
-		rightColumn->Add(rightColumnItems);
-
-		LinearLayout *columns = new LinearLayout(ORIENT_HORIZONTAL, new LinearLayoutParams(1.0f));
-		columns->Add(leftColumn);
-		columns->Add(rightColumn);
-		root_->Add(columns);
-	}
-
-	if (focusButton) {
-		root_->SetDefaultFocusView(focusButton);
-	} else if (tabHolder_->GetVisibility() != V_GONE) {
-		root_->SetDefaultFocusView(tabHolder_);
-	}
-
-	root_->SetTag("mainroot");
-
-	const UI::Drawable dismissableBackground = screenManager()->getUIContext()->GetTheme().itemDownStyle.background;
-
-	auto CreateDismissableBar = [this, dismissableBackground](std::string_view message, std::string_view action, std::function<void()> onDismiss) {
-		Margins margins(12, 12);
-		UI::LinearLayout *bar = new LinearLayout(ORIENT_HORIZONTAL, new LinearLayoutParams(FILL_PARENT, WRAP_CONTENT, margins));
-		bar->SetPadding(Margins(12, 8, 8, 8));
-
-		UI::Margins textMargins(0, 0);
-		UI::Margins buttonMargins(0, 0);
-		UI::Drawable solid(dismissableBackground);
-		bar->SetBG(solid);
-
-		bar->Add(new TextView(message, FLAG_WRAP_TEXT, false, new LinearLayoutParams(1.0f, UI::Gravity::G_VCENTER, textMargins)));
-		if (!action.empty()) {
-			bar->Add(new Choice(action, new LinearLayoutParams(0.0f, UI::Gravity::G_VCENTER, buttonMargins)))->OnClick.Handle(this, &MainScreen::OnDownloadUpgrade);
-		}
-
-		Choice *dismiss = bar->Add(new Choice("", ImageID("I_CROSS"), new LinearLayoutParams(0.0f, UI::Gravity::G_VCENTER, buttonMargins)));
-		dismiss->OnClick.Add([this, onDismiss](UI::EventParams &e) {
-			onDismiss();
-			RecreateViews();
-		});
-
-		bar->SetRoundCorners();
-		return bar;
+		UpdateUIState(UISTATE_EXIT);
+		System_ExitApp();
 	};
 
-	if (!g_Config.sUpgradeMessage.empty()) {
-		auto di = GetI18NCategory(I18NCat::DIALOG);
-		std::string upgradeMessage(di->T("New version of PPSSPP available"));
-		// The version only really fits in the horizontal layout.
-		upgradeMessage += ": " + g_Config.sUpgradeVersion;
-		UI::LinearLayout *upgradeBar = CreateDismissableBar(upgradeMessage, di->T("Download"), []() {
-			g_Config.DismissUpgrade();
-			g_Config.Save("dismissupgrade");
-		});
+	xmbView_ = new XmbView(&xmbState_, callbacks, sm, GetRequesterToken(), new AnchorLayoutParams(FILL_PARENT, FILL_PARENT));
+	xmbView_->SetStorageState(hasStorageAccess, storageIsTemporary);
+	root_->Add(xmbView_);
 
-		// Slip in at the top.
-		root_->Insert(0, upgradeBar);
-	}
-
-#if PPSSPP_PLATFORM(WINDOWS) && PPSSPP_ARCH(X86)
-	if (cpu_info.OS64bit && !g_Config.bWow64WarningDismissed) {
-		auto di = GetI18NCategory(I18NCat::DIALOG);
-		std::string_view message = di->T("You're running the 32-bit version. Use PPSSPPWindows64.exe instead for best performance.");
-		UI::LinearLayout *upgradeBar = CreateDismissableBar(message, "", [this]() {
-			g_Config.bWow64WarningDismissed = true;
-			g_Config.Save("dismisswow64");
-		});
-		root_->Insert(0, upgradeBar);
-	}
-#endif
+	root_->SetTag("mainroot");
 }
 
 bool MainScreen::key(const KeyInput &key) {
@@ -792,6 +627,13 @@ bool MainScreen::key(const KeyInput &key) {
 				searchChanged_ = true;
 			});
 		}
+	}
+
+	// PPSSPP Classic fork: the XMB gets keys before the framework's
+	// focus handling (there are no focusable views on the XMB shell).
+	// Null on RemoteISOBrowseScreen, which has its own tab UI.
+	if (xmbView_ && xmbView_->HandleKey(key)) {
+		return true;
 	}
 
 	bool retval = UIBaseScreen::key(key);
@@ -817,6 +659,9 @@ void MainScreen::RefreshGamesTab() {
 	const size_t gamesTab = recentTabShown_ ? 1 : 0;
 	if (gamesTab < gameBrowsers_.size()) {
 		gameBrowsers_[gamesTab]->RequestRefresh();
+	}
+	if (xmbView_) {
+		xmbView_->RequestGameRefresh();
 	}
 }
 
@@ -870,6 +715,9 @@ void MainScreen::update() {
 		}
 		for (auto browser : gameBrowsers_) {
 			browser->RequestRefresh();
+		}
+		if (xmbView_) {
+			xmbView_->RequestGameRefresh();
 		}
 	}
 
@@ -1040,14 +888,22 @@ void MainScreen::dialogFinished(const Screen *dialog, DialogResult result) {
 			for (auto browser : gameBrowsers_) {
 				browser->RequestRefresh();
 			}
+			if (xmbView_) {
+				xmbView_->RequestGameRefresh();
+			}
 		} else if (!restoreFocusGamePath_.empty() && UI::IsFocusMovementEnabled()) {
 			// Prevent the background from fading, since we just were displaying it.
 			InstantHighlight(restoreFocusGamePath_);
 
-			// Refocus the game button itself.
-			int tab = tabHolder_->GetCurrentTab();
-			if (tab >= 0 && tab < (int)gameBrowsers_.size()) {
-				gameBrowsers_[tab]->FocusGame(restoreFocusGamePath_);
+			// Refocus the game itself: in the XMB list, or (on
+			// RemoteISOBrowseScreen) in the current tab's browser.
+			if (xmbView_) {
+				xmbView_->FocusGame(restoreFocusGamePath_);
+			} else if (tabHolder_) {
+				int tab = tabHolder_->GetCurrentTab();
+				if (tab >= 0 && tab < (int)gameBrowsers_.size()) {
+					gameBrowsers_[tab]->FocusGame(restoreFocusGamePath_);
+				}
 			}
 
 			// Don't get confused next time.
