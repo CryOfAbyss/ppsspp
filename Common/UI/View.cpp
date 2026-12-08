@@ -220,22 +220,28 @@ void View::DrawFocusOutline(UIContext &dc, float radius) const {
 static constexpr float MENU_SINK = 1.5f;        // UI units (~dp)
 static constexpr float MENU_ANIM_TIME = 0.1f;   // seconds
 
+// The nearest enclosing ChoiceGroup decides whether a view gets the
+// menu treatment. Settings cards are ChoiceGroups too (SettingsPage
+// builds every settings item into one), so a group only confers the
+// treatment when it explicitly opted in as a menu - the pause screen
+// and game-info groups do, and so do the groups the XMB hosts in its
+// settings drill-down, where the cards render flat.
+static bool EnclosingChoiceGroupIsMenuText(const View *view) {
+	for (const ViewGroup *p = view->Parent(); p != nullptr; p = p->Parent()) {
+		if (const ChoiceGroup *group = dynamic_cast<const ChoiceGroup *>(p)) {
+			return group->MenuTextEnabled();
+		}
+	}
+	return false;
+}
+
 bool Clickable::UseMenuText() {
 	if (menuText_) {
 		return true;
 	}
 	if (!menuTextResolved_) {
 		menuTextResolved_ = true;
-		// The nearest enclosing ChoiceGroup decides. Settings cards are
-		// ChoiceGroups too (SettingsPage builds every settings item into
-		// one), so a group only confers the treatment when it explicitly
-		// opted in as a menu - the pause screen and game-info groups do.
-		for (const ViewGroup *p = Parent(); p != nullptr; p = p->Parent()) {
-			if (const ChoiceGroup *group = dynamic_cast<const ChoiceGroup *>(p)) {
-				menuTextAuto_ = group->MenuTextEnabled();
-				break;
-			}
-		}
+		menuTextAuto_ = EnclosingChoiceGroupIsMenuText(this);
 	}
 	return menuTextAuto_;
 }
@@ -790,7 +796,12 @@ void InfoItem::Draw(UIContext &dc) {
 
 	const UI::Style &style = dc.GetTheme().itemStyle;
 
-	dc.FillRoundRect(style.background, bounds_, dc.GetTheme().choiceRoundRadius, roundCorners_);
+	// PPSSPP Classic: no fill inside a menu-opted ChoiceGroup (the
+	// XMB drill-down's flattened settings cards) - text only, like
+	// the group's other rows.
+	if (!EnclosingChoiceGroupIsMenuText(this)) {
+		dc.FillRoundRect(style.background, bounds_, dc.GetTheme().choiceRoundRadius, roundCorners_);
+	}
 	if (HasFocus()) {
 		DrawFocusOutline(dc, dc.GetTheme().choiceRoundRadius);
 	}
@@ -830,9 +841,18 @@ void ItemHeader::Draw(UIContext &dc) {
 	const FontStyle &fontStyle = large_ ? dc.GetTheme().uiFont : dc.GetTheme().uiFontSmall;
 
 	const UI::Style &style = dc.GetTheme().itemStyle;
-	dc.FillRoundRect(style.background, bounds_, dc.GetTheme().choiceRoundRadius, roundCorners_);
+	// PPSSPP Classic: inside a menu-opted ChoiceGroup (the XMB
+	// drill-down's flattened settings cards) the sub-heading is
+	// plain text on the background - no fill. The divider line
+	// directly beneath the heading stays in both looks: every
+	// sub-heading keeps its rule, drawn muted when flat.
+	const bool flat = EnclosingChoiceGroupIsMenuText(this);
+	if (!flat) {
+		dc.FillRoundRect(style.background, bounds_, dc.GetTheme().choiceRoundRadius, roundCorners_);
+	}
 	dc.DrawText(fontStyle, text_, bounds_.x + 12, bounds_.centerY(), style.fgColor, ALIGN_LEFT | ALIGN_VCENTER);
-	dc.Draw()->DrawImageCenterTexel(dc.GetTheme().whiteImage, bounds_.x, bounds_.y2()-2, bounds_.x2(), bounds_.y2(), style.fgColor);
+	uint32_t lineColor = flat ? alphaMul(dc.GetTheme().infoStyle.fgColor, 0.6f) : style.fgColor;
+	dc.Draw()->DrawImageCenterTexel(dc.GetTheme().whiteImage, bounds_.x, bounds_.y2()-2, bounds_.x2(), bounds_.y2(), lineColor);
 }
 
 void ItemHeader::GetContentDimensionsBySpec(const UIContext &dc, MeasureSpec horiz, MeasureSpec vert, float &w, float &h) const {
@@ -993,6 +1013,18 @@ void CheckBox::ClickInternal() {
 	Toggle();
 }
 
+// PPSSPP Classic: a standard checkbox draws as a modern toggle
+// switch ("saklar") instead of the [ ] / [checked] glyphs - see
+// CheckBox::Draw. The switch is wider than the glyph was, so
+// measuring reserves its width (CheckBox::GetContentDimensionsBySpec).
+static float CheckSwitchHeight(float rowHeight) {
+	return std::min(rowHeight * 0.45f, 28.0f);
+}
+
+static float CheckSwitchWidth(float rowHeight) {
+	return CheckSwitchHeight(rowHeight) * 1.85f;
+}
+
 void CheckBox::Draw(UIContext &dc) {
 	Style style = dc.GetTheme().itemStyle;
 	if (!IsEnabled()) {
@@ -1035,19 +1067,53 @@ void CheckBox::Draw(UIContext &dc) {
 
 	DrawBG(dc, style, dc.GetTheme().choiceRoundRadius);
 
-	float imageW, imageH;
-	dc.Draw()->MeasureImage(image, &imageW, &imageH);
-
 	const int paddingX = 12;
-	// Padding right of the checkbox image too.
-	const float availWidth = bounds_.w - paddingX * 2 - imageW - paddingX;
-
 	const Bounds bounds = ContentBounds();
-	if (!text_.empty()) {
-		Bounds textBounds(bounds.x + paddingX, bounds.y, availWidth, bounds.h);
-		dc.DrawTextRectSqueeze(dc.GetTheme().uiFont, text_, textBounds, style.fgColor, ALIGN_VCENTER | FLAG_WRAP_TEXT);
+
+	if (imageID_.isValid()) {
+		// Image mode unchanged: the image itself is the toggle.
+		float imageW, imageH;
+		dc.Draw()->MeasureImage(image, &imageW, &imageH);
+		// Padding right of the image too.
+		const float availWidth = bounds_.w - paddingX * 2 - imageW - paddingX;
+		if (!text_.empty()) {
+			Bounds textBounds(bounds.x + paddingX, bounds.y, availWidth, bounds.h);
+			dc.DrawTextRectSqueeze(dc.GetTheme().uiFont, text_, textBounds, style.fgColor, ALIGN_VCENTER | FLAG_WRAP_TEXT);
+		}
+		dc.Draw()->DrawImage(image, bounds.x2() - paddingX, bounds.centerY(), 1.0f, style.fgColor, ALIGN_RIGHT | ALIGN_VCENTER);
+	} else {
+		// PPSSPP Classic: a standard checkbox draws as a modern
+		// toggle switch (saklar) instead of the [ ] / [checked]
+		// glyphs. Presentation only: Toggled() still reads the same
+		// value and Toggle()/click handling are untouched. The track
+		// takes the theme's focused (accent) background when on and
+		// a muted wash when off; the white knob sits at the end the
+		// state says, and brightens the wash while focused so the
+		// switch itself shows focus even where rows draw no fill.
+		const float switchH = CheckSwitchHeight(bounds.h);
+		const float switchW = CheckSwitchWidth(bounds.h);
+		// Padding right of the switch too.
+		const float availWidth = bounds_.w - paddingX * 2 - switchW - paddingX;
+		if (!text_.empty()) {
+			Bounds textBounds(bounds.x + paddingX, bounds.y, availWidth, bounds.h);
+			dc.DrawTextRectSqueeze(dc.GetTheme().uiFont, text_, textBounds, style.fgColor, ALIGN_VCENTER | FLAG_WRAP_TEXT);
+		}
+		Bounds track(bounds.x2() - paddingX - switchW, bounds.centerY() - switchH * 0.5f, switchW, switchH);
+		const bool on = Toggled();
+		uint32_t trackColor;
+		if (!IsEnabled()) {
+			trackColor = alphaMul(dc.GetTheme().itemDisabledStyle.background.color, 0.6f);
+		} else if (on) {
+			trackColor = (down_ ? dc.GetTheme().itemDownStyle : dc.GetTheme().itemFocusedStyle).background.color;
+		} else {
+			trackColor = alphaMul(dc.GetTheme().infoStyle.fgColor, focused ? 0.55f : 0.38f);
+		}
+		dc.FillRoundRect(Drawable(trackColor), track, switchH * 0.5f);
+		const float knobD = switchH - 6.0f;
+		const float knobX = on ? track.x2() - 3.0f - knobD : track.x + 3.0f;
+		uint32_t knobColor = IsEnabled() ? 0xFFFFFFFF : alphaMul(dc.GetTheme().itemDisabledStyle.fgColor, 0.7f);
+		dc.FillRoundRect(Drawable(knobColor), Bounds(knobX, bounds.centerY() - knobD * 0.5f, knobD, knobD), knobD * 0.5f);
 	}
-	dc.Draw()->DrawImage(image, bounds.x2() - paddingX, bounds.centerY(), 1.0f, style.fgColor, ALIGN_RIGHT | ALIGN_VCENTER);
 	DrawHint(dc, style);
 	dc.SetFontScale(1.0f, 1.0f);
 
@@ -1093,8 +1159,12 @@ void CheckBox::GetContentDimensionsBySpec(const UIContext &dc, MeasureSpec horiz
 		ApplyBoundBySpec(width, horiz);
 	}
 
-	// Padding right of the checkbox image too. Same as in Draw.
-	float availWidth = width - paddingX * 2 - imageW - paddingX;
+	// Padding right of the switch too. Same as in Draw: a standard
+	// checkbox reserves the toggle switch's width, not the old
+	// glyph's. (The row height here is at least ITEM_HEIGHT, which
+	// is what the Draw-side size is computed from.)
+	const float switchW = CheckSwitchWidth(ITEM_HEIGHT);
+	float availWidth = width - paddingX * 2 - switchW - paddingX;
 	if (availWidth <= 0.0f) {
 		// Let it have as much space as it needs.
 		availWidth = MAX_ITEM_SIZE;
@@ -1110,7 +1180,7 @@ void CheckBox::GetContentDimensionsBySpec(const UIContext &dc, MeasureSpec horiz
 	} else {
 		h = std::max(imageH, ITEM_HEIGHT);
 	}
-	w = width > 0.0f ? width : textW + paddingX * 3 + imageW;
+	w = width > 0.0f ? width : textW + paddingX * 3 + switchW;
 }
 
 BitCheckBox::BitCheckBox(uint32_t *bitfield, uint32_t bit, std::string_view text, std::string_view smallText, LayoutParams *layoutParams)
