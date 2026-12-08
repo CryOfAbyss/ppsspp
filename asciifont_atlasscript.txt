@@ -1,8 +1,8 @@
 2048
-# PPSSPP Classic fork: the UI font is Inter (SIL Open Font License 1.1,
-# see font_ui/INTER_LICENSE.txt), replacing Roboto Condensed. This is
+# PPSSPP Classic fork: the UI font is M PLUS 1p (SIL Open Font License
+# 1.1, see font_ui/MPLUS1P_LICENSE.txt), replacing Inter. This is
 # the atlas Android loads for the UI. Same ranges/size/offset as the
-# stock script. To regenerate, place Inter-Regular.ttf (Inter 4.1)
+# stock script. To regenerate, place MPLUS1p-Regular.ttf
 # under font_ui/fonts/ and run build_fontatlas.sh; the prebuilt
 # atlases ship in font_ui/pack.b64 and are unpacked at build time.
-font UBUNTU24 font_ui/fonts/Inter-Regular.ttf UWERS 34 -2
+font UBUNTU24 font_ui/fonts/MPLUS1p-Regular.ttf UWERS 34 -2

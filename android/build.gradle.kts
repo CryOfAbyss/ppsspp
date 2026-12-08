@@ -483,8 +483,8 @@ tasks.register("unpackDualUiAssets") {
 // PPSSPP Classic fork: same treatment for the regenerated UI font
 // atlases (font_ui/pack.b64 in the repo root). The pack contains
 // font_atlas.zim/.meta and asciifont_atlas.zim/.meta, regenerated with
-// the in-repo atlastool from Inter (SIL Open Font License 1.1, see
-// font_ui/INTER_LICENSE.txt) instead of Roboto Condensed; the full
+// the in-repo atlastool from M PLUS 1p (SIL Open Font License 1.1,
+// see font_ui/MPLUS1P_LICENSE.txt) instead of Roboto Condensed; the full
 // atlas keeps its CJK/Hebrew/Thai coverage from open Noto fonts. The
 // entries land in assets/ root, overwriting the stock atlas files in
 // the checkout before the asset merge step, so the APK ships the new

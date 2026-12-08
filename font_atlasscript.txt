@@ -1,14 +1,17 @@
 2048
-# PPSSPP Classic fork: the UI font is Inter (SIL Open Font License 1.1,
-# see font_ui/INTER_LICENSE.txt), replacing Roboto Condensed. The stock
-# script's second line used a maintainer-local Arial Unicode for the
-# remaining scripts; it is replaced here by open Noto fonts (also OFL):
-# Noto Sans CJK JP/SC/KR cover kana, kanji and hangul, Noto Sans Hebrew
-# and Noto Sans Thai cover Hebrew and Thai, and Inter itself covers
-# Greek, Latin Extended-B and Vietnamese. To regenerate, place the font
+# PPSSPP Classic fork: the UI font is M PLUS 1p (SIL Open Font License
+# 1.1, see font_ui/MPLUS1P_LICENSE.txt), a humanist gothic in the
+# spirit of the PS3 XMB's Rodin LATIN (the genuine Sony font is
+# proprietary and is NOT used). It replaced Inter, which had replaced
+# Roboto Condensed. The stock script's second line used a
+# maintainer-local Arial Unicode for the remaining scripts; it is
+# replaced here by open Noto fonts (also OFL): Noto Sans CJK JP/SC/KR
+# cover kana, kanji and hangul, Noto Sans Hebrew and Noto Sans Thai
+# cover Hebrew and Thai, and M PLUS 1p itself covers Greek, Cyrillic,
+# Latin Extended-B and Vietnamese. To regenerate, place the font
 # files under font_ui/fonts/ and run build_fontatlas.sh; the prebuilt
 # atlases ship in font_ui/pack.b64 and are unpacked at build time.
-font UBUNTU24 font_ui/fonts/Inter-Regular.ttf UWERSGeV 34 -2
+font UBUNTU24 font_ui/fonts/MPLUS1p-Regular.ttf UWERSGeV 34 -2
 font UBUNTU24 font_ui/fonts/NotoSansCJKjp-Regular.otf hkc 30 0
 font UBUNTU24 font_ui/fonts/NotoSansCJKsc-Regular.otf c 30 0
 font UBUNTU24 font_ui/fonts/NotoSansCJKkr-Regular.otf K 30 0
