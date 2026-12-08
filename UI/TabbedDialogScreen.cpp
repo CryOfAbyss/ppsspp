@@ -89,7 +89,10 @@ void UITabbedBaseDialogScreen::CreateViews() {
 			tabHolderFlags |= TabHolderFlags::VerticalShowIcons;
 		}
 		tabHolder_ = new TabHolder(ORIENT_VERTICAL, 300, tabHolderFlags, nullptr, nullptr);
-		tabHolder_->SetPadding(UI::Margins(12, 0, 0, 0));
+		// PPSSPP Classic: floating glass layout - pad the whole holder so
+		// the sidebar strip and the content float with a visible gap of
+		// background on every side instead of running edge to edge.
+		tabHolder_->SetPadding(UI::Margins(16, 12, 16, 12));
 		CreateExtraButtons(tabHolder_->Container(), 10);
 		tabHolder_->AddBack(this);
 		root_ = tabHolder_;

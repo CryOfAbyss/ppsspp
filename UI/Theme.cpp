@@ -44,10 +44,10 @@ struct ThemeInfo {
 	// alpha so panels read as glass over the static background.
 	uint32_t uItemStyleFg = 0xFFF6F1EE;
 	uint32_t uItemStyleBg = 0xD94A2916;
-	uint32_t uItemFocusedStyleFg = 0xFF331B0C;
-	uint32_t uItemFocusedStyleBg = 0xFFE3B48F;
-	uint32_t uItemDownStyleFg = 0xFF331B0C;
-	uint32_t uItemDownStyleBg = 0xFFC29672;
+	uint32_t uItemFocusedStyleFg = 0xFFF6F1EE;
+	uint32_t uItemFocusedStyleBg = 0xB3E3B48F;
+	uint32_t uItemDownStyleFg = 0xFFF6F1EE;
+	uint32_t uItemDownStyleBg = 0xD9E3B48F;
 	uint32_t uItemDisabledStyleFg = 0x80A89387;
 	uint32_t uItemDisabledStyleBg = 0x804A2916;
 

@@ -162,7 +162,10 @@ void SettingsPagesDialogScreen::CreateSettingsTabContents(int settingsTab, UI::L
 	for (int index : path) {
 		pageKey += "/" + std::to_string(index);
 	}
-	ScrollView *scroll = parent->Add(new ScrollView(ORIENT_VERTICAL, new LinearLayoutParams(FILL_PARENT, FILL_PARENT, 1.0f)));
+	// PPSSPP Classic: floating glass layout - the settings cards keep a
+	// gap from the content area's edges, so they float over the
+	// background instead of running edge to edge.
+	ScrollView *scroll = parent->Add(new ScrollView(ORIENT_VERTICAL, new LinearLayoutParams(FILL_PARENT, FILL_PARENT, 1.0f, Gravity::G_TOPLEFT, Margins(12, 0, 12, 12))));
 	// Search results get their own tag, so their scroll position isn't restored onto the page when leaving them.
 	scroll->SetTag(searchText_.empty() ? pageKey : pageKey + "/search");
 	LinearLayout *contents = scroll->Add(new ChoiceGroupList());
@@ -851,6 +854,9 @@ void SettingsPagesDialogScreen::CreateViews() {
 
 		LinearLayout *contents = new LinearLayout(ORIENT_VERTICAL, new LayoutParams(FILL_PARENT, FILL_PARENT));
 		contents->SetSpacing(0.0f);
+		// PPSSPP Classic: floating glass layout, stacked mode - inset the
+		// page from the screen edges like the tabbed layout does.
+		contents->SetPadding(Margins(12, 8, 12, 8));
 		root_ = contents;
 		CreateSettingsTabContents(stackRootTab_, contents);
 		viewsCreated_ = true;
