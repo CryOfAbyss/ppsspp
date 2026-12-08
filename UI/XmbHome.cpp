@@ -882,7 +882,7 @@ void XmbView::DrawHeader(UIContext &dc) {
 void XmbView::DrawCategoryBar(UIContext &dc, double now) {
 	const UI::Theme &theme = dc.GetTheme();
 	auto mm = GetI18NCategory(I18NCat::MAINMENU);
-	const char *labels[XMB_CATEGORY_COUNT] = {
+	const std::string_view labels[XMB_CATEGORY_COUNT] = {
 		mm->T("Recent"),
 		mm->T("Games"),
 		"Telusuri",
