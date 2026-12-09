@@ -531,11 +531,16 @@ void XmbView::BuildGameRowsFromListing() {
 		}
 	}
 
-	// Archives (zip/rar/7z/pkg/...) are intentionally NOT listed here:
-	// the XMB game list shows only directly bootable games (fork decision).
-	// Stock GameBrowser lists archives separately as installables; in the
-	// XMB they were indistinguishable from real games, which confused users.
-	// Installing from an archive remains available in the stock browser.
+	fileInfo.clear();
+	gamesPath_.GetListing(fileInfo, "zip:rar:r00:r01:7z:pkg:");
+	for (auto &fi : fileInfo) {
+		if (!fi.isDirectory) {
+			Row row;
+			row.kind = Row::Kind::Game;
+			row.gamePath = fi.fullName;
+			rows.push_back(row);
+		}
+	}
 
 	bool anyGames = false;
 	for (const auto &row : rows) {
