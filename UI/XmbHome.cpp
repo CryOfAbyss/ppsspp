@@ -950,7 +950,7 @@ void XmbView::RebuildSearchResults() {
 
 	if (matches.empty()) {
 		auto se = GetI18NCategory(I18NCat::SEARCH);
-		std::string message = se->T("No settings matched '%1'");
+		std::string message(se->T("No settings matched '%1'"));
 		ReplaceAll(message, "%1", query);
 		searchResults_->Add(new UI::TextView(message, new UI::LinearLayoutParams(UI::Margins(20, 5))));
 		return;
