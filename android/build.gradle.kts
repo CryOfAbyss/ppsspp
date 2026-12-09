@@ -162,6 +162,18 @@ android {
 			versionCode = (project.property("ANDROID_VERSION_CODE") as String).toInt()
 			versionName = project.property("ANDROID_VERSION_NAME") as String
 		}
+		// PPSSPP Classic fork: this fork ships under its OWN release
+		// version, not the upstream git-describe string computed above
+		// (versionname.txt / versioncode.txt still carry the git values
+		// for anything that reads them, and the native PPSSPP_GIT_VERSION
+		// string is untouched). Scheme: versionName is "MAJOR.MINOR" and
+		// versionCode = MAJOR*100 + MINOR (1.1 -> 101, 1.2 -> 102,
+		// 2.0 -> 200). The versionCode history restarts with this scheme
+		// because the applicationId changed to
+		// com.cryofabyssteam.ppsspp in the same release - version codes
+		// only ever compete within a single package name.
+		versionName = "1.1"
+		versionCode = 101
 	}
 	buildTypes {
 		getByName("debug") {
