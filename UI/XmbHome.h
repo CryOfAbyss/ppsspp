@@ -16,7 +16,10 @@
 //     recedes (slides left, dims, stays tappable) while the entered
 //     page's real setting items (built by the stock page builders and
 //     CreateSettingViews, i.e. the stock editors) slide in from the
-//     right with a slight rise.
+//     right with a slight rise,
+//   * in Terbaru only: the selected game's PIC1 as the fullscreen
+//     background, entering with a blur-in over the stock background
+//     and blurring back out when the selection or category leaves it.
 // All slide animations are soft eased slides of ~280 ms, no bounce,
 // matching the Dolphin fork's XMB feel.
 
@@ -180,6 +183,9 @@ private:
 	float RowPitch(int category) const;
 	Bounds SettingsPanelBounds() const;
 
+	void DrawPic1Background(UIContext &dc, double now);
+	float Pic1BgProgress(double now) const;
+	void SetPic1BgTarget(float to, double now);
 	void DrawHeader(UIContext &dc);
 	void DrawCategoryBar(UIContext &dc, double now);
 	void DrawList(UIContext &dc, double now);
@@ -222,6 +228,16 @@ private:
 	float drillAnimFrom_ = 0.0f;
 	float drillAnimTo_ = 0.0f;
 	double lastUpdateTime_ = 0.0;
+
+	// Terbaru PIC1 background state. pic1BgPath_ is the game whose
+	// PIC1 is on screen (entering, fully in, or leaving); the eased
+	// progress tweens between pic1BgFrom_ and pic1BgTo_ (each 0 or 1)
+	// over kPic1AnimSeconds, starting at pic1BgAnimStart_. Empty path
+	// = the stock background alone.
+	Path pic1BgPath_;
+	double pic1BgAnimStart_ = 0.0;
+	float pic1BgFrom_ = 0.0f;
+	float pic1BgTo_ = 0.0f;
 
 	// Press-and-hold detection (tap = activate, hold = game info),
 	// shared by touch and keys.

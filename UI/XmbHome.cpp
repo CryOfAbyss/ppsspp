@@ -16,6 +16,11 @@
 //   UI/Settings/MainSettingsPages.h, views by CreateSettingViews, so the
 //   rows and their editors ARE the stock ones. Link rows open their
 //   target page as a deeper drill level.
+// * Terbaru's background is the selected game's PIC1 (from
+//   GameInfoCache, the same texture the stock game-info screen uses),
+//   drawn fullscreen by DrawPic1Background under everything else the
+//   view draws. The blur-in is a 9-tap offset blur over the cached
+//   texture - no render targets, no per-frame decode.
 
 #include "ppsspp_config.h"
 
@@ -55,6 +60,8 @@
 namespace {
 
 constexpr float kAnimSeconds = 0.28f;
+constexpr float kPic1AnimSeconds = 0.45f;  // Terbaru PIC1 blur-in/out duration.
+constexpr float kPic1MaxBlur = 9.0f;       // Offset-blur radius (dp) at progress 0.
 constexpr float kRowH = 92.0f;
 constexpr float kCoverW = 120.0f;
 constexpr float kCoverH = 67.0f;
@@ -1247,6 +1254,10 @@ void XmbView::Measure(const UIContext &dc, UI::MeasureSpec horiz, UI::MeasureSpe
 
 void XmbView::Draw(UIContext &dc) {
 	double now = time_now_d();
+	// The Terbaru PIC1 background goes under everything else the
+	// view draws (it covers the stock animated background, which a
+	// separate BackgroundScreen painted underneath this screen).
+	DrawPic1Background(dc, now);
 	DrawHeader(dc);
 	DrawCategoryBar(dc, now);
 	DrawList(dc, now);
@@ -1260,6 +1271,152 @@ void XmbView::Draw(UIContext &dc) {
 	// The settings items column (a real view subtree) draws on top.
 	// It was measured at its panel size in Measure(), above.
 	UI::AnchorLayout::Draw(dc);
+}
+
+float XmbView::Pic1BgProgress(double now) const {
+	if (pic1BgAnimStart_ <= 0.0) {
+		return pic1BgTo_;
+	}
+	float t = (float)((now - pic1BgAnimStart_) / kPic1AnimSeconds);
+	if (t >= 1.0f) {
+		return pic1BgTo_;
+	}
+	if (t <= 0.0f) {
+		return pic1BgFrom_;
+	}
+	return pic1BgFrom_ + (pic1BgTo_ - pic1BgFrom_) * EaseOutCubic(t);
+}
+
+void XmbView::SetPic1BgTarget(float to, double now) {
+	pic1BgFrom_ = Pic1BgProgress(now);
+	pic1BgTo_ = to;
+	pic1BgAnimStart_ = now;
+}
+
+// Terbaru only: while a game row is selected there, its PIC1 is the
+// fullscreen background. It enters blurred and sharpens as it fades
+// in (and blurs back out on the way away), over the stock background
+// the BackgroundScreen paints underneath this screen - which is what
+// shows again whenever no PIC1 is on screen: another category, no
+// game selected, a game without a PIC1, or one still loading.
+void XmbView::DrawPic1Background(UIContext &dc, double now) {
+	// What should be on screen: the selected game of Terbaru, and
+	// nothing in any other category.
+	Path desired;
+	if (state_->category == (int)XmbCategory::Recent) {
+		int sel = state_->rowSel[(int)XmbCategory::Recent];
+		const std::vector<Row> &recent = rows_[(int)XmbCategory::Recent];
+		if (sel >= 0 && sel < (int)recent.size() && recent[sel].kind == Row::Kind::Game) {
+			desired = recent[sel].gamePath;
+		}
+	}
+
+	// Ask the cache for the desired game's PIC1 every frame while
+	// it is the selection (the DrawGameRow pattern): this queues the
+	// load and creates the texture from the cached data when it
+	// lands. A game with no PIC1 never gets a texture, so its
+	// selection simply keeps the stock background.
+	Draw::Texture *desiredTex = nullptr;
+	if (!desired.empty()) {
+		std::shared_ptr<GameInfo> ginfo = g_gameInfoCache->GetInfo(dc.GetDrawContext(), desired, GameInfoFlags::PIC1);
+		if (ginfo && ginfo->pic1.texture) {
+			desiredTex = ginfo->pic1.texture;
+		}
+	}
+
+	float progress = Pic1BgProgress(now);
+	if (desired != pic1BgPath_) {
+		if (!pic1BgPath_.empty() && progress > 0.0f) {
+			// A PIC1 is on screen that should not be anymore: blur
+			// it back out first; the new game is adopted below once
+			// the old one is gone.
+			if (pic1BgTo_ != 0.0f) {
+				SetPic1BgTarget(0.0f, now);
+				progress = Pic1BgProgress(now);
+			}
+		} else {
+			pic1BgPath_ = desired;
+			progress = Pic1BgProgress(now);
+		}
+	}
+	if (!pic1BgPath_.empty() && pic1BgPath_ == desired) {
+		if (desiredTex) {
+			if (pic1BgTo_ != 1.0f) {
+				SetPic1BgTarget(1.0f, now);
+				progress = Pic1BgProgress(now);
+			}
+		} else if (pic1BgTo_ != 0.0f && progress > 0.0f) {
+			// The texture went away mid-display (cache purge):
+			// leave the same way it came in.
+			SetPic1BgTarget(0.0f, now);
+			progress = Pic1BgProgress(now);
+		}
+	}
+	if (pic1BgPath_.empty() || progress <= 0.001f) {
+		return;
+	}
+
+	// The texture of whatever is on screen - during a blur-out that
+	// is the previous game, not the desired one.
+	Draw::Texture *tex = desiredTex;
+	if (pic1BgPath_ != desired) {
+		tex = nullptr;
+		std::shared_ptr<GameInfo> ginfo = g_gameInfoCache->GetInfo(dc.GetDrawContext(), pic1BgPath_, GameInfoFlags::PIC1);
+		if (ginfo && ginfo->pic1.texture) {
+			tex = ginfo->pic1.texture;
+		}
+	}
+	if (!tex) {
+		return;
+	}
+
+	// Fullscreen cover-crop, the stock DrawBackgroundTexture
+	// geometry (UI/Background.cpp): stretch a little when the
+	// aspect is close, crop the rest. Edge to edge.
+	const Bounds screenBounds = dc.GetBounds();
+	float imageW = screenBounds.w;
+	float imageH = screenBounds.h;
+	float imageAspect = (float)tex->Width() / (float)tex->Height();
+	float squash = imageAspect / screenBounds.AspectRatio();
+	if (squash >= 0.6f && squash < 1.7f) {
+		imageAspect = screenBounds.AspectRatio();
+	}
+	if (imageAspect > screenBounds.AspectRatio()) {
+		imageW = screenBounds.h * imageAspect;
+	} else {
+		imageH = screenBounds.w / imageAspect;
+	}
+	Bounds imageBounds = Bounds::FromCenterWH(screenBounds.centerX(), screenBounds.centerY(), imageW, imageH);
+
+	// The blur: a 9-tap offset blur over the cached texture, radius
+	// (1 - progress) * kPic1MaxBlur, alpha = progress; at rest
+	// (progress 1) it collapses to a single sharp pass. The colour
+	// carries the stock dimming - DrawBackgroundTexture multiplies
+	// by 0xC0 - so the rows, the selected name's glow and the rest
+	// of the chrome stay readable over the art. While blurred, the
+	// image is inflated by the radius so the offset taps never
+	// uncover an edge.
+	float blur = (1.0f - progress) * kPic1MaxBlur;
+	dc.Draw()->Flush();
+	dc.GetDrawContext()->BindTexture(0, tex);
+	if (blur < 0.5f) {
+		dc.Draw()->DrawTexRect(imageBounds, 0.0f, 0.0f, 1.0f, 1.0f, ScaleAlpha(0xFFC0C0C0, progress));
+	} else {
+		Bounds tapBounds(imageBounds.x - blur, imageBounds.y - blur, imageBounds.w + blur * 2.0f, imageBounds.h + blur * 2.0f);
+		static const float taps[9][2] = {
+			{ 0.0f, 0.0f }, { 1.0f, 0.0f }, { -1.0f, 0.0f }, { 0.0f, 1.0f }, { 0.0f, -1.0f },
+			{ 0.7f, 0.7f }, { -0.7f, 0.7f }, { 0.7f, -0.7f }, { -0.7f, -0.7f },
+		};
+		uint32_t tapColor = ScaleAlpha(0xFFC0C0C0, progress / 9.0f);
+		for (const auto &tap : taps) {
+			Bounds b = tapBounds;
+			b.x += tap[0] * blur;
+			b.y += tap[1] * blur;
+			dc.Draw()->DrawTexRect(b, 0.0f, 0.0f, 1.0f, 1.0f, tapColor);
+		}
+	}
+	dc.Draw()->Flush();
+	dc.RebindTexture();
 }
 
 void XmbView::DrawHeader(UIContext &dc) {
