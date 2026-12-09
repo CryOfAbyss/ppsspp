@@ -202,7 +202,19 @@ XmbView::XmbView(XmbHomeState *state, XmbHomeCallbacks callbacks, ScreenManager 
 	};
 
 	gamesPath_.SetUserAgent(StringFromFormat("PPSSPP/%s", PPSSPP_GIT_VERSION));
-	gamesPath_.SetPath(Path(g_Config.currentDirectory));
+	// Fresh profiles have no stored browse folder: currentDirectory is
+	// then empty, or still the memstick root itself (the folder the
+	// first-run grant asks for), which holds no games directly. Fall
+	// back to the memstick's PSP/GAME folder - where the tested builds
+	// ended up once the user had browsed there - and store it, so the
+	// footer and later starts agree. A folder the user actually picked
+	// in Telusuri is neither empty nor the root, so it is untouched.
+	Path initialGamesPath = Path(g_Config.currentDirectory);
+	if (initialGamesPath.empty() || initialGamesPath == g_Config.memStickDirectory) {
+		initialGamesPath = GetSysDirectory(DIRECTORY_GAME);
+		g_Config.currentDirectory = initialGamesPath;
+	}
+	gamesPath_.SetPath(initialGamesPath);
 
 	// The settings items column. Positioned by Layout() from the drill
 	// animation; hidden until a settings page is entered.
