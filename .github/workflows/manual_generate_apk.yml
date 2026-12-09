@@ -8,7 +8,7 @@ on:
         description: 'Build Variant'
         required: true
         default: 'NormalOptimized'
-        options: 
+        options:
         - NormalOptimized
         - NormalDebug
         - VROptimized
@@ -39,17 +39,17 @@ jobs:
           # TODO: should try to fetch tags from whereever this repo was forked from before fetching from official repo
           git remote add upstream https://github.com/hrydgard/ppsspp.git # fetching from official repo as a fallback
           git fetch --deepen=15000 --no-recurse-submodules --tags --force upstream || exit 0
-        
+
       - name: Setup JDK
         uses: actions/setup-java@v6.3.0
         with:
           distribution: 'temurin'
           java-version: '17'
           cache: 'gradle'
-        
+
       #- name: Setup SDK # gradlew will install SDK automatically, thus this step not needed
       #  uses: android-actions/setup-android@v3
-          
+
       #- name: Setup NDK # gradle will install NDK (side by side) automatically, thus explictly seting up NDK here will cause not enough storage issue when building debug variant
       #  uses: nttld/setup-ndk@v1
       #  with:
@@ -60,13 +60,29 @@ jobs:
         run: |
           echo "count=${{steps.valid-tags.outputs.count}}"
           gradle --quiet androidGitVersion
-      
+
+      - name: Decode private signing keystore (optional)
+        env:
+          KEYSTORE_B64: ${{ secrets.PPSSPP_SIGNING_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/ppsspp-release.keystore"
+            echo "PPSSPP_SIGNING_KEYSTORE=$RUNNER_TEMP/ppsspp-release.keystore" >> "$GITHUB_ENV"
+            echo "Private signing: keystore decoded."
+          else
+            echo "Private signing secret not set - this build will use the debug keystore."
+          fi
+
       - name: Assemble APK
+        env:
+          PPSSPP_SIGNING_STORE_PASS: ${{ secrets.PPSSPP_SIGNING_STORE_PASS }}
+          PPSSPP_SIGNING_KEY_ALIAS: ${{ secrets.PPSSPP_SIGNING_KEY_ALIAS }}
+          PPSSPP_SIGNING_KEY_PASS: ${{ secrets.PPSSPP_SIGNING_KEY_PASS }}
         run: ./gradlew assemble${{ github.event.inputs.buildVariant }} --stacktrace
-      
+
       #- name: Gradle Test
       #  run: bash ./gradlew test${{ github.event.inputs.buildVariant }}UnitTest --stacktrace
-      
+
       - name: Package build
         run: |
           find . -name "*.apk"
