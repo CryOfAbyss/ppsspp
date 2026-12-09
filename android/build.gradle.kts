@@ -92,11 +92,34 @@ android {
 	flavorDimensions.add("variant")
 	namespace = "org.ppsspp.ppsspp"
 	signingConfigs {
+		// PPSSPP Classic fork: private release signing. When the
+		// PPSSPP_SIGNING_KEYSTORE environment variable points at a
+		// keystore (the GitHub Actions workflow sets it, together with
+		// the password variables, from repository secrets), the debug
+		// and optimized configs sign with that private keystore. When
+		// the variable is absent, both fall back to the committed
+		// debug.keystore, exactly as before - builds keep working
+		// unchanged until the signing secrets are set up.
+		val privateKeystore = System.getenv("PPSSPP_SIGNING_KEYSTORE")?.takeIf { it.isNotBlank() }
 		getByName("debug") {
-			storeFile = file("debug.keystore")
+			if (privateKeystore != null) {
+				storeFile = file(privateKeystore)
+				storePassword = System.getenv("PPSSPP_SIGNING_STORE_PASS")
+				keyAlias = System.getenv("PPSSPP_SIGNING_KEY_ALIAS")
+				keyPassword = System.getenv("PPSSPP_SIGNING_KEY_PASS")
+			} else {
+				storeFile = file("debug.keystore")
+			}
 		}
 		create("optimized") {
-			storeFile = file("debug.keystore")
+			if (privateKeystore != null) {
+				storeFile = file(privateKeystore)
+				storePassword = System.getenv("PPSSPP_SIGNING_STORE_PASS")
+				keyAlias = System.getenv("PPSSPP_SIGNING_KEY_ALIAS")
+				keyPassword = System.getenv("PPSSPP_SIGNING_KEY_PASS")
+			} else {
+				storeFile = file("debug.keystore")
+			}
 		}
 		if (project.hasProperty("RELEASE_STORE_FILE")) {
 			create("release") {
