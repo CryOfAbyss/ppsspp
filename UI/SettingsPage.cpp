@@ -51,6 +51,11 @@ SettingItem &SettingsPage::Add(SettingType type, SettingText text) {
 	return item;
 }
 
+SettingItem &SettingsPage::AddItem(const SettingItem &item) {
+	items_.push_back(item);
+	return items_.back();
+}
+
 SettingItem &SettingsPage::Header(SettingText text) {
 	return Add(SettingType::Header, text);
 }

@@ -52,6 +52,7 @@ struct XmbHomeState {
 	int rowSel[XMB_CATEGORY_COUNT] = {0, 0, 0, 0, 0};
 	int settingsPage = -1;  // Drilled-into settings page index, -1 = pages list.
 	bool settingsTouched = false;  // A settings page was built; save config when the view dies.
+	std::string searchQuery;  // The Cari drill's current query, kept here so it survives view recreation.
 };
 
 // Everything the XMB needs from the screen that hosts it. Implemented
@@ -154,6 +155,16 @@ private:
 	void PushSettingsPage(std::function<void(SettingsPage *)> build, I18NCat cat, const std::string &title);
 	void RebuildSettingsViews();
 	void ClearSettingsViews();
+	void FlattenSettingsViews(UI::ViewGroup *root);
+
+	// The Cari drill (REQ 14): an XMB-native search page. While it is
+	// open, settingsPage holds kSearchPageIndex, so IsDrilled() and
+	// every drill behaviour (recession, divider, inactive exit door)
+	// apply unchanged; the full settings screen is never opened.
+	void EnterSearchPage(bool instant = false);
+	void BuildSearchViews();
+	void RebuildSearchResults();
+	bool InSearchDrill() const { return state_->settingsPage == kSearchPageIndex; }
 
 	// Layout helpers (dp units, matching the approved illustrations).
 	float BarCenterY() const;
@@ -274,4 +285,12 @@ private:
 	SystemPageState systemState_;
 	bool systemStateRead_ = false;
 	bool settingsViewsBuilt_ = false;
+
+	// The Cari drill's search bar and results container. They are
+	// children of settingsContents_, so they die with it;
+	// ClearSettingsViews nulls these pointers.
+	static constexpr int kSearchPageIndex = 1000;
+	UI::TextEdit *searchField_ = nullptr;
+	UI::ViewGroup *searchResults_ = nullptr;
+	bool searchKeyboardForced_ = false;
 };

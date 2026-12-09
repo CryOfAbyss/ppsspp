@@ -224,6 +224,10 @@ public:
 	I18NCat DefaultCat() const { return defaultCat_; }
 	SettingsPageHost *Host() const { return host_; }
 	const std::deque<SettingItem> &Items() const { return items_; }
+	// Appends an already-built item. Search results use this to create
+	// a single item's view (via CreateSettingViews on a page holding
+	// just that item) without rebuilding the page it came from.
+	SettingItem &AddItem(const SettingItem &item);
 
 private:
 	SettingItem &Add(SettingType type, SettingText text);

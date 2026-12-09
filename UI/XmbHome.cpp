@@ -35,6 +35,7 @@
 #include "Common/Render/DrawBuffer.h"
 #include "Common/StringUtils.h"
 #include "Common/System/OSD.h"
+#include "Common/System/Request.h"
 #include "Common/System/System.h"
 #include "Common/TimeUtil.h"
 #include "Common/UI/Context.h"
@@ -128,6 +129,17 @@ void DrawThickLine(UIContext &dc, float x1, float y1, float x2, float y2, float 
 	draw->V(x2 + nx, y2 + ny, 0.0f, color, um, vm);
 }
 
+// The stock settings search's match rule (SettingsPagesDialogScreen's
+// SettingTextMatches): a setting matches when the query appears in
+// its translated text or in the English original, so a search works
+// in either language.
+bool SearchTextMatches(const SettingText &text, I18NCat pageCat, std::string_view query) {
+	if (text.empty()) {
+		return false;
+	}
+	return containsNoCase(text.Translate(pageCat), query) || containsNoCase(text.English(), query);
+}
+
 // The fork's UI is Indonesian-first; the header date uses Indonesian
 // day/month names like the approved illustration.
 const char *const kDayNames[] = {"Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"};
@@ -193,7 +205,12 @@ XmbView::XmbView(XmbHomeState *state, XmbHomeCallbacks callbacks, ScreenManager 
 	settingsScroll_->Add(settingsContents_);
 
 	catAnimFrom_ = (float)state_->category;
-	if (state_->settingsPage >= 0 && state_->category == (int)XmbCategory::Settings) {
+	if (state_->category == (int)XmbCategory::Settings && InSearchDrill()) {
+		// Recreated inside the Cari drill (rotation, returning from a
+		// full-screen editor a result opened): rebuild it in place,
+		// query and results intact - the query lives in the state.
+		EnterSearchPage(true);
+	} else if (state_->settingsPage >= 0 && state_->category == (int)XmbCategory::Settings) {
 		// Recreated while drilled (rotation, returning from a popup):
 		// rebuild the page in place, without animating.
 		EnterSettingsPage(state_->settingsPage, true);
@@ -596,9 +613,11 @@ void XmbView::ActivateRow(int category, int index, bool infoButton) {
 
 	switch (row.id) {
 	case ACT_SEARCH_SETTINGS:
-		if (callbacks_.openSettingsScreen) {
-			callbacks_.openSettingsScreen();
-		}
+		// Cari never leaves the XMB (REQ 14): it drills in place like
+		// a settings page, with its own search bar and results. The
+		// full settings screen - a duplicate of this very list - is
+		// no longer opened from here.
+		EnterSearchPage();
 		break;
 	case ACT_DOWNLOAD_GAME:
 		if (callbacks_.downloadGame) {
@@ -743,6 +762,26 @@ void XmbView::ExitSettingsPage() {
 		RebuildSettingsViews();
 		return;
 	}
+	if (pageStack_.size() == 1 && InSearchDrill()) {
+		// Back out of a page a search result's Link opened: the Cari
+		// drill is the base (it has no pageStack_ entry of its own),
+		// so rebuild it - query and results intact, since the query
+		// lives in the shared state.
+		ClearSettingsViews();
+		pageStack_.pop_back();
+		BuildSearchViews();
+		return;
+	}
+	if (InSearchDrill()) {
+		// Leaving Cari for the pages list: the next entry starts with
+		// a fresh field, and the forced device keyboard drops here
+		// (Update's tracking would catch it a frame later anyway).
+		state_->searchQuery.clear();
+		if (searchKeyboardForced_) {
+			System_SetSoftKeyboardForced(false, false);
+			searchKeyboardForced_ = false;
+		}
+	}
 	ClearSettingsViews();
 	pageStack_.clear();
 	state_->settingsPage = -1;
@@ -762,6 +801,186 @@ void XmbView::PushSettingsPage(std::function<void(SettingsPage *)> build, I18NCa
 	RebuildSettingsViews();
 }
 
+// ---------------------------------------------------------------------------
+// The Cari drill (REQ 14): an XMB-native search page. It drills exactly
+// like a settings page - the pages column recedes with "Cari >" marked,
+// the divider appears, the items column holds a search bar over a
+// results area - and it never opens the full settings screen, which
+// duplicates this whole list.
+// ---------------------------------------------------------------------------
+
+void XmbView::EnterSearchPage(bool instant) {
+	if (!systemStateRead_) {
+		// The index covers the General and System pages too, whose
+		// builders read this state.
+		ReadSystemPageState(&systemState_);
+		systemStateRead_ = true;
+	}
+	ClearSettingsViews();
+	pageStack_.clear();
+	state_->settingsPage = kSearchPageIndex;
+	state_->settingsTouched = true;
+	BuildSearchViews();
+	settingsScroll_->SetVisibility(UI::V_VISIBLE);
+	double now = time_now_d();
+	drillAnimFrom_ = instant ? 1.0f : TweenValue(drillAnimFrom_, drillAnimTo_, drillAnimStart_, now);
+	drillAnimTo_ = 1.0f;
+	drillAnimStart_ = instant ? 0.0 : now;
+}
+
+void XmbView::BuildSearchViews() {
+	// The search bar is built once per entry and never rebuilt while
+	// typing: the stock search's live-rebuild pattern
+	// (SettingsPagesDialogScreen::RefreshCurrentTabContents) exists
+	// because recreating the field would destroy its focus and the
+	// device keyboard with it. Only the results below it rebuild,
+	// per keystroke.
+	auto se = GetI18NCategory(I18NCat::SEARCH);
+	searchField_ = settingsContents_->Add(new UI::TextEdit(state_->searchQuery, se->T("Find settings"), se->T("Find settings"),
+		new UI::LinearLayoutParams(UI::FILL_PARENT, UI::ITEM_HEIGHT)));
+	searchField_->SetMaxLen(64);
+	searchField_->OnTextChange.Add([this](UI::EventParams &) {
+		state_->searchQuery = searchField_->GetText();
+		RebuildSearchResults();
+	});
+	searchResults_ = settingsContents_->Add(new UI::LinearLayout(ORIENT_VERTICAL,
+		new UI::LinearLayoutParams(UI::FILL_PARENT, UI::WRAP_CONTENT)));
+	RebuildSearchResults();
+	settingsViewsBuilt_ = true;
+	focusPending_ = true;
+}
+
+void XmbView::RebuildSearchResults() {
+	if (!searchResults_) {
+		return;
+	}
+	searchResults_->Clear();
+
+	// The query as typed, stripped the way the stock search strips
+	// it when applying. While it's empty, the results area stays
+	// empty: results only appear once typing starts.
+	std::string query(StripSpaces(state_->searchQuery));
+	if (query.empty()) {
+		return;
+	}
+
+	// The searchable set: the same stock page builders the settings
+	// screen's tabs use - the XMB's seven pages, plus General and
+	// Tools, which have no row in the XMB's pages list and used to be
+	// reachable only through the full settings screen Cari must no
+	// longer open. VR is skipped, like the stock screen skips it on
+	// non-VR devices.
+	struct SearchPageDef {
+		I18NCat cat;
+		std::function<void(SettingsPage *)> build;
+	};
+	std::vector<SearchPageDef> defs;
+	for (const SettingsPageDef &def : pageDefs_) {
+		defs.push_back(SearchPageDef{ def.pageCat, def.build });
+	}
+	defs.push_back(SearchPageDef{ I18NCat::SYSTEM, [this](SettingsPage *p) { BuildGeneralSettings(p, &systemState_); } });
+	defs.push_back(SearchPageDef{ I18NCat::MAINSETTINGS, [](SettingsPage *p) { BuildToolsSettings(p); } });
+
+	struct Match {
+		std::string name;    // The shown (translated) label.
+		bool prefix = false; // The name starts with the query.
+		SettingItem item;    // A copy; its view is created from it below.
+		I18NCat pageCat = I18NCat::NONE;
+	};
+	std::vector<Match> matches;
+	for (const SearchPageDef &def : defs) {
+		SettingsPage model(def.cat, this);
+		def.build(&model);
+		// A matching section header shows its whole section, like
+		// the stock search.
+		bool sectionMatches = false;
+		for (const SettingItem &item : model.Items()) {
+			if (item.type == SettingType::Header) {
+				sectionMatches = SearchTextMatches(item.text, def.cat, query);
+				continue;
+			}
+			if (item.type == SettingType::Description || !item.visible) {
+				continue;
+			}
+			// RestoreDefaults is left out: its click handler restores
+			// the whole page it was collected from, which a lone
+			// result row cannot honestly promise.
+			if (item.restoresDefaults) {
+				continue;
+			}
+			bool isMatch = sectionMatches || SearchTextMatches(item.text, def.cat, query) ||
+				(!item.hint.empty() && SearchTextMatches(item.hint, def.cat, query));
+			if (!isMatch) {
+				continue;
+			}
+			Match match;
+			match.name = !item.searchLabel.empty() ? item.searchLabel : std::string(item.text.Translate(def.cat));
+			if (match.name.empty()) {
+				continue;
+			}
+			match.prefix = startsWithNoCase(match.name, query) || startsWithNoCase(item.text.English(), query);
+			match.item = item;
+			match.pageCat = def.cat;
+			matches.push_back(std::move(match));
+		}
+	}
+
+	// Prefix matches first ("sesuai huruf pertama dulu"), then the
+	// other contains-matches; alphabetical within each group.
+	auto lower = [](const std::string &s) {
+		std::string out = s;
+		for (char &c : out) {
+			c = (char)std::tolower((unsigned char)c);
+		}
+		return out;
+	};
+	std::stable_sort(matches.begin(), matches.end(), [&](const Match &a, const Match &b) {
+		if (a.prefix != b.prefix) {
+			return a.prefix;
+		}
+		return lower(a.name) < lower(b.name);
+	});
+
+	if (matches.empty()) {
+		auto se = GetI18NCategory(I18NCat::SEARCH);
+		std::string message = se->T("No settings matched '%1'");
+		ReplaceAll(message, "%1", query);
+		searchResults_->Add(new UI::TextView(message, new UI::LinearLayoutParams(UI::Margins(20, 5))));
+		return;
+	}
+
+	// Each result is the setting's own view, created from a copy of
+	// its item on a page of its own (SettingsPage::AddItem) - so
+	// tapping it opens the same editor it opens on its home page,
+	// and the change persists like a normal edit. The views live in
+	// this column, which an editor popup leaves untouched, so
+	// closing the editor lands back here with query and results
+	// intact. Result rows show just the item's name: the item views
+	// have no slot for their home page's name.
+	for (const Match &match : matches) {
+		SettingsPage single(match.pageCat, this);
+		single.AddItem(match.item);
+		std::vector<UI::View *> views;
+		CreateSettingViews(single, searchResults_, screenManager_, &views);
+		if (match.item.type == SettingType::Link && !views.empty() && views[0]) {
+			// Like RebuildSettingsViews: the screen showing the page
+			// wires Link clicks. A link result opens its target (the
+			// touch-control editor's page and friends) as a drill
+			// sub-page, exactly as on its home page.
+			if (auto *choice = dynamic_cast<UI::Choice *>(views[0])) {
+				auto build = match.item.linkBuild;
+				I18NCat cat = match.item.linkCat;
+				I18NCat textCat = cat != I18NCat::NONE ? cat : match.pageCat;
+				std::string title(match.item.text.Translate(textCat));
+				choice->OnClick.Add([this, build, cat, title](UI::EventParams &) {
+					PushSettingsPage(build, cat, title);
+				});
+			}
+		}
+	}
+	FlattenSettingsViews(searchResults_);
+}
+
 void XmbView::RebuildSettingsViews() {
 	ClearSettingsViews();
 	if (pageStack_.empty()) {
@@ -774,31 +993,9 @@ void XmbView::RebuildSettingsViews() {
 	std::vector<UI::View *> views;
 	CreateSettingViews(*top.page, settingsContents_, screenManager_, &views);
 
-	// PPSSPP Classic: in the drill-down the settings cards render
-	// flat ("hapus bingkai" - the user's prescription). Opting every
-	// group in as a menu group makes its items draw text-only via
-	// the framework's menu-text treatment (no fills, the XMB's sink +
-	// glow press language), its section header a plain heading over
-	// its divider line, and its info rows fill-free; framed
-	// description boxes lose their frame. The rows sit directly on
-	// the Waves background, like the XMB's own lists. The full
-	// settings screen hosts the same pages without opting in, so it
-	// keeps the stock cards untouched.
-	std::function<void(UI::ViewGroup *)> flattenGroups = [&](UI::ViewGroup *group) {
-		for (int i = 0; i < group->GetNumSubviews(); i++) {
-			UI::View *v = group->GetViewByIndex(i);
-			if (auto *choiceGroup = dynamic_cast<UI::ChoiceGroup *>(v)) {
-				choiceGroup->SetMenuTextEnabled(true);
-			}
-			if (auto *textView = dynamic_cast<UI::TextView *>(v)) {
-				textView->SetFrame(false);
-			}
-			if (auto *sub = dynamic_cast<UI::ViewGroup *>(v)) {
-				flattenGroups(sub);
-			}
-		}
-	};
-	flattenGroups(settingsContents_);
+	// In the drill-down the settings cards render flat - see
+	// FlattenSettingsViews.
+	FlattenSettingsViews(settingsContents_);
 
 	// Link rows are plain Choice views; CreateSettingViews cannot know
 	// where they lead ("The screen showing the page handles the click"),
@@ -826,11 +1023,38 @@ void XmbView::RebuildSettingsViews() {
 	focusPending_ = true;
 }
 
+// PPSSPP Classic: in the drill-down the settings cards render flat
+// ("hapus bingkai" - the user's prescription). Opting every group in
+// as a menu group makes its items draw text-only via the framework's
+// menu-text treatment (no fills, the XMB's sink + glow press
+// language), its section header a plain heading over its divider
+// line, and its info rows fill-free; framed description boxes lose
+// their frame. The rows sit directly on the Waves background, like
+// the XMB's own lists. The full settings screen hosts the same pages
+// without opting in, so it keeps the stock cards untouched.
+void XmbView::FlattenSettingsViews(UI::ViewGroup *root) {
+	for (int i = 0; i < root->GetNumSubviews(); i++) {
+		UI::View *v = root->GetViewByIndex(i);
+		if (auto *choiceGroup = dynamic_cast<UI::ChoiceGroup *>(v)) {
+			choiceGroup->SetMenuTextEnabled(true);
+		}
+		if (auto *textView = dynamic_cast<UI::TextView *>(v)) {
+			textView->SetFrame(false);
+		}
+		if (auto *sub = dynamic_cast<UI::ViewGroup *>(v)) {
+			FlattenSettingsViews(sub);
+		}
+	}
+}
+
 void XmbView::ClearSettingsViews() {
 	if (settingsContents_) {
 		// Destroy the views before any page they reference goes away.
 		settingsContents_->Clear();
 	}
+	// The Cari drill's bar and results die with the contents.
+	searchField_ = nullptr;
+	searchResults_ = nullptr;
 	settingsViewsBuilt_ = false;
 }
 
@@ -951,6 +1175,19 @@ void XmbView::Update() {
 			return false;
 		};
 		focusFirst(settingsContents_);
+	}
+
+	// Mirror the stock settings search: while the Cari field has
+	// focus, the device keyboard is forced up for it; the force
+	// drops the moment focus leaves the field or the drill closes.
+	if (InSearchDrill() && searchField_ && searchField_->HasFocus()) {
+		if (!searchKeyboardForced_) {
+			System_SetSoftKeyboardForced(true, false);
+			searchKeyboardForced_ = true;
+		}
+	} else if (searchKeyboardForced_) {
+		System_SetSoftKeyboardForced(false, false);
+		searchKeyboardForced_ = false;
 	}
 
 	// Hide the settings column once the drill-out animation finished.
@@ -1120,7 +1357,17 @@ void XmbView::DrawList(UIContext &dc, double now) {
 
 	float y0 = ListTopFor(cat);
 	float y1 = ListBottom();
-	dc.PushScissor(Bounds(bounds_.x, y0 - 6.0f, bounds_.w, (y1 - y0) + 12.0f));
+	float scissorW = bounds_.w;
+	if (drilled) {
+		// While drilled, the pages column is confined to its side of
+		// the divider: clip the column's drawing there, so no label,
+		// halo or glyph can ever paint across it into the items
+		// column. (The items column is clipped to its own panel by
+		// the ScrollView.) This is the hard backstop behind the
+		// label squeeze in DrawTextRow.
+		scissorW = std::max(0.0f, ItemsX() - 16.0f - bounds_.x);
+	}
+	dc.PushScissor(Bounds(bounds_.x, y0 - 6.0f, scissorW, (y1 - y0) + 12.0f));
 	float pitch = RowPitch(cat);
 	for (size_t i = 0; i < rows.size(); i++) {
 		float rowY = y0 + (float)i * pitch - scrollOffset_[cat];
@@ -1282,7 +1529,27 @@ void XmbView::DrawTextRow(UIContext &dc, const Row &row, const Bounds &rowBounds
 		DrawRowIcon(dc, row.icon, rowBounds.x + 6.0f + 13.0f, rowBounds.centerY(), color);
 		textX = rowBounds.x + 6.0f + 34.0f;
 	}
-	Bounds labelBounds(textX, rowBounds.y, rowBounds.x2() - 6.0f - textX, rowBounds.h);
+	// The label this row actually shows. The entered page (or the
+	// Cari drill) keeps its ">" marker, like the approved mock -
+	// folded INTO the string, so the marker is part of the measured
+	// width when the label is squeezed. It used to be drawn
+	// separately at the label's natural width, which put it - and
+	// the tail of a long label - across the divider, over the items
+	// column (Konfigurasi Multiplayer).
+	std::string label = row.label;
+	bool entered = IsDrilled() && ((row.kind == Row::Kind::Page && row.id == state_->settingsPage) ||
+		(row.kind == Row::Kind::Action && row.id == ACT_SEARCH_SETTINGS && InSearchDrill()));
+	if (entered) {
+		label += " >";
+	}
+	float labelRight = rowBounds.x2() - 6.0f;
+	if (state_->category == (int)XmbCategory::Settings && IsDrilled()) {
+		// In the receded pages column, the label is squeezed into the
+		// column: its right bound is the divider (ItemsX - 16) minus
+		// a small margin, never the full row width.
+		labelRight = std::min(labelRight, ItemsX() - 16.0f - 8.0f);
+	}
+	Bounds labelBounds(textX, rowBounds.y, std::max(0.0f, labelRight - textX), rowBounds.h);
 	// Selected rows glow persistently, like the game names (REQ 6).
 	float glow = std::max(pressGlow, selected ? 1.0f : 0.0f);
 	if (glow > 0.0f) {
@@ -1293,19 +1560,13 @@ void XmbView::DrawTextRow(UIContext &dc, const Row &row, const Bounds &rowBounds
 			Bounds haloBounds = labelBounds;
 			haloBounds.x += offset[0];
 			haloBounds.y += offset[1];
-			dc.DrawTextRectSqueeze(*style, row.label, haloBounds, haloColor, ALIGN_LEFT | ALIGN_VCENTER);
+			dc.DrawTextRectSqueeze(*style, label, haloBounds, haloColor, ALIGN_LEFT | ALIGN_VCENTER);
 		}
 	}
-	dc.DrawTextRectSqueeze(*style, row.label, labelBounds, color, ALIGN_LEFT | ALIGN_VCENTER);
+	dc.DrawTextRectSqueeze(*style, label, labelBounds, color, ALIGN_LEFT | ALIGN_VCENTER);
 	if (!row.value.empty()) {
 		dc.DrawText(*UI::GetTextStyle(dc, UI::TextSize::Small), row.value, rowBounds.x2() - 6.0f, rowBounds.centerY(),
 			ScaleAlpha(theme.infoStyle.fgColor, brightness), ALIGN_RIGHT | ALIGN_VCENTER);
-	}
-	if (row.kind == Row::Kind::Page && IsDrilled() && row.id == state_->settingsPage) {
-		// The entered page keeps a ">" marker, like the approved mock.
-		float tw = 0.0f, th = 0.0f;
-		dc.MeasureText(*style, 1.0f, 1.0f, row.label, &tw, &th);
-		dc.DrawText(*style, ">", textX + tw + 16.0f, rowBounds.centerY(), color, ALIGN_LEFT | ALIGN_VCENTER);
 	}
 }
 
