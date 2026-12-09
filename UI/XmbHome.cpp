@@ -183,6 +183,32 @@ void RemoveDescribedDiscImages(std::vector<File::FileInfo> *fileInfo) {
 	}), fileInfo->end());
 }
 
+// True if a folder holds at least one entry the Game list would show:
+// a file with one of the extensions BuildGameRowsFromListing lists
+// (the bootable set plus the archive set), or a subfolder that is a
+// folder game (contains EBOOT.PBP). The extension filter is ignored
+// for directories, so one listing answers both halves. Used only to
+// pick the fresh-profile default folder in the constructor below.
+bool FolderHasListableGame(const Path &dir) {
+	if (dir.empty()) {
+		return false;
+	}
+	std::vector<File::FileInfo> files;
+	if (!File::GetFilesInDir(dir, &files, "iso:cso:chd:pbp:elf:prx:ppdmp:cue:ccd:mds:bin:img:zip:rar:r00:r01:7z:pkg:")) {
+		return false;
+	}
+	bool probeDirs = !dir.IsRoot() && !dir.IsNetworkRoot();
+	for (const auto &fi : files) {
+		if (!fi.isDirectory) {
+			return true;
+		}
+		if (probeDirs && File::Exists(dir / fi.name / "EBOOT.PBP")) {
+			return true;
+		}
+	}
+	return false;
+}
+
 }  // namespace
 
 XmbView::XmbView(XmbHomeState *state, XmbHomeCallbacks callbacks, ScreenManager *screenManager, int requesterToken, UI::LayoutParams *layoutParams)
@@ -204,14 +230,24 @@ XmbView::XmbView(XmbHomeState *state, XmbHomeCallbacks callbacks, ScreenManager 
 	gamesPath_.SetUserAgent(StringFromFormat("PPSSPP/%s", PPSSPP_GIT_VERSION));
 	// Fresh profiles have no stored browse folder: currentDirectory is
 	// then empty, or still the memstick root itself (the folder the
-	// first-run grant asks for), which holds no games directly. Fall
-	// back to the memstick's PSP/GAME folder - where the tested builds
-	// ended up once the user had browsed there - and store it, so the
-	// footer and later starts agree. A folder the user actually picked
-	// in Telusuri is neither empty nor the root, so it is untouched.
+	// first-run grant asks for), neither of which is a game folder.
+	// Pick the default by probing: PSP/GAME first (the canonical game
+	// folder), then the PSP folder itself - some users keep their game
+	// archives directly in it - and PSP/GAME again when neither holds
+	// a listable game. The choice is stored, so the footer and later
+	// starts agree. A folder the user actually picked in Telusuri is
+	// neither empty nor the root, so it is untouched.
 	Path initialGamesPath = Path(g_Config.currentDirectory);
 	if (initialGamesPath.empty() || initialGamesPath == g_Config.memStickDirectory) {
-		initialGamesPath = GetSysDirectory(DIRECTORY_GAME);
+		Path gameDir = GetSysDirectory(DIRECTORY_GAME);
+		Path pspDir = GetSysDirectory(DIRECTORY_PSP);
+		if (FolderHasListableGame(gameDir)) {
+			initialGamesPath = gameDir;
+		} else if (FolderHasListableGame(pspDir)) {
+			initialGamesPath = pspDir;
+		} else {
+			initialGamesPath = gameDir;
+		}
 		g_Config.currentDirectory = initialGamesPath;
 	}
 	gamesPath_.SetPath(initialGamesPath);
