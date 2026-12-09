@@ -228,19 +228,25 @@ XmbView::XmbView(XmbHomeState *state, XmbHomeCallbacks callbacks, ScreenManager 
 	};
 
 	gamesPath_.SetUserAgent(StringFromFormat("PPSSPP/%s", PPSSPP_GIT_VERSION));
-	// Fresh profiles have no stored browse folder: currentDirectory is
-	// then empty, or still the memstick root itself (the folder the
-	// first-run grant asks for), neither of which is a game folder.
-	// Pick the default by probing: PSP/GAME first (the canonical game
-	// folder), then the PSP folder itself - some users keep their game
-	// archives directly in it - and PSP/GAME again when neither holds
-	// a listable game. The choice is stored, so the footer and later
-	// starts agree. A folder the user actually picked in Telusuri is
-	// neither empty nor the root, so it is untouched.
+	// The home folders are the memstick root, the PSP folder and
+	// PSP/GAME. If the stored browse folder is unset, or is one of
+	// those home folders but holds no listable game, pick the home
+	// game folder by probing: PSP/GAME first (the canonical game
+	// folder), then the PSP folder itself - some users keep their
+	// game archives directly in it - and PSP/GAME again when neither
+	// holds a listable game. The stored-value check matters because
+	// an earlier build stored PSP/GAME unconditionally, which strands
+	// users whose games live in the PSP folder. The choice is stored,
+	// so the footer and later starts agree. A stored home folder that
+	// does hold games is kept, and any other folder - one the user
+	// actually picked in Telusuri - is left completely untouched,
+	// even if it is empty.
 	Path initialGamesPath = Path(g_Config.currentDirectory);
-	if (initialGamesPath.empty() || initialGamesPath == g_Config.memStickDirectory) {
-		Path gameDir = GetSysDirectory(DIRECTORY_GAME);
-		Path pspDir = GetSysDirectory(DIRECTORY_PSP);
+	Path gameDir = GetSysDirectory(DIRECTORY_GAME);
+	Path pspDir = GetSysDirectory(DIRECTORY_PSP);
+	bool isHomeFolder = initialGamesPath.empty() || initialGamesPath == g_Config.memStickDirectory ||
+		initialGamesPath == pspDir || initialGamesPath == gameDir;
+	if (isHomeFolder && !FolderHasListableGame(initialGamesPath)) {
 		if (FolderHasListableGame(gameDir)) {
 			initialGamesPath = gameDir;
 		} else if (FolderHasListableGame(pspDir)) {
