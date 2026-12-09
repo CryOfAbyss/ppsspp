@@ -68,6 +68,10 @@ constexpr float kCoverH = 67.0f;
 constexpr float kTextRowH = 56.0f;  // Pengaturan pages list pitch (single-line text rows).
 constexpr float kListRaise = 28.0f;  // How far the lists followed the bar up to the header line (user: "sedikit").
 constexpr uint32_t kAccentColor = 0xFFE3B48F;  // Spec accent #8FB4E3 (ABGR storage), selected category icons.
+// The fork's own release version, shown on the Tentang "Versi" row.
+// Keep in sync with versionName in android/build.gradle.kts - bump
+// both together (one line each) per release.
+constexpr const char *kForkVersion = "1.1";
 
 float EaseOutCubic(float t) {
 	t = std::clamp(t, 0.0f, 1.0f);
@@ -430,7 +434,7 @@ void XmbView::BuildRows(int category) {
 		version.kind = Row::Kind::Info;
 		version.icon = RowIcon::Tag;
 		version.label = "Versi";
-		version.value = PPSSPP_GIT_VERSION;
+		version.value = kForkVersion;
 		rows.push_back(version);
 		Row about;
 		about.kind = Row::Kind::Action;
