@@ -37,6 +37,7 @@
 #include "Common/Data/Text/I18n.h"
 #include "Common/File/FileUtil.h"
 #include "Common/GPU/thin3d.h"
+#include "Common/Log.h"
 #include "Common/Render/DrawBuffer.h"
 #include "Common/StringUtils.h"
 #include "Common/System/OSD.h"
@@ -189,14 +190,23 @@ void RemoveDescribedDiscImages(std::vector<File::FileInfo> *fileInfo) {
 // folder game (contains EBOOT.PBP). The extension filter is ignored
 // for directories, so one listing answers both halves. Used only to
 // pick the fresh-profile default folder in the constructor below.
+//
+// The folder is enumerated through a PathBrowser - the exact
+// machinery the game listing itself uses - not by calling
+// File::GetFilesInDir directly from this thread. On Android,
+// content-URI (SAF) listing bottoms out in JNI calls that need an
+// attached thread and the activity (getEnv() asserts on unattached
+// threads); PathBrowser's worker thread carries that context, and
+// it is the enumeration path that demonstrably works on SAF folders
+// in the listing below.
 bool FolderHasListableGame(const Path &dir) {
 	if (dir.empty()) {
 		return false;
 	}
+	PathBrowser browser;
+	browser.SetPath(dir);
 	std::vector<File::FileInfo> files;
-	if (!File::GetFilesInDir(dir, &files, "iso:cso:chd:pbp:elf:prx:ppdmp:cue:ccd:mds:bin:img:zip:rar:r00:r01:7z:pkg:")) {
-		return false;
-	}
+	browser.GetListing(files, "iso:cso:chd:pbp:elf:prx:ppdmp:cue:ccd:mds:bin:img:zip:rar:r00:r01:7z:pkg:");
 	bool probeDirs = !dir.IsRoot() && !dir.IsNetworkRoot();
 	for (const auto &fi : files) {
 		if (!fi.isDirectory) {
@@ -207,6 +217,26 @@ bool FolderHasListableGame(const Path &dir) {
 		}
 	}
 	return false;
+}
+
+// Content URIs can name the same folder with different strings:
+// the tree root differs between a folder picked directly in the
+// system picker and the same folder constructed under the memstick
+// root, and Path::operator== is an exact string match, so such a
+// stored folder silently fails an equality test against the
+// GetSysDirectory folders. The visual string of a content URI is
+// its decoded document path - identical for the same folder under
+// any tree root - so compare those too. (For native paths the
+// visual string is the path itself; an empty visual string never
+// matches, so tree-only URIs, whose visual string is empty, still
+// rely on exact equality.)
+bool SameFolder(const Path &a, const Path &b) {
+	if (a == b) {
+		return true;
+	}
+	std::string visualA = a.ToVisualString();
+	std::string visualB = b.ToVisualString();
+	return !visualA.empty() && visualA == visualB;
 }
 
 }  // namespace
@@ -241,20 +271,42 @@ XmbView::XmbView(XmbHomeState *state, XmbHomeCallbacks callbacks, ScreenManager 
 	// does hold games is kept, and any other folder - one the user
 	// actually picked in Telusuri - is left completely untouched,
 	// even if it is empty.
+	//
+	// The home-folder test uses SameFolder, not just Path equality:
+	// a stored content URI can name a home folder under a different
+	// tree root than the one GetSysDirectory constructs (the system
+	// picker roots the URI at the picked folder), and exact string
+	// equality then silently fails, disabling the rescue entirely.
+	// The [XMB-PROBE] lines below record the raw strings, the test
+	// outcome and the probe results in the auto log
+	// (PSP/SYSTEM/CryOfAbyssTEAM.log) so a failure on device can be
+	// diagnosed from the log instead of guessed at.
 	Path initialGamesPath = Path(g_Config.currentDirectory);
 	Path gameDir = GetSysDirectory(DIRECTORY_GAME);
 	Path pspDir = GetSysDirectory(DIRECTORY_PSP);
-	bool isHomeFolder = initialGamesPath.empty() || initialGamesPath == g_Config.memStickDirectory ||
-		initialGamesPath == pspDir || initialGamesPath == gameDir;
-	if (isHomeFolder && !FolderHasListableGame(initialGamesPath)) {
-		if (FolderHasListableGame(gameDir)) {
-			initialGamesPath = gameDir;
-		} else if (FolderHasListableGame(pspDir)) {
-			initialGamesPath = pspDir;
-		} else {
-			initialGamesPath = gameDir;
+	bool isHomeFolder = initialGamesPath.empty() || SameFolder(initialGamesPath, g_Config.memStickDirectory) ||
+		SameFolder(initialGamesPath, pspDir) || SameFolder(initialGamesPath, gameDir);
+	NOTICE_LOG(Log::System, "[XMB-PROBE] currentDirectory raw='%s' visual='%s'", g_Config.currentDirectory.ToString().c_str(), initialGamesPath.ToVisualString().c_str());
+	NOTICE_LOG(Log::System, "[XMB-PROBE] memStickDirectory raw='%s' visual='%s'", g_Config.memStickDirectory.ToString().c_str(), g_Config.memStickDirectory.ToVisualString().c_str());
+	NOTICE_LOG(Log::System, "[XMB-PROBE] gameDir raw='%s' visual='%s'", gameDir.ToString().c_str(), gameDir.ToVisualString().c_str());
+	NOTICE_LOG(Log::System, "[XMB-PROBE] pspDir raw='%s' visual='%s'", pspDir.ToString().c_str(), pspDir.ToVisualString().c_str());
+	NOTICE_LOG(Log::System, "[XMB-PROBE] isHomeFolder=%d", isHomeFolder ? 1 : 0);
+	if (isHomeFolder) {
+		bool currentHasGame = FolderHasListableGame(initialGamesPath);
+		bool gameDirHasGame = FolderHasListableGame(gameDir);
+		bool pspDirHasGame = FolderHasListableGame(pspDir);
+		NOTICE_LOG(Log::System, "[XMB-PROBE] probe current=%d game=%d psp=%d", currentHasGame ? 1 : 0, gameDirHasGame ? 1 : 0, pspDirHasGame ? 1 : 0);
+		if (!currentHasGame) {
+			if (gameDirHasGame) {
+				initialGamesPath = gameDir;
+			} else if (pspDirHasGame) {
+				initialGamesPath = pspDir;
+			} else {
+				initialGamesPath = gameDir;
+			}
+			g_Config.currentDirectory = initialGamesPath;
 		}
-		g_Config.currentDirectory = initialGamesPath;
+		NOTICE_LOG(Log::System, "[XMB-PROBE] chosen raw='%s'", initialGamesPath.ToString().c_str());
 	}
 	gamesPath_.SetPath(initialGamesPath);
 
