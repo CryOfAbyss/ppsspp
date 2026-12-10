@@ -85,6 +85,8 @@ using namespace std::placeholders;
 #include "UI/JU2Overlay.h"
 // PPSSPP Classic fork: Juiced Eliminator overlay (ULUS10090).
 #include "UI/JEOverlay.h"
+// PPSSPP Classic fork: God of War: Ghost of Sparta overlay (UCUS98737).
+#include "UI/GOWOverlay.h"
 #include "UI/PauseScreen.h"
 #include "UI/LoadStateConfirmScreen.h"
 #include "UI/MainScreen.h"
@@ -1325,6 +1327,10 @@ void EmuScreen::CreateViews() {
 	} else if (IsJuicedEliminatorGame()) {
 		// PPSSPP Classic fork: Juiced Eliminator (USA) gets its own overlay.
 		root_ = CreateJEOverlay(bounds.w, bounds.h, &pauseTrigger_, &g_controlMapper);
+	} else if (IsGodOfWarGame()) {
+		// PPSSPP Classic fork: God of War: Ghost of Sparta (USA) gets
+		// its own overlay (the first Request UI Istimewa UI).
+		root_ = CreateGOWOverlay(bounds.w, bounds.h, &pauseTrigger_, &g_controlMapper);
 	} else {
 		// PPSSPP Classic fork: stock controls with the dual-layout
 		// "UI" switch (Layout 1 / Layout 2), for all other games.

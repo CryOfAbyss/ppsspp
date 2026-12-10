@@ -120,6 +120,10 @@ list(APPEND UISource
 	JEOverlay.cpp
 	JELayoutEditor.h
 	JELayoutEditor.cpp
+	GOWOverlay.h
+	GOWOverlay.cpp
+	GOWLayoutEditor.h
+	GOWLayoutEditor.cpp
 	JoystickHistoryView.h
 	JoystickHistoryView.cpp
 	LoadStateConfirmScreen.h

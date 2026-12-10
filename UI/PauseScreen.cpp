@@ -80,6 +80,11 @@
 // PPSSPP Classic fork: Juiced Eliminator overlay + its layout editor.
 #include "UI/JEOverlay.h"
 #include "UI/JELayoutEditor.h"
+// PPSSPP Classic fork: God of War: Ghost of Sparta overlay + its
+// layout editor, and PromptScreen for the stock-editor info dialog.
+#include "UI/GOWOverlay.h"
+#include "UI/GOWLayoutEditor.h"
+#include "UI/MiscScreens.h"
 #include "UI/BackgroundAudio.h"
 #include "UI/MiscViews.h"
 #include "UI/AdhocServerScreen.h"
@@ -822,7 +827,20 @@ void GamePauseScreen::CreateViews() {
 	}
 	if (g_Config.bShowTouchControls) {
 		mainGroup->Add(new Choice(co->T("Edit touch control layout"), ImageID("I_CONTROLLER")))->OnClick.Add([this](UI::EventParams &) -> void {
-			screenManager()->push(new TouchControlLayoutScreen(gamePath_));
+			// PPSSPP Classic fork: games with a custom touch UI (MC
+			// L.A. Remix, Juiced 2, Juiced Eliminator, God of War:
+			// Ghost of Sparta) do not use the stock touch layout at
+			// all - their layout is edited through the per-game
+			// editor entries below. Tapping the stock entry shows
+			// an explanation instead of opening an editor that
+			// would have no effect on those games.
+			if (IsMCLARemixGame() || IsJuiced2Game() || IsJuicedEliminatorGame() || IsGodOfWarGame()) {
+				screenManager()->push(new PromptScreen(gamePath_,
+					"Game ini memakai UI khusus. Tata letak kontrol stok tidak digunakan - ubah lewat 'Edit tata letak kontrol khusus'.",
+					"OK", ""));
+			} else {
+				screenManager()->push(new TouchControlLayoutScreen(gamePath_));
+			}
 		});
 		// PPSSPP Classic fork: layout editors for the MC L.A. Remix
 		// custom overlay, directly below the stock editor entry and
@@ -854,6 +872,14 @@ void GamePauseScreen::CreateViews() {
 			});
 			mainGroup->Add(new Choice("Edit Juiced Eliminator MENU layout", ImageID("I_CONTROLLER")))->OnClick.Add([this](UI::EventParams &) -> void {
 				screenManager()->push(new JELayoutEditorScreen(gamePath_, JELayoutGroup::Menu));
+			});
+		}
+		// PPSSPP Classic fork: layout editor for the God of War:
+		// Ghost of Sparta custom overlay, only while that game
+		// (UCUS98737) is running. Single layout - one entry.
+		if (IsGodOfWarGame()) {
+			mainGroup->Add(new Choice("Edit tata letak kontrol khusus", ImageID("I_CONTROLLER")))->OnClick.Add([this](UI::EventParams &) -> void {
+				screenManager()->push(new GOWLayoutEditorScreen(gamePath_));
 			});
 		}
 	}
