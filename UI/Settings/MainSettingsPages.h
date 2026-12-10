@@ -36,6 +36,8 @@ void BuildAudioSettings(SettingsPage *page);
 void BuildNetworkingSettings(SettingsPage *page);
 // PPSSPP Classic fork: simplified multiplayer setup page (Indonesian).
 void BuildMultiplayerSettings(SettingsPage *page);
+// PPSSPP Classic fork: "Support Kami" page (a Sociabuzz link, no settings).
+void BuildSupportSettings(SettingsPage *page);
 void BuildToolsSettings(SettingsPage *page);
 void BuildVRSettings(SettingsPage *page);
 

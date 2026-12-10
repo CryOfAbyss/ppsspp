@@ -248,6 +248,11 @@ XmbView::XmbView(XmbHomeState *state, XmbHomeCallbacks callbacks, ScreenManager 
 	// out in the user's language ("Graphic Setup" -> "Setelan Grafis"
 	// in id_ID) and items keep their stock translations.
 	pageDefs_ = {
+		// PPSSPP Classic fork: "Support Kami" leads the defs, so in
+		// the pages list it sits directly below the Cari row (which
+		// BuildRows renders ahead of every def). Its title is a
+		// literal, like "Konfigurasi Multiplayer" below.
+		{ "Support Kami", I18NCat::MAINSETTINGS, RowIcon::People, [](SettingsPage *p) { BuildSupportSettings(p); } },
 		{ "Graphics", I18NCat::GRAPHICS, RowIcon::Monitor, [](SettingsPage *p) { BuildGraphicsSettings(p); } },
 		{ "Graphic Setup", I18NCat::GRAPHICS, RowIcon::Sliders, [](SettingsPage *p) { BuildGraphicSetupSettings(p); } },
 		{ "Audio", I18NCat::AUDIO, RowIcon::Speaker, [](SettingsPage *p) { BuildAudioSettings(p); } },
