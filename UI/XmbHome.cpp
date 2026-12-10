@@ -39,6 +39,7 @@
 #include "Common/GPU/thin3d.h"
 #include "Common/Log.h"
 #include "Common/Render/DrawBuffer.h"
+#include "Common/Render/ManagedTexture.h"
 #include "Common/StringUtils.h"
 #include "Common/System/OSD.h"
 #include "Common/System/Request.h"
@@ -252,7 +253,7 @@ XmbView::XmbView(XmbHomeState *state, XmbHomeCallbacks callbacks, ScreenManager 
 		// the pages list it sits directly below the Cari row (which
 		// BuildRows renders ahead of every def). Its title is a
 		// literal, like "Konfigurasi Multiplayer" below.
-		{ "Support Kami", I18NCat::MAINSETTINGS, RowIcon::People, [](SettingsPage *p) { BuildSupportSettings(p); } },
+		{ "Support Kami", I18NCat::MAINSETTINGS, RowIcon::Sociabuzz, [](SettingsPage *p) { BuildSupportSettings(p); } },
 		{ "Graphics", I18NCat::GRAPHICS, RowIcon::Monitor, [](SettingsPage *p) { BuildGraphicsSettings(p); } },
 		{ "Graphic Setup", I18NCat::GRAPHICS, RowIcon::Sliders, [](SettingsPage *p) { BuildGraphicSetupSettings(p); } },
 		{ "Audio", I18NCat::AUDIO, RowIcon::Speaker, [](SettingsPage *p) { BuildAudioSettings(p); } },
@@ -1847,6 +1848,37 @@ void XmbView::DrawTextRow(UIContext &dc, const Row &row, const Bounds &rowBounds
 // bars and thick lines, arcs approximated by line segments (the
 // draw buffer has no arc primitive). Drawn in a 26 dp box around
 // (cx, cy), in the row's colour. No emoji, no raster art.
+// PPSSPP Classic fork: the Support Kami row's icon is the real
+// Sociabuzz logo, not a vector glyph. The official white logo (the
+// file sociabuzz.com itself serves) ships in the support_ui asset
+// pack and is loaded through ManagedTexture, the same route as the
+// per-game overlay art. Only the logo's "S" mark fits a row icon's
+// square slot, so this draws the mark's sub-rectangle of the
+// texture, tinted with the row color like every other glyph (the
+// logo is white, so the tint behaves exactly like the glyphs'
+// fill). Returns false while the texture is still loading - the
+// caller then falls back to the People glyph, so the row is never
+// blank.
+bool XmbView::DrawSociabuzzMark(UIContext &dc, float cx, float cy, uint32_t color) {
+	if (!supportLogoTex_) {
+		supportLogoTex_ = std::make_unique<ManagedTexture>(dc.GetDrawContext(), "support_ui/sociabuzz_logo.png");
+	}
+	Draw::Texture *texture = supportLogoTex_->GetTexture();
+	if (!texture) {
+		return false;
+	}
+	// The mark occupies the left 48x60 px of the logo's 300x60
+	// canvas; fit it into the glyphs' 26 dp box, aspect preserved.
+	const float mh = 26.0f;
+	const float mw = mh * 48.0f / 60.0f;
+	dc.Draw()->Flush();
+	dc.GetDrawContext()->BindTexture(0, texture);
+	dc.Draw()->DrawTexRect(Bounds(cx - mw * 0.5f, cy - mh * 0.5f, mw, mh), 0.0f, 0.0f, 48.0f / 300.0f, 1.0f, color);
+	dc.Draw()->Flush();
+	dc.RebindTexture();
+	return true;
+}
+
 void XmbView::DrawRowIcon(UIContext &dc, RowIcon icon, float cx, float cy, uint32_t color) {
 	auto *draw = dc.Draw();
 	auto bar = [&](float x, float y, float w, float h) {
@@ -1976,6 +2008,14 @@ void XmbView::DrawRowIcon(UIContext &dc, RowIcon icon, float cx, float cy, uint3
 		dot(cx, cy - 4.6f, 4.2f);
 		bar(cx - 1.5f, cy - 0.4f, 3.0f, 6.8f);
 		break;
+	case RowIcon::Sociabuzz:
+		// The real Sociabuzz logo's "S" mark (see DrawSociabuzzMark);
+		// while its texture is loading, fall through to the People
+		// glyph so the row is never blank.
+		if (DrawSociabuzzMark(dc, cx, cy, color)) {
+			break;
+		}
+		[[fallthrough]];
 	case RowIcon::People:
 		// Two figures side by side: heads over shoulders.
 		dot(cx - 5.6f, cy - 4.8f, 6.2f);

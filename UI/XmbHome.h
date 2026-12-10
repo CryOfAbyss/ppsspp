@@ -37,6 +37,7 @@
 #include "UI/Settings/MainSettingsPages.h"
 
 class ScreenManager;
+class ManagedTexture;
 
 // The five XMB categories, in bar order.
 enum class XmbCategory {
@@ -111,12 +112,15 @@ public:
 
 private:
 	// Logo-style vector glyphs for text rows (REQ 12), drawn by
-	// DrawRowIcon in the category icons' line style - never emoji,
-	// never raster art. Game rows keep their covers instead.
+	// DrawRowIcon in the category icons' line style - never emoji.
+	// One user-ordered exception: the Support Kami row's icon is the
+	// real Sociabuzz logo (raster art from the support_ui asset
+	// pack, see DrawSociabuzzMark). Game rows keep their covers
+	// instead.
 	enum class RowIcon {
 		None, Search, Monitor, Sliders, Speaker, Gamepad, Chip, Wifi,
 		Multiplayer, Folder, Home, Storage, Refresh, Tag, Info, People,
-		Document, Globe, Download, Touch,
+		Document, Globe, Download, Touch, Sociabuzz,
 	};
 
 	struct Row {
@@ -193,6 +197,7 @@ private:
 	void DrawTextRow(UIContext &dc, const Row &row, const Bounds &rowBounds, float brightness, bool selected, float pressGlow);
 	void DrawCategoryIcon(UIContext &dc, int category, float cx, float cy, float scale, uint32_t color);
 	void DrawRowIcon(UIContext &dc, RowIcon icon, float cx, float cy, uint32_t color);
+	bool DrawSociabuzzMark(UIContext &dc, float cx, float cy, uint32_t color);
 	void DrawInfoBadge(UIContext &dc, float cx, float cy, uint32_t color);
 	void DrawExitDoor(UIContext &dc);
 
@@ -238,6 +243,10 @@ private:
 	double pic1BgAnimStart_ = 0.0;
 	float pic1BgFrom_ = 0.0f;
 	float pic1BgTo_ = 0.0f;
+
+	// The official Sociabuzz logo texture (support_ui asset pack)
+	// behind the Support Kami row icon, loaded lazily on first draw.
+	std::unique_ptr<ManagedTexture> supportLogoTex_;
 
 	// Press-and-hold detection (tap = activate, hold = game info),
 	// shared by touch and keys.
