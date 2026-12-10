@@ -1317,9 +1317,19 @@ void EmuScreen::CreateViews() {
 
 	// PPSSPP Classic fork (Stage 3.3): Midnight Club: L.A. Remix gets a
 	// custom touch overlay; every other game keeps the stock pad layout.
-	// Pre-boot this runs with an invalid paramSFO (stock layout), and
-	// bootComplete()'s RecreateViews() rebuilds us once DISC_ID is known.
-	if (IsMCLARemixGame()) {
+	// Pre-boot this runs with an invalid paramSFO, so the Is*Game()
+	// checks below cannot know yet whether this game uses a special
+	// UI - and creating the stock layout here made it flash on screen
+	// during boot on special-UI games, until bootComplete()'s
+	// RecreateViews() replaced it (device report on God of War: Ghost
+	// of Sparta). So while a boot is pending, NO touch controls are
+	// created at all: the root stays an empty layout (the loading
+	// background/spinner added below still show), and the first
+	// controls created - by bootComplete()'s RecreateViews(), when
+	// DISC_ID is known - are the right ones for the game.
+	if (bootPending_) {
+		root_ = new AnchorLayout(new LayoutParams(FILL_PARENT, FILL_PARENT));
+	} else if (IsMCLARemixGame()) {
 		root_ = CreateMCLAOverlay(bounds.w, bounds.h, &pauseTrigger_, &g_controlMapper);
 	} else if (IsJuiced2Game()) {
 		// PPSSPP Classic fork: Juiced 2 HIN (USA) gets its own overlay.
