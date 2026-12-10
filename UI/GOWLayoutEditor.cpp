@@ -325,7 +325,7 @@ void GOWLayoutEditorScreen::CreateViews() {
 	leftColumnScroll->SetShadows(false);
 
 	LinearLayout *rightColumn = root_->Add(new LinearLayout(ORIENT_VERTICAL, new LinearLayoutParams(1.0f, Margins(0.0f, 12.0f, 12.0f, 12.0f))));
-	rightColumn->Add(new TextView("God of War: Ghost of Sparta - layout khusus"))->SetTextSize(TextSize::Small);
+	rightColumn->Add(new TextView(di->T("God of War: Ghost of Sparta - Custom Layout", "God of War: Ghost of Sparta - custom layout")))->SetTextSize(TextSize::Small);
 
 	// Pillarbox the preview to the game's 16:9 area inside the space
 	// the right column will get.

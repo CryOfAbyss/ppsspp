@@ -32,8 +32,9 @@
 #include "UI/SettingsPage.h"
 #include "UI/Settings/MainSettingsPages.h"
 
-// PPSSPP Classic fork: simplified graphics setup page ("Graphic Setup",
-// Indonesian group labels on purpose). It gathers the graphics settings
+// PPSSPP Classic fork: simplified graphics setup page ("Graphic Setup").
+// Its group labels and hints go through the [Graphics] i18n category
+// like everything else. It gathers the graphics settings
 // players actually touch from the stock Graphics and Speed Hacks pages
 // into three tidy groups, bound to the very same config keys - nothing
 // here persists a key of its own, and the stock Graphics page stays
@@ -70,7 +71,7 @@ void BuildGraphicSetupSettings(SettingsPage *page) {
 	SettingsPageHost *host = page->Host();
 	Draw::DrawContext *draw = host->PageScreenManager()->getDrawContext();
 
-	page->Header(SettingText::Raw("Performa"));
+	page->Header(SettingText("Performance"));
 
 	// PPSSPP Classic fork: frame skipping, mirrored from the stock Speed
 	// Hacks page: greyed out while Auto FrameSkip is on, and the numeric
@@ -88,7 +89,7 @@ void BuildGraphicSetupSettings(SettingsPage *page) {
 	// availability rule, and a hint about what it costs on low-end GPUs.
 	page->Setting(&g_Config.bRenderDuplicateFrames).EnabledFunc([] {
 		return !g_Config.bSkipBufferEffects && g_Config.iFrameSkip == 0;
-	}).Hint(SettingText::Raw("Gerakan terasa lebih mulus di perangkat kencang, tetapi menambah beban GPU. Matikan di perangkat kelas bawah."));
+	}).Hint(SettingText("Motion feels smoother on powerful devices, but adds GPU load. Turn it off on low-end devices."));
 
 	// PPSSPP Classic fork: VSync, mirrored from the stock Graphics page,
 	// including its availability rule: the option is only offered when the
@@ -108,7 +109,7 @@ void BuildGraphicSetupSettings(SettingsPage *page) {
 		}
 	}
 
-	page->Header(SettingText::Raw("Kualitas Gambar"));
+	page->Header(SettingText("Image Quality"));
 
 	page->Setting(&g_Config.iInternalResolution).EnabledFunc([] {
 		return !g_Config.bSoftwareRendering && !g_Config.bSkipBufferEffects;
@@ -141,23 +142,23 @@ void BuildGraphicSetupSettings(SettingsPage *page) {
 			// If we're not the first instance, can't save the setting, and it requires a restart, so...
 			renderingBackendChoice->SetEnabled(false);
 		}
-	}).Hint(SettingText::Raw("Backend baru berlaku setelah aplikasi dimulai ulang."));
+	}).Hint(SettingText("The new backend takes effect after the app is restarted."));
 #endif
 
 	page->Setting(&g_Config.iTexFiltering).Disabled(&g_Config.bSoftwareRendering);
 	page->Setting(&g_Config.iAnisotropyLevel).Disabled(&g_Config.bSoftwareRendering);
 
-	page->Header(SettingText::Raw("Tampilan"));
+	page->Header(SettingText("Display"));
 
 	// PPSSPP Classic fork: the FPS counter is one bit of the status-flag
 	// mask, bound the same way as on the stock Graphics page (which uses
 	// a BitCheckBox for it). The fork's CryOfAbyssTEAM watermark follows
 	// this same bit.
-	page->Custom(SettingText::Raw("Tampilkan FPS"), [](UI::ViewGroup *parent) -> UI::View * {
-		return parent->Add(new BitCheckBox(&g_Config.iShowStatusFlags, (int)ShowStatusFlags::FPS_COUNTER, "Tampilkan FPS"));
-	}).SearchLabel("Tampilkan FPS");
+	page->Custom(SettingText("Show FPS"), [](UI::ViewGroup *parent) -> UI::View * {
+		return parent->Add(new BitCheckBox(&g_Config.iShowStatusFlags, (int)ShowStatusFlags::FPS_COUNTER, T(I18NCat::GRAPHICS, "Show FPS", "Show FPS")));
+	}).SearchLabel(std::string(T(I18NCat::GRAPHICS, "Show FPS", "Show FPS")));
 
 	// PPSSPP Classic fork: everything not gathered here still lives on
 	// the full Graphics page.
-	page->Description(SettingText::Raw("Pengaturan lanjutan tetap tersedia di halaman Grafis."));
+	page->Description(SettingText("Advanced settings are still available on the Graphics page."));
 }

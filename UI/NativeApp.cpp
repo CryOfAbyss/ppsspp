@@ -927,6 +927,13 @@ void NativeInit(int argc, const char *argv[], const CommandLineOptions &cmdLineO
 		// auto log, directly in PSP/SYSTEM so users can find and send it.
 		// (Upstream default: DIRECTORY_DUMP / "log.txt".)
 		g_logManager.SetFileLogPath(GetSysDirectory(DIRECTORY_SYSTEM) / "CryOfAbyssTEAM.log");
+		// PPSSPP Classic fork: enable the file output right away, under
+		// the same switch PSP_Init applies at first boot
+		// (bEnableFileLogging, default on). SetFileLogPath alone only
+		// records the path - the file is not opened until the File
+		// output is enabled, which upstream only happens in PSP_Init,
+		// so the [APP] banner below never reached the file.
+		g_logManager.EnableOutput(LogOutput::File, g_Config.bEnableFileLogging);
 	}
 
 	// PPSSPP Classic fork: app-start banner for the auto log, so

@@ -83,6 +83,7 @@ list(APPEND UISource
 	Settings/NetworkingPage.cpp
 	Settings/MultiplayerPage.cpp
 	Settings/SupportPage.cpp
+	Settings/LanguagePage.cpp
 	Settings/GeneralPage.cpp
 	Settings/SystemPage.cpp
 	Settings/ToolsPage.cpp

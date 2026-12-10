@@ -155,8 +155,11 @@ bool SearchTextMatches(const SettingText &text, I18NCat pageCat, std::string_vie
 
 // The fork's UI is Indonesian-first; the header date uses Indonesian
 // day/month names like the approved illustration.
-const char *const kDayNames[] = {"Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"};
-const char *const kMonthNames[] = {"Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"};
+// PPSSPP Classic fork: header clock names, looked up in [MainMenu]
+// at draw time (the keys are the English names; id_ID/en_US carry the
+// per-language spellings, other languages fall back to the keys).
+const char *const kDayNames[] = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
+const char *const kMonthNames[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
 
 // Mirrors GameBrowser's RemoveDescribedDiscImages: a .bin/.img that a
 // .cue/.ccd in the same listing describes is not shown separately.
@@ -253,14 +256,15 @@ XmbView::XmbView(XmbHomeState *state, XmbHomeCallbacks callbacks, ScreenManager 
 		// the pages list it sits directly below the Cari row (which
 		// BuildRows renders ahead of every def). Its title is a
 		// literal, like "Konfigurasi Multiplayer" below.
-		{ "Support Kami", I18NCat::MAINSETTINGS, RowIcon::Sociabuzz, [](SettingsPage *p) { BuildSupportSettings(p); } },
+		{ "Support Us", I18NCat::MAINSETTINGS, RowIcon::Sociabuzz, [](SettingsPage *p) { BuildSupportSettings(p); } },
 		{ "Graphics", I18NCat::GRAPHICS, RowIcon::Monitor, [](SettingsPage *p) { BuildGraphicsSettings(p); } },
 		{ "Graphic Setup", I18NCat::GRAPHICS, RowIcon::Sliders, [](SettingsPage *p) { BuildGraphicSetupSettings(p); } },
 		{ "Audio", I18NCat::AUDIO, RowIcon::Speaker, [](SettingsPage *p) { BuildAudioSettings(p); } },
 		{ "Controls", I18NCat::CONTROLS, RowIcon::Gamepad, [](SettingsPage *p) { BuildControlsSettings(p); } },
 		{ "System", I18NCat::SYSTEM, RowIcon::Chip, [this](SettingsPage *p) { BuildSystemSettings(p, &systemState_); } },
+		{ "Language", I18NCat::SYSTEM, RowIcon::Globe, [](SettingsPage *p) { BuildLanguageSettings(p); } },
 		{ "Networking", I18NCat::NETWORKING, RowIcon::Wifi, [](SettingsPage *p) { BuildNetworkingSettings(p); } },
-		{ "Konfigurasi Multiplayer", I18NCat::NETWORKING, RowIcon::Multiplayer, [](SettingsPage *p) { BuildMultiplayerSettings(p); } },
+		{ "Multiplayer Setup", I18NCat::NETWORKING, RowIcon::Multiplayer, [](SettingsPage *p) { BuildMultiplayerSettings(p); } },
 	};
 
 	gamesPath_.SetUserAgent(StringFromFormat("PPSSPP/%s", PPSSPP_GIT_VERSION));
@@ -485,7 +489,7 @@ void XmbView::BuildRows(int category) {
 		} else if (gamesDirty_) {
 			Row loading;
 			loading.kind = Row::Kind::Info;
-			loading.label = "Memuat\xe2\x80\xa6";
+			loading.label = mm->T("Loading\xe2\x80\xa6", "Loading\xe2\x80\xa6");
 			rows.push_back(loading);
 		} else {
 			BuildGameRowsFromListing();
@@ -496,26 +500,26 @@ void XmbView::BuildRows(int category) {
 		browse.kind = Row::Kind::Action;
 		browse.id = ACT_BROWSE_FOLDER;
 		browse.icon = RowIcon::Folder;
-		browse.label = "Telusuri folder\xe2\x80\xa6";
+		browse.label = mm->T("Browse Folder", "Browse folder...");
 		rows.push_back(browse);
 		Row home;
 		home.kind = Row::Kind::Action;
 		home.id = ACT_HOME_FOLDER;
 		home.icon = RowIcon::Home;
-		home.label = "Folder utama";
+		home.label = mm->T("Home Folder", "Home folder");
 		rows.push_back(home);
 		Row storage;
 		storage.kind = Row::Kind::Action;
 		storage.id = ACT_SWITCH_STORAGE;
 		storage.icon = RowIcon::Storage;
-		storage.label = "Ganti penyimpanan";
+		storage.label = mm->T("Switch Storage", "Switch storage");
 		storage.enabled = !System_GetPropertyStringVec(SYSPROP_ADDITIONAL_STORAGE_DIRS).empty();
 		rows.push_back(storage);
 		Row refresh;
 		refresh.kind = Row::Kind::Action;
 		refresh.id = ACT_REFRESH;
 		refresh.icon = RowIcon::Refresh;
-		refresh.label = "Segarkan";
+		refresh.label = mm->T("Refresh", "Refresh");
 		rows.push_back(refresh);
 		break;
 	}
@@ -545,7 +549,7 @@ void XmbView::BuildRows(int category) {
 		Row version;
 		version.kind = Row::Kind::Info;
 		version.icon = RowIcon::Tag;
-		version.label = "Versi";
+		version.label = mm->T("Version", "Version");
 		version.value = kForkVersion;
 		rows.push_back(version);
 		Row about;
@@ -584,7 +588,7 @@ void XmbView::BuildRecentRows() {
 	if (rows.empty()) {
 		Row info;
 		info.kind = Row::Kind::Info;
-		info.label = "Belum ada game yang dimainkan.";
+		info.label = GetI18NCategory(I18NCat::MAINMENU)->T("No games played yet", "No games played yet.");
 		rows.push_back(info);
 	}
 }
@@ -652,7 +656,7 @@ void XmbView::BuildGameRowsFromListing() {
 	if (!anyGames) {
 		Row info;
 		info.kind = Row::Kind::Info;
-		info.label = "Tidak ada game di folder ini.";
+		info.label = GetI18NCategory(I18NCat::MAINMENU)->T("No games in this folder", "No games in this folder.");
 		rows.push_back(info);
 	}
 
@@ -667,7 +671,7 @@ void XmbView::BuildGameRowsFromListing() {
 	request.kind = Row::Kind::Action;
 	request.id = ACT_REQUEST_UI;
 	request.icon = RowIcon::Touch;
-	request.label = "Request UI Istimewa";
+	request.label = GetI18NCategory(I18NCat::MAINMENU)->T("Special UI Request", "Special UI Request");
 	rows.push_back(request);
 }
 
@@ -1551,7 +1555,8 @@ void XmbView::DrawHeader(UIContext &dc) {
 			bounds_.y + 10.0f + logoImg->h + 8.0f, theme.infoStyle.fgColor);
 	}
 
-	// Device clock + date, right-aligned, Indonesian names.
+	// Device clock + date, right-aligned; day and month names follow
+	// the UI language ([MainMenu] entries keyed by the English names).
 	std::time_t t = std::time(nullptr);
 	std::tm tmv{};
 #ifdef _WIN32
@@ -1561,7 +1566,8 @@ void XmbView::DrawHeader(UIContext &dc) {
 #endif
 	char timeBuf[8];
 	std::snprintf(timeBuf, sizeof(timeBuf), "%02d:%02d", tmv.tm_hour, tmv.tm_min);
-	std::string dateStr = StringFromFormat("%s, %d %s %d", kDayNames[tmv.tm_wday], tmv.tm_mday, kMonthNames[tmv.tm_mon], tmv.tm_year + 1900);
+	auto mmClock = GetI18NCategory(I18NCat::MAINMENU);
+	std::string dateStr = StringFromFormat("%s, %d %s %d", mmClock->T(kDayNames[tmv.tm_wday]).data(), tmv.tm_mday, mmClock->T(kMonthNames[tmv.tm_mon]).data(), tmv.tm_year + 1900);
 	dc.DrawText(*UI::GetTextStyle(dc, UI::TextSize::Big), timeBuf, bounds_.x2() - 14.0f, bounds_.y + 12.0f,
 		theme.itemStyle.fgColor, ALIGN_TOPRIGHT);
 	dc.DrawText(*UI::GetTextStyle(dc, UI::TextSize::Small), dateStr, bounds_.x2() - 14.0f, bounds_.y + 56.0f,
@@ -1574,9 +1580,9 @@ void XmbView::DrawCategoryBar(UIContext &dc, double now) {
 	const std::string_view labels[XMB_CATEGORY_COUNT] = {
 		mm->T("Recent"),
 		mm->T("Games"),
-		"Telusuri",
-		GetI18NCategory(I18NCat::MAINSETTINGS)->T("Settings", "Pengaturan"),
-		mm->T("About", "Tentang"),
+		mm->T("BrowseLabel", "Browse"),
+		GetI18NCategory(I18NCat::MAINSETTINGS)->T("Settings", "Settings"),
+		mm->T("About", "About"),
 	};
 	float animCat = TweenValue(catAnimFrom_, (float)state_->category, catAnimStart_, now);
 	float cy = BarCenterY();

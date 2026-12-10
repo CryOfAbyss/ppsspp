@@ -38,6 +38,8 @@ void BuildNetworkingSettings(SettingsPage *page);
 void BuildMultiplayerSettings(SettingsPage *page);
 // PPSSPP Classic fork: "Support Kami" page (a Sociabuzz link, no settings).
 void BuildSupportSettings(SettingsPage *page);
+// PPSSPP Classic fork: top-level Language page (the stock language chooser).
+void BuildLanguageSettings(SettingsPage *page);
 void BuildToolsSettings(SettingsPage *page);
 void BuildVRSettings(SettingsPage *page);
 

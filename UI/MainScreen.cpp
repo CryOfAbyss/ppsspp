@@ -443,7 +443,7 @@ void MainScreen::CreateMainButtons(UI::LinearLayout *parent, bool portrait) {
 // destination address below.
 class RequestUIPopupScreen : public UI::PopupScreen {
 public:
-	RequestUIPopupScreen() : UI::PopupScreen("Request UI Istimewa", "", "") {}
+	RequestUIPopupScreen() : UI::PopupScreen(GetI18NCategory(I18NCat::MAINMENU)->T("Special UI Request", "Special UI Request"), "", "") {}
 
 	const char *tag() const override { return "RequestUIPopupScreen"; }
 
@@ -457,9 +457,10 @@ protected:
 	void CreatePopupContents(UI::ViewGroup *parent) override {
 		using namespace UI;
 
-		static const char *message =
-			"Request UI istimewa (tombol sentuh khusus) untuk game favorit Anda.\n"
-			"Isi nama game di bawah ini (khusus versi USA), lalu tekan Accept. Aplikasi email Anda akan terbuka dengan request yang sudah terisi, tinggal tekan Kirim di sana.";
+		auto mm = GetI18NCategory(I18NCat::MAINMENU);
+		const std::string message(mm->T("Special UI Request Message",
+			"Request a special UI (custom touch controls) for your favorite game.\n"
+			"Enter the game name below (USA version only), then press Accept. Your email app will open with the request already filled in, just press Send there."));
 		std::vector<std::string_view> messageLines;
 		SplitString(message, '\n', messageLines);
 		for (auto lineOfText : messageLines) {
@@ -472,8 +473,8 @@ protected:
 		// TextEditPopupScreen. The token is this screen's own views
 		// token, so a late input result can never call into views
 		// that no longer exist.
-		PopupTextInputChoice *nameChoice = new PopupTextInputChoice(GetRequesterToken(), &gameName_, "Nama game (versi USA)", "Nama game", 100, screenManager(), new LinearLayoutParams(FILL_PARENT, WRAP_CONTENT));
-		nameChoice->SetShadowText("Ketuk untuk mengisi");
+		PopupTextInputChoice *nameChoice = new PopupTextInputChoice(GetRequesterToken(), &gameName_, mm->T("Game Name (USA Version)", "Game name (USA version)"), mm->T("Game Name", "Game name"), 100, screenManager(), new LinearLayoutParams(FILL_PARENT, WRAP_CONTENT));
+		nameChoice->SetShadowText(mm->T("Tap to Fill In", "Tap to fill in"));
 		nameChoice->OnChange.Add([this](EventParams &) {
 			UpdateAcceptEnabled();
 		});
@@ -506,13 +507,14 @@ protected:
 		if (result != DR_OK) {
 			return;
 		}
+		auto mm = GetI18NCategory(I18NCat::MAINMENU);
 		const std::string name(StripSpaces(gameName_));
-		const std::string subject = "Request UI Istimewa - " + name;
+		const std::string subject = std::string(mm->T("Special UI Request", "Special UI Request")) + " - " + name;
 		const std::string body =
-			"Nama game: " + name + "\n"
-			"Versi game: USA\n"
-			"Request: UI istimewa (tombol sentuh khusus) untuk game ini.\n"
-			"Versi aplikasi: PPSSPP " + std::string(PPSSPP_GIT_VERSION) + " (Rebuild by CryOfAbyssTEAM)";
+			std::string(mm->T("Game Name", "Game name")) + ": " + name + "\n"
+			+ std::string(mm->T("Game Version Line", "Game version: USA")) + "\n"
+			+ std::string(mm->T("Special UI Request Body", "Request: a special UI (custom touch controls) for this game.")) + "\n"
+			+ std::string(mm->T("Application Version", "App version")) + ": PPSSPP " + std::string(PPSSPP_GIT_VERSION) + " (Rebuild by CryOfAbyssTEAM)";
 		// LaunchUrlType::EMAIL_ADDRESS cannot be used here: it only
 		// carries a bare address (and the Android handler ignores
 		// its parameter entirely). A full mailto: URL through

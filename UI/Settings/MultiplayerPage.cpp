@@ -29,16 +29,20 @@
 #include "UI/SettingsPage.h"
 #include "UI/Settings/MainSettingsPages.h"
 
-// PPSSPP Classic fork: simplified multiplayer setup page ("Konfigurasi
-// Multiplayer", Indonesian labels on purpose). It gathers the real
-// networking keys from the stock Networking page into a few taps; the
-// Networking page itself is untouched and keeps every advanced option.
+// PPSSPP Classic fork: simplified multiplayer setup page
+// ("Multiplayer Setup"). Its labels go through the [Networking] i18n
+// category like everything else. It gathers the real networking keys
+// from the stock Networking page into a few taps; the Networking page
+// itself is untouched and keeps every advanced option.
 // Nothing here persists a key of its own - the Mode choice below is
 // derived from, and writes back to, the existing config keys.
 
-// PPSSPP Classic fork: Mode values. 0 = Nonaktif, 1 = Jadi Host,
-// 2 = Gabung ke Host.
-static const char *multiplayerModeNames[] = { "Nonaktif", "Jadi Host", "Gabung ke Host" };
+// PPSSPP Classic fork: Mode values. 0 = Off, 1 = Host, 2 = Join a Host.
+// The names are translated when the page is built (see
+// BuildMultiplayerSettings), so this storage is refreshed on every
+// build, like s_multiplayerMode below.
+static std::string multiplayerModeNameStorage[3];
+static const char *multiplayerModeNames[3] = { "", "", "" };
 
 // PPSSPP Classic fork: derive the displayed mode from the real keys:
 // networking off -> Nonaktif; on + built-in ad hoc server on -> Jadi Host;
@@ -82,10 +86,19 @@ void BuildMultiplayerSettings(SettingsPage *page) {
 
 	page->Header();
 
+	// PPSSPP Classic fork: the mode names, in the current UI language.
+	multiplayerModeNameStorage[0] = T(I18NCat::NETWORKING, "Multiplayer Off", "Off");
+	multiplayerModeNameStorage[1] = T(I18NCat::NETWORKING, "Multiplayer Host", "Host");
+	multiplayerModeNameStorage[2] = T(I18NCat::NETWORKING, "Multiplayer Join", "Join a Host");
+	for (int i = 0; i < 3; i++) {
+		multiplayerModeNames[i] = multiplayerModeNameStorage[i].c_str();
+	}
+	const std::string modeLabel(T(I18NCat::NETWORKING, "Mode", "Mode"));
+
 	// PPSSPP Classic fork: the derived Mode choice described above.
-	page->Custom(SettingText::Raw("Mode"), [host](UI::ViewGroup *parent) -> UI::View * {
+	page->Custom(SettingText("Mode"), [host, modeLabel](UI::ViewGroup *parent) -> UI::View * {
 		s_multiplayerMode = MultiplayerModeFromConfig();
-		PopupMultiChoice *mode = parent->Add(new PopupMultiChoice(&s_multiplayerMode, "Mode", multiplayerModeNames, 0, 3, I18NCat::NONE, host->PageScreenManager()));
+		PopupMultiChoice *mode = parent->Add(new PopupMultiChoice(&s_multiplayerMode, modeLabel, multiplayerModeNames, 0, 3, I18NCat::NONE, host->PageScreenManager()));
 		mode->SetChoicesUntranslated(0, 2);
 		mode->OnChoice.Add([host](UI::EventParams &e) {
 			ApplyMultiplayerMode(s_multiplayerMode);
@@ -94,13 +107,14 @@ void BuildMultiplayerSettings(SettingsPage *page) {
 			host->RecreatePageViews();
 		});
 		return mode;
-	}).SearchLabel("Mode");
+	}).SearchLabel(modeLabel);
 
 	// PPSSPP Classic fork: nickname, mirroring AddNicknameChoice on the
 	// Networking page (same key, same infrastructure-username copy and
-	// warning icon), but with the Indonesian title "Nama Pemain".
-	page->Custom(SettingText::Raw("Nama Pemain"), [host](UI::ViewGroup *parent) -> UI::View * {
-		PopupTextInputChoice *nickname = parent->Add(new PopupTextInputChoice(host->PageRequesterToken(), &g_Config.sNickName, "Nama Pemain", "", 32, host->PageScreenManager()));
+	// warning icon), under the "Player Name" title.
+	const std::string playerNameLabel(T(I18NCat::NETWORKING, "Player Name", "Player Name"));
+	page->Custom(SettingText("Player Name"), [host, playerNameLabel](UI::ViewGroup *parent) -> UI::View * {
+		PopupTextInputChoice *nickname = parent->Add(new PopupTextInputChoice(host->PageRequesterToken(), &g_Config.sNickName, playerNameLabel, "", 32, host->PageScreenManager()));
 		if (g_Config.sNickName == "PPSSPP") {
 			nickname->SetIconRight(ImageID("I_WARNING"));
 		}
@@ -115,28 +129,33 @@ void BuildMultiplayerSettings(SettingsPage *page) {
 			host->RecreatePageViews();
 		});
 		return nickname;
-	}).SearchLabel("Nama Pemain");
+	}).SearchLabel(playerNameLabel);
 
 	// PPSSPP Classic fork: the ad hoc server address as a plain text edit.
 	// This writes the same g_Config.sProAdhocServer key that the Networking
 	// page's server screen edits - a host's WiFi IP goes here when joining.
-	page->Custom(SettingText::Raw("Alamat Server"), [host](UI::ViewGroup *parent) -> UI::View * {
-		return parent->Add(new PopupTextInputChoice(host->PageRequesterToken(), &g_Config.sProAdhocServer, "Alamat Server", "", 64, host->PageScreenManager()));
-	}).SearchLabel("Alamat Server");
+	const std::string serverAddressLabel(T(I18NCat::NETWORKING, "Server Address", "Server Address"));
+	page->Custom(SettingText("Server Address"), [host, serverAddressLabel](UI::ViewGroup *parent) -> UI::View * {
+		return parent->Add(new PopupTextInputChoice(host->PageRequesterToken(), &g_Config.sProAdhocServer, serverAddressLabel, "", 64, host->PageScreenManager()));
+	}).SearchLabel(serverAddressLabel);
 
 	// PPSSPP Classic fork: port offset, edited exactly like on the
 	// Networking page (the label, range and step come from the shared
 	// config registration for g_Config.iPortOffset).
 	page->Setting(&g_Config.iPortOffset);
 
-	// PPSSPP Classic fork: short how-to, in a popup.
-	page->Choice(SettingText::Raw("Tutorial / Cara Multiplayer")).OnClick([host](UI::EventParams &e) {
+	// PPSSPP Classic fork: short how-to, in a popup. Title, body and
+	// the close button all come from [Networking]; the body's
+	// translation is stored with \n escapes in the lang files, like
+	// the stock multi-line strings.
+	page->Choice(SettingText("Tutorial / How to Play Multiplayer")).OnClick([host](UI::EventParams &e) {
 		host->PageScreenManager()->push(new MessagePopupScreen(
-			"Cara Multiplayer",
-			"Selamat datang di mode multiplayer. Ikuti panduan ini agar koneksi berjalan lancar.\n\nPERSIAPAN\nKedua pemain wajib menggunakan game, region, dan versi yang sama persis.\nGunakan koneksi WiFi yang stabil. Untuk hasil terbaik, kedua pemain berada di jaringan yang sama.\n\nMEMBUAT RUANGAN (HOST) - SATU WIFI\n1. Atur Mode ke Jadi Host.\n2. Jalankan game, pilih mode Multiplayer/Ad-Hoc.\n3. Buat ruangan dan tunggu pemain lain bergabung.\n\nBERGABUNG (PEMAIN TAMU) - SATU WIFI\n1. Atur Mode ke Gabung ke Host.\n2. Isi Alamat Server dengan alamat IP WiFi milik host.\n3. Jalankan game yang sama, lalu bergabung ke ruangan host.\n\nBERMAIN JARAK JAUH (INTERNET)\n1. Host mengaktifkan UPnP pada halaman Koneksi, atau kedua pemain menggunakan alamat server komunitas yang sama.\n2. Pemain yang berbagi satu koneksi internet wajib memakai Port Offset berbeda (contoh: 0, 100, 200).\n\nMENGALAMI MASALAH?\nPastikan Mode dan Alamat Server sudah benar di kedua perangkat.\nMulai ulang game setelah mengubah pengaturan jaringan.\nNonaktifkan cheat - cheat yang aktif dapat memutus sinkronisasi permainan.",
-			"Tutup", ""));
+			T(I18NCat::NETWORKING, "How to Play Multiplayer", "How to Play Multiplayer"),
+			T(I18NCat::NETWORKING, "Multiplayer Tutorial Text",
+				"Welcome to multiplayer mode. Follow this guide to keep your connection running smoothly.\n\nPREPARATION\nBoth players must use the exact same game, region, and version.\nUse a stable WiFi connection. For the best results, both players should be on the same network.\n\nHOSTING A ROOM (HOST) - SAME WIFI\n1. Set Mode to Host.\n2. Start the game and choose Multiplayer/Ad-Hoc mode.\n3. Create a room and wait for other players to join.\n\nJOINING (GUEST PLAYER) - SAME WIFI\n1. Set Mode to Join a Host.\n2. Fill in Server Address with the host's WiFi IP address.\n3. Start the same game, then join the host's room.\n\nPLAYING OVER THE INTERNET\n1. The host enables UPnP on the Networking page, or both players use the same community server address.\n2. Players sharing one internet connection must use different Port Offsets (for example: 0, 100, 200).\n\nHAVING TROUBLE?\nMake sure Mode and Server Address are correct on both devices.\nRestart the game after changing network settings.\nDisable cheats - active cheats can break game synchronization."),
+			T(I18NCat::NETWORKING, "Close", "Close"), ""));
 	});
 
 	// PPSSPP Classic fork: reminder that networking latches at game boot.
-	page->Description(SettingText::Raw("Pengaturan jaringan berlaku saat game dimulai ulang."));
+	page->Description(SettingText("Network settings take effect when the game is restarted."));
 }

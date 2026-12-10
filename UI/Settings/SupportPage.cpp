@@ -93,7 +93,7 @@ void BuildSupportSettings(SettingsPage *page) {
 	});
 
 	// PPSSPP Classic fork: what this page is for, in one line.
-	page->Description(SettingText::Raw("Dukung pengembangan PPSSPP Classic lewat Sociabuzz."));
+	page->Description(SettingText("Support the development of PPSSPP Classic via Sociabuzz."));
 
 	// PPSSPP Classic fork: the one link. Opens externally.
 	page->Choice(SettingText::Raw("Sociabuzz (cryofabyss_team)")).OnClick([](UI::EventParams &e) {
