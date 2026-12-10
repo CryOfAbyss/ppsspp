@@ -267,6 +267,7 @@ void EmuScreen::ProcessGameBoot(const Path &filename) {
 		bootPending_ = false;
 		errorMessage_ = error_string;
 		ERROR_LOG(Log::Boot, "Boot failed: %s", errorMessage_.c_str());
+		ERROR_LOG(Log::System, "[SESSION] Launch FAILED | file %s | error: %s", filename.c_str(), error_string.c_str());
 		return;
 	case BootState::Complete:
 		// Done booting!
@@ -368,10 +369,13 @@ void EmuScreen::ProcessGameBoot(const Path &filename) {
 	coreParam.pixelWidth = g_display.pixel_xres;
 	coreParam.pixelHeight = g_display.pixel_yres;
 
+	stockLayoutCreatedPreBoot_ = false;
+
 	// PSP_InitStart can't really fail anymore, unless it's called at the wrong time. It just starts the loader thread.
 	if (!PSP_InitStart(coreParam)) {
 		bootPending_ = false;
 		ERROR_LOG(Log::Boot, "InitStart ProcessGameBoot error: %s", errorMessage_.c_str());
+		ERROR_LOG(Log::System, "[SESSION] Launch FAILED | file %s | error: PSP_InitStart failed", filename.c_str());
 		return;
 	}
 
@@ -422,6 +426,41 @@ void EmuScreen::bootComplete() {
 	System_Notify(SystemNotification::DISASSEMBLY);
 
 	NOTICE_LOG(Log::Boot, "Booted %s...", PSP_CoreParameter().fileToStart.c_str());
+
+	// PPSSPP Classic fork: session lines for the auto log
+	// (PSP/SYSTEM/CryOfAbyssTEAM.log), modelled on the Nostalgia
+	// PS1 app's session logging: what game, from what file, with
+	// the settings actually in force - plus the UI anomaly check.
+	{
+		const bool specialUi = IsMCLARemixGame() || IsJuiced2Game() || IsJuicedEliminatorGame() || IsGodOfWarGame();
+		if (stockLayoutCreatedPreBoot_ && specialUi) {
+			// The startup-flash failure mode: stock controls were
+			// created (and drawn) before this game's identity was
+			// known, even though the game uses a special UI.
+			ERROR_LOG(Log::System, "[UI-ANOMALY] Stock Dual Layout was created before the game identity was known, on a special-UI game (%s) - startup flash of stock controls", g_paramSFO.GetValueString("DISC_ID").c_str());
+		}
+		stockLayoutCreatedPreBoot_ = false;
+
+		const char *touchUi = IsGodOfWarGame() ? "special overlay: God of War: Ghost of Sparta"
+			: IsJuicedEliminatorGame() ? "special overlay: Juiced Eliminator"
+			: IsJuiced2Game() ? "special overlay: Juiced 2"
+			: IsMCLARemixGame() ? "special overlay: MC L.A. Remix" : "stock Dual Layout";
+		const char *backend = g_Config.bSoftwareRendering ? "Software"
+			: GetGPUBackend() == GPUBackend::VULKAN ? "Vulkan"
+			: GetGPUBackend() == GPUBackend::OPENGL ? "OpenGL"
+			: GetGPUBackend() == GPUBackend::DIRECT3D11 ? "Direct3D11" : "Metal";
+		std::string title = g_paramSFO.IsValid()
+			? SanitizeString(g_paramSFO.GetValueString("TITLE"), StringRestriction::NoLineBreaksOrSpecials) : std::string();
+		NOTICE_LOG(Log::System, "[SESSION] Launch | '%s' | %s | %s | %lld bytes",
+			title.c_str(), g_paramSFO.GetValueString("DISC_ID").c_str(),
+			PSP_CoreParameter().fileToStart.c_str(),
+			(long long)File::GetFileSize(PSP_CoreParameter().fileToStart));
+		NOTICE_LOG(Log::System, "[SESSION] Settings | backend %s | resScale %d | texFilter %d | aniso %d | frameskip %d auto %d | texReplace %d | vsync %d | fpsCounter %d | touchUI %s",
+			backend, g_Config.iInternalResolution, g_Config.iTexFiltering, g_Config.iAnisotropyLevel,
+			g_Config.iFrameSkip, g_Config.bAutoFrameSkip ? 1 : 0, g_Config.bReplaceTextures ? 1 : 0,
+			g_Config.bVSync ? 1 : 0, g_Config.iShowStatusFlags != 0 ? 1 : 0, touchUi);
+		NOTICE_LOG(Log::System, "[SESSION] Started OK | %s", g_paramSFO.GetValueString("DISC_ID").c_str());
+	}
 	if (!Achievements::HardcoreModeActive() && !bootIsReset_) {
 		// Don't auto-load savestates in hardcore mode.
 		AutoLoadSaveState();
@@ -482,6 +521,10 @@ void EmuScreen::bootComplete() {
 }
 
 EmuScreen::~EmuScreen() {
+	// PPSSPP Classic fork: session line for the auto log - the
+	// emulation screen is being torn down (exit to menu / app exit)
+	// without a boot failure having been recorded for this session.
+	NOTICE_LOG(Log::System, "[SESSION] Exit | %s | emulation screen closed (clean exit)", g_paramSFO.GetValueString("DISC_ID").c_str());
 	g_controlMapper.RemoveListener(this);
 
 	std::string gameID = g_paramSFO.GetValueString("DISC_ID");
@@ -1327,24 +1370,48 @@ void EmuScreen::CreateViews() {
 	// background/spinner added below still show), and the first
 	// controls created - by bootComplete()'s RecreateViews(), when
 	// DISC_ID is known - are the right ones for the game.
+	const char *touchUiKind = "stock Dual Layout";
+	bool createdStockLayout = false;
 	if (bootPending_) {
+		touchUiKind = "deferred (boot pending, no controls yet)";
 		root_ = new AnchorLayout(new LayoutParams(FILL_PARENT, FILL_PARENT));
 	} else if (IsMCLARemixGame()) {
+		touchUiKind = "special overlay: MC L.A. Remix";
 		root_ = CreateMCLAOverlay(bounds.w, bounds.h, &pauseTrigger_, &g_controlMapper);
 	} else if (IsJuiced2Game()) {
 		// PPSSPP Classic fork: Juiced 2 HIN (USA) gets its own overlay.
+		touchUiKind = "special overlay: Juiced 2";
 		root_ = CreateJU2Overlay(bounds.w, bounds.h, &pauseTrigger_, &g_controlMapper);
 	} else if (IsJuicedEliminatorGame()) {
 		// PPSSPP Classic fork: Juiced Eliminator (USA) gets its own overlay.
+		touchUiKind = "special overlay: Juiced Eliminator";
 		root_ = CreateJEOverlay(bounds.w, bounds.h, &pauseTrigger_, &g_controlMapper);
 	} else if (IsGodOfWarGame()) {
 		// PPSSPP Classic fork: God of War: Ghost of Sparta (USA) gets
 		// its own overlay (the first Request UI Istimewa UI).
+		touchUiKind = "special overlay: God of War: Ghost of Sparta";
 		root_ = CreateGOWOverlay(bounds.w, bounds.h, &pauseTrigger_, &g_controlMapper);
 	} else {
 		// PPSSPP Classic fork: stock controls with the dual-layout
 		// "UI" switch (Layout 1 / Layout 2), for all other games.
+		createdStockLayout = true;
 		root_ = CreateDualPadLayout(touch, touch2, bounds.w, bounds.h, &pauseTrigger_, &g_controlMapper);
+		if (!g_paramSFO.IsValid()) {
+			// Identity not known yet - bootComplete() checks this
+			// flag and logs a [UI-ANOMALY] if the game turns out to
+			// use a special UI (the startup-flash failure mode).
+			stockLayoutCreatedPreBoot_ = true;
+		}
+	}
+	// PPSSPP Classic fork: [UI] instrumentation for the auto log -
+	// which touch-control view exists for this screen, and (as an
+	// anomaly) if the stock view ever coexists with a special-UI
+	// game. Log lines carry the log manager's timestamps.
+	NOTICE_LOG(Log::System, "[UI] Touch controls created: %s | game %s | bootPending %d",
+		touchUiKind, g_paramSFO.IsValid() ? g_paramSFO.GetValueString("DISC_ID").c_str() : "(unknown)", bootPending_ ? 1 : 0);
+	if (createdStockLayout &&
+		(IsMCLARemixGame() || IsJuiced2Game() || IsJuicedEliminatorGame() || IsGodOfWarGame())) {
+		ERROR_LOG(Log::System, "[UI-ANOMALY] Stock Dual Layout created while a special-UI game is active (%s)", g_paramSFO.GetValueString("DISC_ID").c_str());
 	}
 	if (g_Config.bShowDeveloperMenu) {
 		Button *devMenuButton = root_->Add(new Button(dev->T("DevMenu"), new AnchorLayoutParams(12, 12, NONE, NONE)));

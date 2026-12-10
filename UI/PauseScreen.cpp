@@ -835,6 +835,8 @@ void GamePauseScreen::CreateViews() {
 			// an explanation instead of opening an editor that
 			// would have no effect on those games.
 			if (IsMCLARemixGame() || IsJuiced2Game() || IsJuicedEliminatorGame() || IsGodOfWarGame()) {
+				NOTICE_LOG(Log::System, "[UI] Stock touch editor locked - special UI active, info dialog shown | overlay %s",
+					IsGodOfWarGame() ? "God of War: Ghost of Sparta" : IsJuicedEliminatorGame() ? "Juiced Eliminator" : IsJuiced2Game() ? "Juiced 2" : "MC L.A. Remix");
 				screenManager()->push(new PromptScreen(gamePath_,
 					"Game ini memakai UI khusus. Tata letak kontrol stok tidak digunakan - ubah lewat 'Edit tata letak kontrol khusus'.",
 					"OK", ""));
@@ -847,9 +849,11 @@ void GamePauseScreen::CreateViews() {
 		// only while that game is running.
 		if (IsMCLARemixGame()) {
 			mainGroup->Add(new Choice("Edit MC L.A. Remix RACE layout", ImageID("I_CONTROLLER")))->OnClick.Add([this](UI::EventParams &) -> void {
+				NOTICE_LOG(Log::System, "[UI] Special-UI editor opened: MC L.A. Remix RACE");
 				screenManager()->push(new MCLALayoutEditorScreen(gamePath_, MCLALayoutGroup::Race));
 			});
 			mainGroup->Add(new Choice("Edit MC L.A. Remix MENU layout", ImageID("I_CONTROLLER")))->OnClick.Add([this](UI::EventParams &) -> void {
+				NOTICE_LOG(Log::System, "[UI] Special-UI editor opened: MC L.A. Remix MENU");
 				screenManager()->push(new MCLALayoutEditorScreen(gamePath_, MCLALayoutGroup::Menu));
 			});
 		}
@@ -857,9 +861,11 @@ void GamePauseScreen::CreateViews() {
 		// overlay, only while that game (ULUS10312) is running.
 		if (IsJuiced2Game()) {
 			mainGroup->Add(new Choice("Edit Juiced 2 RACE layout", ImageID("I_CONTROLLER")))->OnClick.Add([this](UI::EventParams &) -> void {
+				NOTICE_LOG(Log::System, "[UI] Special-UI editor opened: Juiced 2 RACE");
 				screenManager()->push(new JU2LayoutEditorScreen(gamePath_, JU2LayoutGroup::Race));
 			});
 			mainGroup->Add(new Choice("Edit Juiced 2 MENU layout", ImageID("I_CONTROLLER")))->OnClick.Add([this](UI::EventParams &) -> void {
+				NOTICE_LOG(Log::System, "[UI] Special-UI editor opened: Juiced 2 MENU");
 				screenManager()->push(new JU2LayoutEditorScreen(gamePath_, JU2LayoutGroup::Menu));
 			});
 		}
@@ -868,9 +874,11 @@ void GamePauseScreen::CreateViews() {
 		// (ULUS10090) is running.
 		if (IsJuicedEliminatorGame()) {
 			mainGroup->Add(new Choice("Edit Juiced Eliminator RACE layout", ImageID("I_CONTROLLER")))->OnClick.Add([this](UI::EventParams &) -> void {
+				NOTICE_LOG(Log::System, "[UI] Special-UI editor opened: Juiced Eliminator RACE");
 				screenManager()->push(new JELayoutEditorScreen(gamePath_, JELayoutGroup::Race));
 			});
 			mainGroup->Add(new Choice("Edit Juiced Eliminator MENU layout", ImageID("I_CONTROLLER")))->OnClick.Add([this](UI::EventParams &) -> void {
+				NOTICE_LOG(Log::System, "[UI] Special-UI editor opened: Juiced Eliminator MENU");
 				screenManager()->push(new JELayoutEditorScreen(gamePath_, JELayoutGroup::Menu));
 			});
 		}
@@ -879,6 +887,7 @@ void GamePauseScreen::CreateViews() {
 		// (UCUS98737) is running. Single layout - one entry.
 		if (IsGodOfWarGame()) {
 			mainGroup->Add(new Choice("Edit tata letak kontrol khusus", ImageID("I_CONTROLLER")))->OnClick.Add([this](UI::EventParams &) -> void {
+				NOTICE_LOG(Log::System, "[UI] Special-UI editor opened: God of War: Ghost of Sparta");
 				screenManager()->push(new GOWLayoutEditorScreen(gamePath_));
 			});
 		}

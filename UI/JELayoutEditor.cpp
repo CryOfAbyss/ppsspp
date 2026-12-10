@@ -30,6 +30,7 @@
 #include <vector>
 
 #include "Common/Data/Text/I18n.h"
+#include "Common/Log.h"
 #include "Common/Math/math_util.h"
 #include "Common/UI/Context.h"
 #include "Common/UI/ScreenManager.h"
@@ -248,6 +249,7 @@ void JELayoutEditorScreen::OnReset() {
 
 void JELayoutEditorScreen::onFinish(DialogResult reason) {
 	UIBaseDialogScreen::onFinish(reason);
+	NOTICE_LOG(Log::System, "[UI] Special-UI editor closed: Juiced Eliminator");
 	// Same pattern as TouchControlLayoutScreen::onFinish saving the
 	// config: persist whatever the session changed, however we exit.
 	SaveNow();

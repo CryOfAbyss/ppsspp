@@ -929,6 +929,13 @@ void NativeInit(int argc, const char *argv[], const CommandLineOptions &cmdLineO
 		g_logManager.SetFileLogPath(GetSysDirectory(DIRECTORY_SYSTEM) / "CryOfAbyssTEAM.log");
 	}
 
+	// PPSSPP Classic fork: app-start banner for the auto log, so
+	// every log a user sends starts with the exact build and the
+	// device it came from (same idea as the Nostalgia PS1 app's
+	// session logging).
+	NOTICE_LOG(Log::System, "[APP] PPSSPP Classic start | version %s (Rebuild by CryOfAbyssTEAM) | device '%s' | system build '%s'",
+		PPSSPP_GIT_VERSION, System_GetProperty(SYSPROP_NAME).c_str(), System_GetProperty(SYSPROP_SYSTEMBUILD).c_str());
+
 	PostLoadConfig();
 
 #if PPSSPP_PLATFORM(ANDROID)

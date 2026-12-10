@@ -115,6 +115,11 @@ private:
 	UI::Event OnDevMenu;
 	bool bootPending_ = true;
 	bool bootIsReset_ = false;
+	// PPSSPP Classic fork: set when the stock Dual Layout gets created
+	// while the game's identity (paramSFO) is not known yet; checked
+	// in bootComplete() to log a [UI-ANOMALY] if the game turns out
+	// to use a special UI (the startup-flash failure mode).
+	bool stockLayoutCreatedPreBoot_ = false;
 	Path gamePath_;
 	Path mountIso_;
 	std::optional<bool> umdAutoboot_;

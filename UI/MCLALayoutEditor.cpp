@@ -30,6 +30,7 @@
 #include <vector>
 
 #include "Common/Data/Text/I18n.h"
+#include "Common/Log.h"
 #include "Common/Math/math_util.h"
 #include "Common/UI/Context.h"
 #include "Common/UI/ScreenManager.h"
@@ -248,6 +249,7 @@ void MCLALayoutEditorScreen::OnReset() {
 
 void MCLALayoutEditorScreen::onFinish(DialogResult reason) {
 	UIBaseDialogScreen::onFinish(reason);
+	NOTICE_LOG(Log::System, "[UI] Special-UI editor closed: MC L.A. Remix");
 	// Same pattern as TouchControlLayoutScreen::onFinish saving the
 	// config: persist whatever the session changed, however we exit.
 	SaveNow();
