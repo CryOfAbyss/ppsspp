@@ -826,7 +826,7 @@ void GamePauseScreen::CreateViews() {
 		});
 	}
 	if (g_Config.bShowTouchControls) {
-		mainGroup->Add(new Choice(co->T("Edit touch control layout"), ImageID("I_CONTROLLER")))->OnClick.Add([this](UI::EventParams &) -> void {
+		mainGroup->Add(new Choice(co->T("Edit touch control layout"), ImageID("I_CONTROLLER")))->OnClick.Add([this, pa](UI::EventParams &) -> void {
 			// PPSSPP Classic fork: games with a custom touch UI (MC
 			// L.A. Remix, Juiced 2, Juiced Eliminator, God of War:
 			// Ghost of Sparta) do not use the stock touch layout at
