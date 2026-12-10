@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <memory>
 
+#include "Common/Render/DrawBuffer.h"
 #include "Common/Render/ManagedTexture.h"
 #include "Common/System/System.h"
 #include "Common/UI/Context.h"
