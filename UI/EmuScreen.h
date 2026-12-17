@@ -70,6 +70,11 @@ public:
 	void deviceLost() override;
 	void deviceRestored(Draw::DrawContext *draw) override;
 
+	// PPSSPP Classic fork: recreation guard (see below). Declared
+	// public like the Screen base so external callers through an
+	// EmuScreen pointer keep working.
+	void RecreateViews() override;
+
 protected:
 	void darken();
 	void drawGameOnOutputMessage();
@@ -96,9 +101,10 @@ private:
 	// when the signature of everything CreateViews() bakes in (game,
 	// bounds, orientation, touch configs, overlay layout files, ...)
 	// is unchanged. Genuine changes still recreate.
-	void RecreateViews() override;
 	void RequestRecreateViews(std::string_view reason, bool force = false);
-	std::string TouchControlsSignature() const;
+	// Non-const: reads bounds through screenManager()->getUIContext(),
+	// which is not a const method. Both callers are non-const.
+	std::string TouchControlsSignature();
 	void PreloadSpecialOverlayTextures();
 	ScreenRenderFlags RunEmulation(bool skipBufferEffects);
 	void UpdateGameOutput();

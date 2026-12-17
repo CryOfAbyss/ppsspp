@@ -17,6 +17,7 @@
 
 #include "ppsspp_config.h"
 
+#include <cstdlib>
 #include <functional>
 
 using namespace std::placeholders;
@@ -1426,7 +1427,7 @@ static UI::AnchorLayoutParams *AnchorInCorner(const Bounds &bounds, int corner, 
 // root is kept instead of being torn down and rebuilt (which made
 // special-overlay controls flicker through their procedural
 // fallback while their PNG art re-decoded).
-std::string EmuScreen::TouchControlsSignature() const {
+std::string EmuScreen::TouchControlsSignature() {
 	if (!screenManager() || !screenManager()->getUIContext()) {
 		return std::string();
 	}
@@ -1502,16 +1503,20 @@ std::string EmuScreen::TouchControlsSignature() const {
 		addInt(button.toggle ? 1 : 0);
 		addInt(button.repeat ? 1 : 0);
 	}
-	addInt(g_Config.gestureControls.bGestureControlEnabled ? 1 : 0);
-	addInt(g_Config.gestureControls.iSwipeUp);
-	addInt(g_Config.gestureControls.iSwipeDown);
-	addInt(g_Config.gestureControls.iSwipeLeft);
-	addInt(g_Config.gestureControls.iSwipeRight);
-	addFloat(g_Config.gestureControls.fSwipeSensitivity);
-	addFloat(g_Config.gestureControls.fSwipeSmoothing);
-	addInt(g_Config.gestureControls.iDoubleTapGesture);
-	addInt(g_Config.gestureControls.iAnalogGesture);
-	addFloat(g_Config.gestureControls.fAnalogGestureSensitivity);
+	// Both gesture zones are baked into the controls (GamepadEmuView
+	// adds a GestureGamepad per enabled zone), so hash both.
+	for (const GestureControlConfig &gesture : g_Config.gestureControls) {
+		addInt(gesture.bGestureControlEnabled ? 1 : 0);
+		addInt(gesture.iSwipeUp);
+		addInt(gesture.iSwipeDown);
+		addInt(gesture.iSwipeLeft);
+		addInt(gesture.iSwipeRight);
+		addFloat(gesture.fSwipeSensitivity);
+		addFloat(gesture.fSwipeSmoothing);
+		addInt(gesture.iDoubleTapGesture);
+		addInt(gesture.iAnalogGesture);
+		addFloat(gesture.fAnalogGestureSensitivity);
+	}
 	addInt(g_Config.bShowTouchControls ? 1 : 0);
 	addInt(g_Config.iTouchButtonStyle);
 	addInt(g_Config.bAutoCenterTouchAnalog ? 1 : 0);
@@ -1549,7 +1554,7 @@ std::string EmuScreen::TouchControlsSignature() const {
 		addInt(data ? (long long)size : -1);
 		if (data) {
 			addRaw(data, size);
-			free(data);
+			std::free(data);
 		}
 	}
 	return sig;
