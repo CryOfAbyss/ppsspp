@@ -590,8 +590,11 @@ void EmuScreen::bootComplete() {
 
 	bootIsReset_ = false;
 
+	// Upload any overlay art that finished decoding during boot, so
+	// the first controls already draw the real PNGs.
+	PreloadSpecialOverlayTextures();
 	// Reset views in case controls are in a different place.
-	RecreateViews();
+	RequestRecreateViews("boot-complete");
 }
 
 EmuScreen::~EmuScreen() {
@@ -668,7 +671,7 @@ void EmuScreen::dialogFinished(const Screen *dialog, DialogResult result) {
 		leaveGame();
 		quit_ = false;
 	} else {
-		RecreateViews();
+		RequestRecreateViews(std::string("dialog-finished:") + std::string(tag));
 	}
 
 	SetExtraAssertInfo(extraAssertInfoStr_.c_str());
@@ -736,7 +739,7 @@ void EmuScreen::sendMessage(UIMessage message, const char *value) {
 		// Restart the boot process
 		bootPending_ = true;
 		bootIsReset_ = true;
-		RecreateViews();
+		RequestRecreateViews("game-reset", true);
 		_dbg_assert_(coreState == CORE_POWERDOWN);
 		if (!PSP_InitStart(PSP_CoreParameter())) {
 			bootPending_ = false;
@@ -790,7 +793,7 @@ void EmuScreen::sendMessage(UIMessage message, const char *value) {
 		}
 	} else if (message == UIMessage::CONFIG_LOADED) {
 		// In case we need to position touch controls differently.
-		RecreateViews();
+		RequestRecreateViews("config-loaded", true);
 	} else if (message == UIMessage::SHOW_CONTROL_MAPPING && screenManager()->topScreen() == this) {
 		UpdateUIState(UISTATE_PAUSEMENU);
 		screenManager()->push(new ControlMappingScreen(gamePath_));
@@ -820,7 +823,7 @@ void EmuScreen::sendMessage(UIMessage message, const char *value) {
 		if (g_Config.bEnableNetworkChat && !g_Config.bShowImDebugger) {
 			// The chat menu is there whenever chat is enabled, also with the button set to None.
 			if (!chatMenu_)
-				RecreateViews();
+				RequestRecreateViews("chat-menu-create", true);
 
 			if (System_GetPropertyInt(SYSPROP_DEVICE_TYPE) == DEVICE_TYPE_DESKTOP) {
 				// temporary workaround for hotkey its freeze the ui when open chat screen using hotkey and native keyboard is enable
@@ -835,7 +838,7 @@ void EmuScreen::sendMessage(UIMessage message, const char *value) {
 			}
 		} else if (!g_Config.bEnableNetworkChat) {
 			if (chatMenu_) {
-				RecreateViews();
+				RequestRecreateViews("chat-menu-remove", true);
 			}
 		}
 	} else if (message == UIMessage::APP_RESUMED && screenManager()->topScreen() == this) {
@@ -1080,7 +1083,7 @@ void EmuScreen::ProcessVKey(VirtKey virtKey, bool down) {
 			} else {
 				// If touch controls are disabled though, they'll get enabled.
 				g_Config.bShowTouchControls = true;
-				RecreateViews();
+				RequestRecreateViews("touch-controls-enabled");
 				GamepadTouch();
 			}
 		}
@@ -1417,6 +1420,202 @@ static UI::AnchorLayoutParams *AnchorInCorner(const Bounds &bounds, int corner, 
 	}
 }
 
+// PPSSPP Classic fork: recreation guard + overlay art preload (see
+// EmuScreen.h). The signature covers everything CreateViews() bakes
+// into the touch-control root; if none of it changed, the existing
+// root is kept instead of being torn down and rebuilt (which made
+// special-overlay controls flicker through their procedural
+// fallback while their PNG art re-decoded).
+std::string EmuScreen::TouchControlsSignature() const {
+	if (!screenManager() || !screenManager()->getUIContext()) {
+		return std::string();
+	}
+	const DeviceOrientation orientation = GetDeviceOrientation();
+	const Bounds &bounds = GetLayoutBounds(*screenManager()->getUIContext());
+	const TouchControlConfig &touch = g_Config.GetTouchControlsConfig(orientation);
+	const TouchControlConfig &touch2 = g_Config.GetTouchControlsConfig2(orientation);
+	const DisplayLayoutConfig &display = g_Config.GetDisplayLayoutConfig(orientation);
+
+	std::string sig;
+	auto addRaw = [&sig](const void *data, size_t size) {
+		sig.append(static_cast<const char *>(data), size);
+		sig.push_back('|');
+	};
+	auto addInt = [&addRaw](long long value) { addRaw(&value, sizeof(value)); };
+	auto addFloat = [&addRaw](float value) { addRaw(&value, sizeof(value)); };
+	auto addStr = [&sig](const std::string &value) {
+		sig += value;
+		sig.push_back('|');
+	};
+	auto addPos = [&](const ConfigTouchPos &pos) {
+		addFloat(pos.x);
+		addFloat(pos.y);
+		addFloat(pos.scale);
+		addInt(pos.show ? 1 : 0);
+	};
+	auto addTouchConfig = [&](const TouchControlConfig &config) {
+		const ConfigTouchPos *positions[] = {
+			&config.touchActionButtonCenter, &config.touchDpad,
+			&config.touchActionTriangle, &config.touchActionCircle,
+			&config.touchActionSquare, &config.touchActionCross,
+			&config.touchDpadUp, &config.touchDpadDown,
+			&config.touchDpadLeft, &config.touchDpadRight,
+			&config.touchStartKey, &config.touchSelectKey,
+			&config.touchHomeKey, &config.touchFastForwardKey,
+			&config.touchLKey, &config.touchRKey,
+			&config.touchAnalogStick, &config.touchRightAnalogStick,
+			&config.touchPauseKey,
+		};
+		for (const ConfigTouchPos *pos : positions) {
+			addPos(*pos);
+		}
+		for (const ConfigTouchPos &pos : config.touchCustom) {
+			addPos(pos);
+		}
+		addFloat(config.fActionButtonSpacing);
+		addFloat(config.fDpadSpacing);
+		addFloat(config.fLeftStickHeadScale);
+		addFloat(config.fRightStickHeadScale);
+		addInt(config.bHideStickBackground ? 1 : 0);
+		addInt(config.bShowTouchCircle ? 1 : 0);
+		addInt(config.bShowTouchCross ? 1 : 0);
+		addInt(config.bShowTouchTriangle ? 1 : 0);
+		addInt(config.bShowTouchSquare ? 1 : 0);
+	};
+
+	addInt(bootPending_ ? 1 : 0);
+	addStr(gamePath_.ToString());
+	addStr(g_paramSFO.IsValid() ? g_paramSFO.GetValueString("DISC_ID") : std::string("(unknown)"));
+	addInt((int)orientation);
+	addInt((int)LayoutMode());
+	addFloat(bounds.x);
+	addFloat(bounds.y);
+	addFloat(bounds.w);
+	addFloat(bounds.h);
+	addTouchConfig(touch);
+	addTouchConfig(touch2);
+	addPos(g_Config.touchLayoutSwitchKey);
+	for (const ConfigCustomButton &button : g_Config.CustomButton) {
+		addRaw(&button.key, sizeof(button.key));
+		addInt(button.image);
+		addInt(button.shape);
+		addInt(button.toggle ? 1 : 0);
+		addInt(button.repeat ? 1 : 0);
+	}
+	addInt(g_Config.gestureControls.bGestureControlEnabled ? 1 : 0);
+	addInt(g_Config.gestureControls.iSwipeUp);
+	addInt(g_Config.gestureControls.iSwipeDown);
+	addInt(g_Config.gestureControls.iSwipeLeft);
+	addInt(g_Config.gestureControls.iSwipeRight);
+	addFloat(g_Config.gestureControls.fSwipeSensitivity);
+	addFloat(g_Config.gestureControls.fSwipeSmoothing);
+	addInt(g_Config.gestureControls.iDoubleTapGesture);
+	addInt(g_Config.gestureControls.iAnalogGesture);
+	addFloat(g_Config.gestureControls.fAnalogGestureSensitivity);
+	addInt(g_Config.bShowTouchControls ? 1 : 0);
+	addInt(g_Config.iTouchButtonStyle);
+	addInt(g_Config.bAutoCenterTouchAnalog ? 1 : 0);
+	addInt(g_Config.bDisableDpadDiagonals ? 1 : 0);
+	addInt(g_Config.bStickyTouchDPad ? 1 : 0);
+	addInt(g_Config.bTouchGliding ? 1 : 0);
+	addInt(g_Config.bRightAnalogCustom ? 1 : 0);
+	addInt(g_Config.bRightAnalogDisableDiagonal ? 1 : 0);
+	addInt(g_Config.iRightAnalogUp);
+	addInt(g_Config.iRightAnalogDown);
+	addInt(g_Config.iRightAnalogLeft);
+	addInt(g_Config.iRightAnalogRight);
+	addInt(g_Config.iRightAnalogPress);
+	addInt(g_Config.bShowDeveloperMenu ? 1 : 0);
+	addInt(g_Config.bEnableNetworkChat ? 1 : 0);
+	addInt(g_Config.iChatButtonPosition);
+	addInt(g_Config.iExternalDisplay);
+	addStr(g_Config.sLanguageIni);
+	addStr(g_Config.sThemeName);
+	addInt(display.bEnableCardboardVR ? 1 : 0);
+	addInt(display.iInternalScreenRotation);
+	addInt(display.bRotateControlsWithScreen ? 1 : 0);
+	addInt(display.bIgnoreScreenInsets ? 1 : 0);
+	addStr(display.sOverlay);
+
+	// Special-overlay layout editor overrides live in their own INI
+	// files; include their contents so an editor session still
+	// recreates (and applies) on return from pause.
+	const char *overlayLayoutFiles[] = {
+		"mcla_layout.ini", "ju2_layout.ini", "je_layout.ini", "gow_layout.ini",
+	};
+	for (const char *name : overlayLayoutFiles) {
+		size_t size = 0;
+		uint8_t *data = File::ReadLocalFile(GetSysDirectory(DIRECTORY_SYSTEM) / name, &size);
+		addInt(data ? (long long)size : -1);
+		if (data) {
+			addRaw(data, size);
+			free(data);
+		}
+	}
+	return sig;
+}
+
+void EmuScreen::RequestRecreateViews(std::string_view reason, bool force) {
+	if (root_ && !force && screenManager() && screenManager()->getUIContext()) {
+		// Normalize config defaults the same way CreateViews() does,
+		// so the signature is comparable with the stored one.
+		const DeviceOrientation orientation = GetDeviceOrientation();
+		const Bounds &bounds = GetLayoutBounds(*screenManager()->getUIContext());
+		InitPadLayout(&g_Config.GetTouchControlsConfig(orientation), orientation, bounds.w, bounds.h);
+		InitPadLayout(&g_Config.GetTouchControlsConfig2(orientation), orientation, bounds.w, bounds.h);
+		InitLayoutSwitchPos(bounds.w, bounds.h);
+		const std::string sig = TouchControlsSignature();
+		if (!sig.empty() && sig == lastTouchControlsSignature_) {
+			NOTICE_LOG(Log::System, "[UI] Touch controls kept (unchanged) | reason %.*s | game %s",
+				(int)reason.size(), reason.data(),
+				g_paramSFO.IsValid() ? g_paramSFO.GetValueString("DISC_ID").c_str() : "(unknown)");
+			return;
+		}
+	}
+	pendingRecreateReason_ = std::string(reason);
+	UIScreen::RecreateViews();
+}
+
+void EmuScreen::RecreateViews() {
+	// Base-class/external requests (orientation or layout-mode
+	// change in UIScreen::update, ScreenManager, ...). The guard
+	// still applies: those changes alter the signature.
+	RequestRecreateViews("external/orientation/layout");
+}
+
+void EmuScreen::PreloadSpecialOverlayTextures() {
+	if (!screenManager() || !screenManager()->getDrawContext()) {
+		return;
+	}
+	Draw::DrawContext *draw = screenManager()->getDrawContext();
+	// Stock/dual art is tiny; keep it warm too.
+	PreloadCachedTouchArtTexture(draw, "orig_ui/BUTTON_SETTINGS.png");
+	PreloadCachedTouchArtTexture(draw, "dual_ui/BUTTON_UI.png");
+
+	std::string gameId;
+	if (g_paramSFO.IsValid()) {
+		gameId = g_paramSFO.GetValueString("DISC_ID");
+	} else if (g_gameInfoCache) {
+		// Boot still pending: the game was picked from the XMB, so
+		// its PARAM_SFO is normally already cached. Starting the
+		// PNG decode now means the art is ready when bootComplete()
+		// creates the first controls - no fallback flicker at entry.
+		std::shared_ptr<GameInfo> info = g_gameInfoCache->GetInfo(nullptr, gamePath_, GameInfoFlags::PARAM_SFO);
+		if (info && info->Ready(GameInfoFlags::PARAM_SFO)) {
+			gameId = info->id;
+		}
+	}
+	if (gameId == "UCUS98737") {
+		PreloadGOWOverlayTextures(draw);
+	} else if (gameId == "ULUS10383" || gameId == "ULES01144" || gameId == "ULJS00180") {
+		PreloadMCLAOverlayTextures(draw);
+	} else if (gameId == "ULUS10312") {
+		PreloadJU2OverlayTextures(draw);
+	} else if (gameId == "ULUS10090") {
+		PreloadJEOverlayTextures(draw);
+	}
+}
+
 void EmuScreen::CreateViews() {
 	using namespace UI;
 
@@ -1436,6 +1635,7 @@ void EmuScreen::CreateViews() {
 	// PPSSPP Classic fork: default position of the "UI" layout-switch
 	// button (no-op once the user has moved it in the layout editor).
 	InitLayoutSwitchPos(bounds.w, bounds.h);
+	lastTouchControlsSignature_ = TouchControlsSignature();
 
 	// PPSSPP Classic fork (Stage 3.3): Midnight Club: L.A. Remix gets a
 	// custom touch overlay; every other game keeps the stock pad layout.
@@ -1452,6 +1652,7 @@ void EmuScreen::CreateViews() {
 	const char *touchUiKind = "stock Dual Layout";
 	bool createdStockLayout = false;
 	if (bootPending_) {
+		PreloadSpecialOverlayTextures();
 		touchUiKind = "deferred (boot pending, no controls yet)";
 		root_ = new AnchorLayout(new LayoutParams(FILL_PARENT, FILL_PARENT));
 	} else if (IsMCLARemixGame()) {
@@ -1486,8 +1687,8 @@ void EmuScreen::CreateViews() {
 	// which touch-control view exists for this screen, and (as an
 	// anomaly) if the stock view ever coexists with a special-UI
 	// game. Log lines carry the log manager's timestamps.
-	NOTICE_LOG(Log::System, "[UI] Touch controls created: %s | game %s | bootPending %d",
-		touchUiKind, g_paramSFO.IsValid() ? g_paramSFO.GetValueString("DISC_ID").c_str() : "(unknown)", bootPending_ ? 1 : 0);
+	NOTICE_LOG(Log::System, "[UI] Touch controls created: %s | game %s | bootPending %d | reason %s",
+		touchUiKind, g_paramSFO.IsValid() ? g_paramSFO.GetValueString("DISC_ID").c_str() : "(unknown)", bootPending_ ? 1 : 0, pendingRecreateReason_.c_str());
 	if (createdStockLayout &&
 		(IsMCLARemixGame() || IsJuiced2Game() || IsJuicedEliminatorGame() || IsGodOfWarGame())) {
 		ERROR_LOG(Log::System, "[UI-ANOMALY] Stock Dual Layout created while a special-UI game is active (%s)", g_paramSFO.GetValueString("DISC_ID").c_str());
@@ -1648,6 +1849,7 @@ void EmuScreen::CreateViews() {
 
 void EmuScreen::deviceLost() {
 	// A boot in progress only creates the GPU from PSP_InitUpdate, which doesn't run while the device is lost.
+	CachedTouchArtTexturesDeviceLost();
 	UIScreen::deviceLost();
 	imposeHome_->DeviceLost();
 	if (gameBoot_) {
@@ -1656,6 +1858,7 @@ void EmuScreen::deviceLost() {
 }
 
 void EmuScreen::deviceRestored(Draw::DrawContext *draw) {
+	CachedTouchArtTexturesDeviceRestored(draw);
 	UIScreen::deviceRestored(draw);
 }
 
@@ -1669,7 +1872,7 @@ void EmuScreen::OnDevTools(UI::EventParams &params) {
 void EmuScreen::OpenChat(bool focus) {
 	if (!chatMenu_ && g_Config.bEnableNetworkChat) {
 		// Opened in update(), once the views have been recreated with one.
-		RecreateViews();
+		RequestRecreateViews("chat-open", true);
 		openChatAfterCreate_ = true;
 		openChatFocus_ = focus;
 		return;
@@ -1719,7 +1922,7 @@ void EmuScreen::update() {
 		umdAutoboot_.reset();
 		launchedFromVSH_ = request.launchedFromVSH;
 		vshmainArgs_ = request.vshmainArgs;
-		RecreateViews();
+		RequestRecreateViews("boot-request", true);
 	}
 
 	if (gameBoot_) {
@@ -2223,7 +2426,7 @@ ScreenRenderFlags EmuScreen::RunEmulation(bool skipBufferEffects) {
 			// Restart the boot process
 			bootPending_ = true;
 			bootIsReset_ = true;
-			RecreateViews();
+			RequestRecreateViews("savestate-restart", true);
 			_dbg_assert_(coreState == CORE_POWERDOWN);
 			if (!PSP_InitStart(PSP_CoreParameter())) {
 				bootPending_ = false;
@@ -2493,7 +2696,7 @@ bool EmuScreen::AutoLoadSaveState() {
 }
 
 void EmuScreen::resized() {
-	RecreateViews();
+	RequestRecreateViews("resized");
 }
 
 EmuScreenAutomation g_emuScreenAutomation;

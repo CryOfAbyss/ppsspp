@@ -21,6 +21,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "Common/File/Path.h"
@@ -87,6 +88,18 @@ protected:
 
 private:
 	void CreateViews() override;
+	// PPSSPP Classic fork: recreation guard. dialogFinished() (return
+	// from pause/settings) and friends used to recreate the whole
+	// touch-control root unconditionally; with special overlays that
+	// meant every button was rebuilt and its PNG art re-decoded,
+	// visible as flicker. Requests now carry a reason and are skipped
+	// when the signature of everything CreateViews() bakes in (game,
+	// bounds, orientation, touch configs, overlay layout files, ...)
+	// is unchanged. Genuine changes still recreate.
+	void RecreateViews() override;
+	void RequestRecreateViews(std::string_view reason, bool force = false);
+	std::string TouchControlsSignature() const;
+	void PreloadSpecialOverlayTextures();
 	ScreenRenderFlags RunEmulation(bool skipBufferEffects);
 	void UpdateGameOutput();
 	DeviceOrientation GameLayoutOrientation() const;
@@ -122,6 +135,11 @@ private:
 	// in bootComplete() to log a [UI-ANOMALY] if the game turns out
 	// to use a special UI (the startup-flash failure mode).
 	bool stockLayoutCreatedPreBoot_ = false;
+	// PPSSPP Classic fork: signature of the currently created touch
+	// controls and why the pending recreation was requested (logged
+	// on the [UI] creation line so device logs prove the guard).
+	std::string lastTouchControlsSignature_;
+	std::string pendingRecreateReason_ = "initial";
 	// The boot waited for iCloud to download the game (iOS).
 	bool waitedForCloudDownload_ = false;
 	Path gamePath_;

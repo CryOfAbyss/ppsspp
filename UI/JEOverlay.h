@@ -31,6 +31,9 @@ class ViewGroup;
 
 class ControlMapper;
 class ManagedTexture;
+namespace Draw {
+class DrawContext;
+}
 
 // PPSSPP Classic fork: per-game custom touch overlay for Juiced Eliminator:
 // Hot Import Nights (PSP). Returns true when the currently booted game
@@ -43,6 +46,12 @@ bool IsJuicedEliminatorGame();
 // mirrors CreatePadLayout's, minus the TouchControlConfig (positions
 // are fixed defaults in v1).
 UI::ViewGroup *CreateJEOverlay(float xres, float yres, bool *pause, ControlMapper *controlMapper);
+
+// PPSSPP Classic fork: starts decoding this overlay's button art
+// into the shared touch-art cache (see GamepadEmu.h) before the
+// controls are first drawn, so entry/recreation does not flicker
+// through the procedural fallback while PNGs decode.
+void PreloadJEOverlayTextures(Draw::DrawContext *draw);
 
 // PPSSPP Classic fork: the two button groups of the overlay. The layout
 // editor (UI/JELayoutEditor) edits one group at a time.
@@ -155,7 +164,7 @@ private:
 	float height_;
 	std::vector<int> keyCodes_;
 	std::string texPath_;
-	std::unique_ptr<ManagedTexture> tex_;
+	std::shared_ptr<ManagedTexture> tex_;
 	ControlMapper *controlMapper_;
 	bool *boolValue_ = nullptr;
 	std::function<void(bool down)> edgeCallback_;

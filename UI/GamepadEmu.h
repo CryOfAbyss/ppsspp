@@ -64,12 +64,27 @@ protected:
 // return means "texture not loaded yet, draw the atlas art instead",
 // so a control never disappears. Same pattern as the layout switch
 // button's PNG rendering in GamepadEmu.cpp.
+// PPSSPP Classic fork: touch-control art textures are cached and
+// shared across view recreations. ManagedTexture decodes PNGs
+// asynchronously, so giving every recreated button a fresh one made
+// the controls flicker through their procedural fallback on every
+// return from pause/settings. The cache keeps the current special
+// overlay's art set (plus the small stock/dual sets) alive for the
+// draw context; the device lost/restored hooks below reload each
+// cached texture exactly once so stale GPU textures are never
+// reused after a restore.
+std::shared_ptr<ManagedTexture> GetCachedTouchArtTexture(Draw::DrawContext *draw, const char *path);
+void PreloadCachedTouchArtTexture(Draw::DrawContext *draw, const char *path);
+void CachedTouchArtTexturesDeviceLost();
+void CachedTouchArtTexturesDeviceRestored(Draw::DrawContext *draw);
+
 class GamepadArtTexture {
 public:
 	bool Draw(UIContext &dc, const char *path, float cx, float cy, float w, float h, uint32_t color);
 
 private:
-	std::unique_ptr<ManagedTexture> tex_;
+	std::shared_ptr<ManagedTexture> tex_;
+	std::string path_;
 };
 
 class MultiTouchButton : public GamepadComponent {

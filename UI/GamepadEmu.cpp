@@ -16,7 +16,9 @@
 // https://github.com/hrydgard/ppsspp and http://www.ppsspp.org/.
 
 #include <algorithm>
+#include <map>
 #include <memory>
+#include <string>
 
 #include "Common/Data/Color/RGBAUtil.h"
 #include "Common/Data/Text/I18n.h"
@@ -46,6 +48,91 @@ static double g_lastTouch;
 
 MultiTouchButton *primaryButton[TOUCH_MAX_POINTERS]{};
 std::set<int> g_activeGesturePointers;
+
+namespace {
+// PPSSPP Classic fork: shared touch-art texture cache (see
+// GamepadEmu.h). Keyed by asset path, bound to one draw context.
+// Only one special-overlay art set is retained at a time (the
+// orig_ui/dual_ui stock sets are tiny and always kept), so playing
+// several special-UI games in one session does not accumulate every
+// overlay's textures - important on the 32-bit ARMv7 target.
+Draw::DrawContext *g_touchArtCacheDraw = nullptr;
+std::map<std::string, std::shared_ptr<ManagedTexture>> g_touchArtCache;
+std::string g_touchArtCacheGroup;
+
+std::string TouchArtGroup(const std::string &path) {
+	const size_t slash = path.find('/');
+	return slash == std::string::npos ? path : path.substr(0, slash);
+}
+}  // namespace
+
+std::shared_ptr<ManagedTexture> GetCachedTouchArtTexture(Draw::DrawContext *draw, const char *path) {
+	if (!draw || !path || !path[0]) {
+		return nullptr;
+	}
+	if (g_touchArtCacheDraw != draw) {
+		g_touchArtCache.clear();
+		g_touchArtCacheGroup.clear();
+		g_touchArtCacheDraw = draw;
+	}
+	const std::string key(path);
+	const std::string group = TouchArtGroup(key);
+	if (group != "orig_ui" && group != "dual_ui" && group != g_touchArtCacheGroup) {
+		// A different special overlay's art set: drop the previous
+		// overlay's textures (buttons still holding shared_ptrs keep
+		// theirs until their views are deleted, as before).
+		for (auto it = g_touchArtCache.begin(); it != g_touchArtCache.end();) {
+			const std::string cachedGroup = TouchArtGroup(it->first);
+			if (cachedGroup != "orig_ui" && cachedGroup != "dual_ui") {
+				it = g_touchArtCache.erase(it);
+			} else {
+				++it;
+			}
+		}
+		g_touchArtCacheGroup = group;
+	}
+	auto it = g_touchArtCache.find(key);
+	if (it != g_touchArtCache.end()) {
+		return it->second;
+	}
+	auto tex = std::make_shared<ManagedTexture>(draw, key);
+	g_touchArtCache.emplace(key, tex);
+	return tex;
+}
+
+void PreloadCachedTouchArtTexture(Draw::DrawContext *draw, const char *path) {
+	if (std::shared_ptr<ManagedTexture> tex = GetCachedTouchArtTexture(draw, path)) {
+		// Starts the async decode on first call; on later calls this
+		// uploads the texture once decoding has finished, so the
+		// first drawn frame already has the real art.
+		tex->GetTexture();
+	}
+}
+
+namespace {
+bool g_touchArtCacheDeviceLost = false;
+}  // namespace
+
+void CachedTouchArtTexturesDeviceLost() {
+	if (g_touchArtCacheDeviceLost) {
+		return;
+	}
+	g_touchArtCacheDeviceLost = true;
+	for (auto &entry : g_touchArtCache) {
+		entry.second->DeviceLost();
+	}
+}
+
+void CachedTouchArtTexturesDeviceRestored(Draw::DrawContext *draw) {
+	if (!g_touchArtCacheDeviceLost) {
+		return;
+	}
+	g_touchArtCacheDeviceLost = false;
+	g_touchArtCacheDraw = draw;
+	for (auto &entry : g_touchArtCache) {
+		entry.second->DeviceRestored(draw);
+	}
+}
 
 void GamepadUpdateOpacity(float force) {
 	if (force >= 0.0f) {
@@ -180,8 +267,12 @@ bool MultiTouchButton::Touch(const TouchInput &input) {
 }
 
 bool GamepadArtTexture::Draw(UIContext &dc, const char *path, float cx, float cy, float w, float h, uint32_t color) {
+	if (!tex_ || path_ != path) {
+		path_ = path;
+		tex_ = GetCachedTouchArtTexture(dc.GetDrawContext(), path);
+	}
 	if (!tex_) {
-		tex_ = std::make_unique<ManagedTexture>(dc.GetDrawContext(), path);
+		return false;
 	}
 	Draw::Texture *texture = tex_->GetTexture();
 	if (!texture) {
@@ -1254,7 +1345,7 @@ public:
 		// through to the procedural drawing below so the button never
 		// disappears.
 		if (!tex_) {
-			tex_ = std::make_unique<ManagedTexture>(dc.GetDrawContext(), "dual_ui/BUTTON_UI.png");
+			tex_ = GetCachedTouchArtTexture(dc.GetDrawContext(), "dual_ui/BUTTON_UI.png");
 		}
 		if (Draw::Texture *texture = tex_->GetTexture()) {
 			Bounds b = bounds_;
@@ -1301,7 +1392,7 @@ public:
 
 private:
 	bool *switchFlag_;
-	std::unique_ptr<ManagedTexture> tex_;
+	std::shared_ptr<ManagedTexture> tex_;
 };
 
 class DualPadLayoutView : public UI::AnchorLayout {

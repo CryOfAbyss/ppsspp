@@ -217,7 +217,7 @@ void JEButton::Draw(UIContext &dc) {
 	// drawing below so the button never disappears.
 	if (!texPath_.empty()) {
 		if (!tex_) {
-			tex_ = std::make_unique<ManagedTexture>(dc.GetDrawContext(), texPath_);
+			tex_ = GetCachedTouchArtTexture(dc.GetDrawContext(), texPath_.c_str());
 		}
 		if (Draw::Texture *texture = tex_->GetTexture()) {
 			Bounds b = bounds_;
@@ -690,6 +690,19 @@ bool IsJuicedEliminatorGame() {
 	}
 	const std::string id = g_paramSFO.GetValueString("DISC_ID");
 	return id == "ULUS10090";
+}
+
+void PreloadJEOverlayTextures(Draw::DrawContext *draw) {
+	for (const JEButtonDef &def : g_raceButtons) {
+		if (def.tex && def.tex[0]) {
+			PreloadCachedTouchArtTexture(draw, def.tex);
+		}
+	}
+	for (const JEButtonDef &def : g_menuButtons) {
+		if (def.tex && def.tex[0]) {
+			PreloadCachedTouchArtTexture(draw, def.tex);
+		}
+	}
 }
 
 UI::ViewGroup *CreateJEOverlay(float xres, float yres, bool *pause, ControlMapper *controlMapper) {

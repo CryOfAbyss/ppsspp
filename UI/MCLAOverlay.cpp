@@ -251,7 +251,7 @@ void MCLAButton::Draw(UIContext &dc) {
 	// drawing below so the button never disappears.
 	if (!texPath_.empty()) {
 		if (!tex_) {
-			tex_ = std::make_unique<ManagedTexture>(dc.GetDrawContext(), texPath_);
+			tex_ = GetCachedTouchArtTexture(dc.GetDrawContext(), texPath_.c_str());
 		}
 		if (Draw::Texture *texture = tex_->GetTexture()) {
 			Bounds b = bounds_;
@@ -722,6 +722,19 @@ bool IsMCLARemixGame() {
 	}
 	const std::string id = g_paramSFO.GetValueString("DISC_ID");
 	return id == "ULUS10383" || id == "ULES01144" || id == "ULJS00180";
+}
+
+void PreloadMCLAOverlayTextures(Draw::DrawContext *draw) {
+	for (const MCLAButtonDef &def : g_raceButtons) {
+		if (def.tex && def.tex[0]) {
+			PreloadCachedTouchArtTexture(draw, def.tex);
+		}
+	}
+	for (const MCLAButtonDef &def : g_menuButtons) {
+		if (def.tex && def.tex[0]) {
+			PreloadCachedTouchArtTexture(draw, def.tex);
+		}
+	}
 }
 
 UI::ViewGroup *CreateMCLAOverlay(float xres, float yres, bool *pause, ControlMapper *controlMapper) {

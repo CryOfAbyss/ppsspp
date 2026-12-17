@@ -31,6 +31,9 @@ class ViewGroup;
 
 class ControlMapper;
 class ManagedTexture;
+namespace Draw {
+class DrawContext;
+}
 
 // PPSSPP Classic fork (Stage 3.3): per-game custom touch overlay for
 // Midnight Club: L.A. Remix. Returns true when the currently booted game
@@ -43,6 +46,12 @@ bool IsMCLARemixGame();
 // mirrors CreatePadLayout's, minus the TouchControlConfig (positions
 // are fixed defaults in v1).
 UI::ViewGroup *CreateMCLAOverlay(float xres, float yres, bool *pause, ControlMapper *controlMapper);
+
+// PPSSPP Classic fork: starts decoding this overlay's button art
+// into the shared touch-art cache (see GamepadEmu.h) before the
+// controls are first drawn, so entry/recreation does not flicker
+// through the procedural fallback while PNGs decode.
+void PreloadMCLAOverlayTextures(Draw::DrawContext *draw);
 
 // PPSSPP Classic fork: the two button groups of the overlay. The layout
 // editor (UI/MCLALayoutEditor) edits one group at a time.
@@ -159,7 +168,7 @@ private:
 	int comboFrames_ = 0;
 	bool comboReleased_ = false;
 	std::string texPath_;
-	std::unique_ptr<ManagedTexture> tex_;
+	std::shared_ptr<ManagedTexture> tex_;
 	ControlMapper *controlMapper_;
 	bool *boolValue_ = nullptr;
 	std::function<void(bool down)> edgeCallback_;

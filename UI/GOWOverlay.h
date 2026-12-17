@@ -31,6 +31,9 @@ class ViewGroup;
 
 class ControlMapper;
 class ManagedTexture;
+namespace Draw {
+class DrawContext;
+}
 
 // PPSSPP Classic fork: per-game custom touch overlay for God of War:
 // Ghost of Sparta (PSP). Returns true when the currently booted game
@@ -49,6 +52,12 @@ bool IsGodOfWarGame();
 // racing overlays there is no separate MENU layout and no layout
 // switch button.
 UI::ViewGroup *CreateGOWOverlay(float xres, float yres, bool *pause, ControlMapper *controlMapper);
+
+// PPSSPP Classic fork: starts decoding this overlay's button art
+// into the shared touch-art cache (see GamepadEmu.h) before the
+// controls are first drawn, so entry/recreation does not flicker
+// through the procedural fallback while PNGs decode.
+void PreloadGOWOverlayTextures(Draw::DrawContext *draw);
 
 enum class GOWShape {
 	Circle,
@@ -152,8 +161,8 @@ private:
 	std::vector<int> keyCodes_;
 	std::string texPath_;
 	std::string tex2Path_;
-	std::unique_ptr<ManagedTexture> tex_;
-	std::unique_ptr<ManagedTexture> tex2_;
+	std::shared_ptr<ManagedTexture> tex_;
+	std::shared_ptr<ManagedTexture> tex2_;
 	ControlMapper *controlMapper_;
 	bool *boolValue_ = nullptr;
 	std::function<void(bool down)> edgeCallback_;

@@ -316,7 +316,7 @@ void GOWButton::Draw(UIContext &dc) {
 	// drawing below so the button never disappears.
 	if (!texPath_.empty()) {
 		if (!tex_) {
-			tex_ = std::make_unique<ManagedTexture>(dc.GetDrawContext(), texPath_);
+			tex_ = GetCachedTouchArtTexture(dc.GetDrawContext(), texPath_.c_str());
 		}
 		if (Draw::Texture *texture = tex_->GetTexture()) {
 			Bounds b = bounds_;
@@ -339,7 +339,7 @@ void GOWButton::Draw(UIContext &dc) {
 				// is drawn at the same size, offset by the current
 				// analog deflection.
 				if (!tex2_) {
-					tex2_ = std::make_unique<ManagedTexture>(dc.GetDrawContext(), tex2Path_);
+					tex2_ = GetCachedTouchArtTexture(dc.GetDrawContext(), tex2Path_.c_str());
 				}
 				if (Draw::Texture *nub = tex2_->GetTexture()) {
 					const float travel = bounds_.w * 0.22f;
@@ -671,6 +671,17 @@ bool IsGodOfWarGame() {
 	}
 	const std::string id = g_paramSFO.GetValueString("DISC_ID");
 	return id == "UCUS98737";
+}
+
+void PreloadGOWOverlayTextures(Draw::DrawContext *draw) {
+	for (const GOWButtonDef &def : g_gowButtons) {
+		if (def.tex && def.tex[0]) {
+			PreloadCachedTouchArtTexture(draw, def.tex);
+		}
+		if (def.tex2 && def.tex2[0]) {
+			PreloadCachedTouchArtTexture(draw, def.tex2);
+		}
+	}
 }
 
 UI::ViewGroup *CreateGOWOverlay(float xres, float yres, bool *pause, ControlMapper *controlMapper) {
