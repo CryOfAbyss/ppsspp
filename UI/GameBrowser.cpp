@@ -211,20 +211,6 @@ void GameBrowser::LayoutChange(UI::EventParams &e) {
 	refreshPending_ = true;
 }
 
-void GameBrowser::LastClick(UI::EventParams &e) {
-	// PPSSPP Classic fork: if a confirmation gate is installed for
-	// this button (the Games tab's "Download game" warning dialog),
-	// the link only opens when the gate accepts.
-	if (lastClickConfirm_) {
-		std::string link = lastLink_;
-		lastClickConfirm_([link]() {
-			System_LaunchUrl(LaunchUrlType::BROWSER_URL, link.c_str());
-		});
-		return;
-	}
-	System_LaunchUrl(LaunchUrlType::BROWSER_URL, lastLink_.c_str());
-}
-
 void GameBrowser::RequestUIClick(UI::EventParams &e) {
 	// PPSSPP Classic fork: the Games tab installs this handler (it
 	// opens the "Request UI Istimewa" dialog in MainScreen).
@@ -232,6 +218,7 @@ void GameBrowser::RequestUIClick(UI::EventParams &e) {
 		requestUIClick_();
 	}
 }
+
 
 void GameBrowser::BrowseClick(UI::EventParams &e) {
 	auto mm = GetI18NCategory(I18NCat::MAINMENU);
@@ -695,8 +682,19 @@ void GameBrowser::Refresh() {
 
 	if (!lastText_.empty()) {
 		Add(new Spacer());
-		Choice *lastChoice = Add(new Choice(lastText_, ImageID("I_LINK_OUT"), new UI::LinearLayoutParams(UI::WRAP_CONTENT, UI::WRAP_CONTENT)));
-		lastChoice->OnClick.Handle(this, &GameBrowser::LastClick);
+		Choice *lastChoice = Add(new Choice(lastText_, ImageID("I_LINK_OUT"), new UI::LinearLayoutParams(UI::WRAP_CONTENT, UI::WRAP_CONTENT, Margins(0, 0, 0, 12))));
+		lastChoice->OnClick.Add([lastLink = lastLink_, confirm = lastClickConfirm_](UI::EventParams &) {
+			// PPSSPP Classic fork: if a confirmation gate is installed
+			// for this button (the Games tab's "Download game" warning
+			// dialog), the link only opens when the gate accepts.
+			if (confirm) {
+				confirm([lastLink]() {
+					System_LaunchUrl(LaunchUrlType::BROWSER_URL, lastLink.c_str());
+				});
+				return;
+			}
+			System_LaunchUrl(LaunchUrlType::BROWSER_URL, lastLink.c_str());
+		});
 		lastChoice->SetRoundCorners(RoundCorners::All);
 		lastChoice->SetHighlighted(true);
 	}

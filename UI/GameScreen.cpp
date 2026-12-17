@@ -520,7 +520,8 @@ void GameScreen::CreateContentViews(UI::ViewGroup *parent) {
 
 			if (System_GetPropertyBool(SYSPROP_HAS_TEXT_CLIPBOARD)) {
 				Choice *tvCRCCopy = crcHoriz->Add(new Choice(ImageID("I_FILE_COPY"), new LinearLayoutParams(0.0, Gravity::G_VCENTER)));
-			tvCRCCopy->SetMenuTextEnabled(true);
+				tvCRCCopy->SetMenuTextEnabled(true);
+				tvCRCCopy->SetRoundCorners();
 				tvCRCCopy->OnClick.Add([this](UI::EventParams &) {
 					auto di = GetI18NCategory(I18NCat::DIALOG);
 					u32 crc = Reporting::RetrieveCRC(gamePath_);
@@ -805,7 +806,7 @@ void GameScreen::CreateContextMenu(UI::ViewGroup *parent) {
 		btnInstallFirmware->SetMenuTextEnabled(true);
 		const BundledUpdateInfo update = info_->bundledUpdate;
 		btnInstallFirmware->OnClick.Add([this, update](UI::EventParams &e) {
-			screenManager()->push(new InstallUpdateScreen(gamePath_, update.title, false, update.archiveSize));
+			screenManager()->push(new InstallUpdateScreen(gamePath_, update.title, update.archiveSize));
 		});
 	}
 

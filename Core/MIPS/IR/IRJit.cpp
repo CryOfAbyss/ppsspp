@@ -536,6 +536,10 @@ IRJit::CompileResult IRJit::CompileBlock(u32 em_address, std::vector<IRInst> &in
 
 IRJit::CompileResult IRInterpreterJit::CompileTargetBlock(int block_num, const std::vector<IRInst> &instructions) {
 	if (arena_.empty()) {
+		// 8 MB, so a typical game doesn't regrow (and copy) it over and over. The ME runs far less code.
+		if (!mips_->IsMediaEngine()) {
+			arena_.reserve(1024 * 1024);
+		}
 		// Offset 0 would mean "no block" in the block shadow, and 1 a replacement hook.
 		arena_.push_back(IRInst{ IROp::Bad });
 		arena_.push_back(IRInst{ IROp::Bad });
@@ -593,6 +597,12 @@ void IRInterpreterJit::RunLoopUntil(u64 globalticks) {
 template <bool profile>
 inline void IRInterpreterJit::RunBlocksUntilDowncount() {
 	MIPSState *mips = mips_;
+	// The pc is checked after every block, but a thread switch or interrupt in CoreTiming::Advance can
+	// set it too. Outside PSP memory there's no shadow to look it up in, and the read below crashes.
+	if (!mips->space->IsValid4AlignedAddress(mips->pc)) {
+		Core_ExecException(mips->pc, mips->pc, ExecExceptionType::JUMP);
+		return;
+	}
 	while (mips->downcount >= 0) {
 		// The block's offset into the IR arena, or 0 for none, or a replacement hook (handled by
 		// compiling a block).

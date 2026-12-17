@@ -95,7 +95,6 @@ private:
 	void NavigateUp();
 	void PathChanged();
 	void LayoutChange(UI::EventParams &e);
-	void LastClick(UI::EventParams &e);
 	void RequestUIClick(UI::EventParams &e);
 	void BrowseClick(UI::EventParams &e);
 	void StorageClick(UI::EventParams &e);

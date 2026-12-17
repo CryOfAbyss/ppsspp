@@ -968,6 +968,10 @@ void NativeInit(int argc, const char *argv[], const CommandLineOptions &cmdLineO
 
 	UI::SetDisabledActivationCallback(&ShowWhyViewDisabled);
 
+	g_emuScreenAutomation.loadNewestState = cmdLineOptions.loadNewestState.value_or(false);
+	g_emuScreenAutomation.noRecent = cmdLineOptions.noRecent.value_or(false);
+	g_emuScreenAutomation.pauseScreenAfter = cmdLineOptions.pauseScreenAfter.value_or(-1.0);
+
 	if (!boot_filename.empty() && cmdLineOptions.stateToLoad.has_value()) {
 		SaveState::Load(Path(cmdLineOptions.stateToLoad.value()), -1, &ShowMessageAfterSaveStateAction);
 	}
@@ -1367,12 +1371,15 @@ void NativeFrame(GraphicsContext *graphicsContext) {
 	double startTime = time_now_d();
 
 	// --screenshot-save: one screenshot of the window's contents, then exit.
+	// With a game, the delay counts from when it's ready instead of from the first frame.
 	if (g_cmdLineOptions.screenshotFilenameSave.has_value()) {
 		static double firstFrameTime = 0.0;
+		static const bool waitForGame = !boot_filename.empty();
 		if (firstFrameTime == 0.0) {
 			firstFrameTime = startTime;
 		}
-		if (startTime - firstFrameTime >= g_cmdLineOptions.screenshotDelay.value_or(0.5)) {
+		const double clockStart = waitForGame ? g_emuScreenAutomation.screenshotClockStart : firstFrameTime;
+		if (clockStart != 0.0 && startTime - clockStart >= g_cmdLineOptions.screenshotDelay.value_or(0.5)) {
 			const Path path(g_cmdLineOptions.screenshotFilenameSave.value());
 			g_cmdLineOptions.screenshotFilenameSave.reset();
 			ScheduleScreenshot(path, ScreenshotFormat::PNG, ScreenshotType::Output, -1, [path](ScreenshotResult result) {
@@ -1709,6 +1716,11 @@ bool HandleGlobalMessage(UIMessage message, const std::string &value) {
 			imDebugger_->OnSoftKeyboardHidden();
 		}
 		return true;
+	} else if (message == UIMessage::GAME_FILE_CHANGED) {
+		if (g_gameInfoCache) {
+			g_gameInfoCache->Forget(Path(value));
+		}
+		return true;
 	} else {
 		return false;
 	}
@@ -1782,7 +1794,7 @@ bool NativeKey(const KeyInput &key) {
 	System_Notify(SystemNotification::ACTIVITY);
 
 	// VR actions
-	if ((IsVREnabled() || g_Config.bForceVR) && !UpdateVRKeys(key)) {
+	if (IsVREnabled() && !UpdateVRKeys(key)) {
 		return false;
 	}
 
@@ -1988,7 +2000,7 @@ bool NativeKey(const KeyInput &key) {
 
 void NativeAxis(const AxisInput *axes, size_t count) {
 	// VR actions
-	if ((IsVREnabled() || g_Config.bForceVR) && !UpdateVRAxis(axes, count)) {
+	if (IsVREnabled() && !UpdateVRAxis(axes, count)) {
 		return;
 	}
 
@@ -2288,6 +2300,17 @@ void Native_RemoveOutput(int id) {
 	request.type = OutputRequest::Type::REMOVE;
 	request.id = id;
 	std::lock_guard<std::mutex> guard(g_outputRequestLock);
+	// If the output hasn't been added yet (the graphics were down since), drop its requests instead. The caller
+	// releases the window once this returns, so a queued ADD would create a swapchain on a released window.
+	const bool addPending = std::any_of(g_outputRequests.begin(), g_outputRequests.end(), [id](const OutputRequest &r) {
+		return r.id == id && r.type == OutputRequest::Type::ADD;
+	});
+	if (addPending) {
+		g_outputRequests.erase(std::remove_if(g_outputRequests.begin(), g_outputRequests.end(), [id](const OutputRequest &r) {
+			return r.id == id;
+		}), g_outputRequests.end());
+		return;
+	}
 	g_outputRequests.push_back(request);
 	g_outputRequestsQueued++;
 }
