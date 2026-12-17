@@ -538,12 +538,8 @@ static constexpr ConfigSetting generalSettings[] = {
 		.Label(I18NCat::SYSTEM, "UI size adjustment (DPI)").Range(-8, 8).ZeroLabel("Off"),
 
 	ConfigSetting("VulkanDisableImplicitLayers", SETTING(g_Config, bVulkanDisableImplicitLayers), false, CfgFlag::DEFAULT)
-		.Label(I18NCat::DEVELOPER, "Prevent loading overlays"),
+		.Label(I18NCat::DEVELOPER, "Prevent loading external Vulkan layers"),
 };
-
-static bool DefaultSasThread() {
-	return cpu_info.num_cores > 1;
-}
 
 static constexpr const char *achievementsLeaderboardTrackerPosNames[] = { "None", "Bottom Left", "Bottom Center", "Bottom Right", "Top Left", "Top Center", "Top Right", "Center Left", "Center Right" };
 
@@ -585,10 +581,13 @@ static constexpr const char *cPUCoreNames[] = { "Interpreter", "Dynarec/JIT (rec
 static constexpr ConfigSetting cpuSettings[] = {
 	ConfigSetting("CPUCore", SETTING(g_Config, iCpuCore), &DefaultCpuCore, CfgFlag::PER_GAME | CfgFlag::REPORT)
 		.Label(I18NCat::SYSTEM, "CPU Core").Choices(cPUCoreNames),
-	ConfigSetting("SeparateSASThread", SETTING(g_Config, bSeparateSASThread), &DefaultSasThread, CfgFlag::PER_GAME | CfgFlag::REPORT),
+	// Was SeparateSASThread, which defaulted to on. Renamed so that the new default also applies to old configs.
+	ConfigSetting("SASMixingThread", SETTING(g_Config, bSASMixingThread), false, CfgFlag::PER_GAME | CfgFlag::REPORT)
+		.Label(I18NCat::DEVELOPER, "Mix SAS audio on a separate thread"),
 	ConfigSetting("IOTimingMethod", SETTING(g_Config, iIOTimingMethod), IOTIMING_FAST, CfgFlag::PER_GAME | CfgFlag::REPORT)
 		.Label(I18NCat::SYSTEM, "I/O timing method").Choices(iOTimingMethodNames),
-	ConfigSetting("FastMemoryAccess", SETTING(g_Config, bFastMemory), true, CfgFlag::PER_GAME)
+	// Was FastMemoryAccess, a user setting. Renamed so that everyone who turned it off gets it back on.
+	ConfigSetting("FastMemoryAccessDebug", SETTING(g_Config, bFastMemory), true, CfgFlag::PER_GAME)
 		.Label(I18NCat::SYSTEM, "Fast Memory"),
 	ConfigSetting("EmulateMediaEngine", SETTING(g_Config, bEmulateMediaEngine), true, CfgFlag::REPORT)
 		.Label(I18NCat::DEVELOPER, "Enable ME emulation for homebrew"),
@@ -1137,6 +1136,13 @@ static constexpr ConfigSetting graphicsSettings[] = {
 		.Label(I18NCat::GRAPHICS, "Low latency display"),
 	ConfigSetting("BloomHack", SETTING(g_Config, iBloomHack), &DefaultBloomHack, CfgFlag::PER_GAME | CfgFlag::REPORT)
 		.Label(I18NCat::GRAPHICS, "Lower resolution for effects").Choices(bloomHackNames),
+	// The 3D camera hacks. The camera offsets are in [VR], shared with headsets.
+	ConfigSetting("3DCameraHacks", SETTING(g_Config, b3DCameraHacks), false, CfgFlag::PER_GAME | CfgFlag::REPORT)
+		.Label(I18NCat::GRAPHICS, "Enable 3D camera hacks"),
+	ConfigSetting("FieldOfViewPercentage", SETTING(g_Config, fFieldOfViewPercentage), 100.0f, CfgFlag::PER_GAME | CfgFlag::REPORT)
+		.Label(I18NCat::GRAPHICS, "Field of view scale").Range(50.0f, 200.0f, 10.0f).Units("%"),
+	ConfigSetting("ProjectionAspectRatio", SETTING(g_Config, fProjectionAspectRatio), 1.0f, CfgFlag::PER_GAME | CfgFlag::REPORT)
+		.Label(I18NCat::GRAPHICS, "Aspect Ratio").Range(0.5f, 2.0f, 0.05f),
 
 	ConfigSetting("TextureShader", SETTING(g_Config, sTextureShaderName), "Off", CfgFlag::PER_GAME),
 	ConfigSetting("ShaderChainRequires60FPS", SETTING(g_Config, bShaderChainRequires60FPS), false, CfgFlag::PER_GAME),
@@ -1555,7 +1561,7 @@ static constexpr const char *chatScreenPositionNames[] = { "Bottom Left", "Botto
 
 static constexpr ConfigSetting networkSettings[] = {
 	ConfigSetting("EnableWlan", SETTING(g_Config, bEnableWlan), false, CfgFlag::PER_GAME)
-		.Label(I18NCat::NETWORKING, "Enable networking", "Enable networking/wlan (beta)"),
+		.Label(I18NCat::NETWORKING, "Enable networking", "Enable networking/WLAN"),
 	ConfigSetting("EnableAdhocServer", SETTING(g_Config, bEnableAdhocServer), false, CfgFlag::PER_GAME)
 		.Label(I18NCat::NETWORKING, "Enable built-in ad hoc server"),
 	ConfigSetting("proAdhocServer", SETTING(g_Config, sProAdhocServer), &DefaultProAdhocServer, CfgFlag::PER_GAME),
@@ -1649,6 +1655,7 @@ static constexpr ConfigSetting systemParamSettings[] = {
 	ConfigSetting("WlanPowerSave", SETTING(g_Config, bWlanPowerSave), (bool) PSP_SYSTEMPARAM_WLAN_POWERSAVE_OFF, CfgFlag::PER_GAME),
 	ConfigSetting("EncryptSave", SETTING(g_Config, bEncryptSave), true, CfgFlag::PER_GAME | CfgFlag::REPORT),
 	ConfigSetting("VshUmdAutoboot", SETTING(g_Config, bVshUmdAutoboot), false, CfgFlag::DEFAULT),
+	ConfigSetting("XmbDiscImageSource", SETTING(g_Config, iXmbDiscImageSource), (int)XmbDiscImageSource::CURRENT_FOLDER, CfgFlag::DEFAULT),
 	ConfigSetting("XmbThemeType", SETTING(g_Config, iXmbThemeType), 0, CfgFlag::DEFAULT),
 	ConfigSetting("XmbThemeColorMode", SETTING(g_Config, iXmbThemeColorMode), 0, CfgFlag::DEFAULT),
 	ConfigSetting("XmbThemeWallpaperMode", SETTING(g_Config, iXmbThemeWallpaperMode), 0, CfgFlag::DEFAULT),
@@ -1718,10 +1725,10 @@ static constexpr ConfigSetting vrSettings[] = {
 		.Label(I18NCat::VR, "6DoF movement"),
 	ConfigSetting("VREnableStereo", SETTING(g_Config, bEnableStereo), false, CfgFlag::PER_GAME)
 		.Label(I18NCat::VR, "Stereoscopic vision (Experimental)"),
+	ConfigSetting("VRSwapStereoEyes", SETTING(g_Config, bSwapStereoEyes), false, CfgFlag::PER_GAME)
+		.Label(I18NCat::VR, "Swap left and right eyes"),
 	ConfigSetting("VRForce72Hz", SETTING(g_Config, bForce72Hz), true, CfgFlag::PER_GAME)
 		.Label(I18NCat::VR, "Force 72Hz update"),
-	ConfigSetting("VRForce", SETTING(g_Config, bForceVR), false, CfgFlag::DEFAULT)
-		.Label(I18NCat::VR, "VR camera"),
 	ConfigSetting("VRImmersiveMode", SETTING(g_Config, bEnableImmersiveVR), true, CfgFlag::PER_GAME)
 		.Label(I18NCat::VR, "Enable immersive mode"),
 	ConfigSetting("VRManualForceVR", SETTING(g_Config, bManualForceVR), false, CfgFlag::PER_GAME)
@@ -1730,16 +1737,21 @@ static constexpr ConfigSetting vrSettings[] = {
 		.Label(I18NCat::VR, "Enable passthrough"),
 	ConfigSetting("VRRescaleHUD", SETTING(g_Config, bRescaleHUD), true, CfgFlag::PER_GAME)
 		.Label(I18NCat::VR, "Heads-up display detection"),
-	ConfigSetting("VRCameraDistance", SETTING(g_Config, fCameraDistance), 0.0f, CfgFlag::PER_GAME),
-	ConfigSetting("VRCameraHeight", SETTING(g_Config, fCameraHeight), 0.0f, CfgFlag::PER_GAME),
-	ConfigSetting("VRCameraSide", SETTING(g_Config, fCameraSide), 0.0f, CfgFlag::PER_GAME),
-	ConfigSetting("VRCameraPitch", SETTING(g_Config, fCameraPitch), 0.0f, CfgFlag::PER_GAME),
+	ConfigSetting("VRFieldOfView", SETTING(g_Config, fVRFieldOfViewPercentage), 100.0f, CfgFlag::PER_GAME)
+		.Label(I18NCat::VR, "Field of view scale").Range(100.0f, 200.0f, 10.0f).Units("% of native FoV"),
+	// Also used by the 3D camera hacks, without a headset (GetRenderViewMatrix).
+	ConfigSetting("VRCameraDistance", SETTING(g_Config, fCameraDistance), 0.0f, CfgFlag::PER_GAME | CfgFlag::REPORT)
+		.Label(I18NCat::VR, "Camera distance").Range(-150.0f, 150.0f, 0.1f),
+	ConfigSetting("VRCameraHeight", SETTING(g_Config, fCameraHeight), 0.0f, CfgFlag::PER_GAME | CfgFlag::REPORT)
+		.Label(I18NCat::VR, "Camera up/down").Range(-150.0f, 150.0f, 0.1f),
+	ConfigSetting("VRCameraSide", SETTING(g_Config, fCameraSide), 0.0f, CfgFlag::PER_GAME | CfgFlag::REPORT)
+		.Label(I18NCat::VR, "Camera left/right").Range(-150.0f, 150.0f, 0.1f),
+	ConfigSetting("VRCameraPitch", SETTING(g_Config, fCameraPitch), 0.0f, CfgFlag::PER_GAME | CfgFlag::REPORT)
+		.Label(I18NCat::VR, "Camera tilt").Range(-90.0f, 90.0f, 0.5f).Units("°"),
 	ConfigSetting("VRCanvasDistance", SETTING(g_Config, fCanvasDistance), 12.0f, CfgFlag::DEFAULT)
 		.Label(I18NCat::VR, "Distance to 2D menus and scenes").Range(1.0f, 15.0f, 1.0f),
 	ConfigSetting("VRCanvas3DDistance", SETTING(g_Config, fCanvas3DDistance), 3.0f, CfgFlag::DEFAULT)
 		.Label(I18NCat::VR, "Distance to 3D scenes when VR disabled").Range(1.0f, 15.0f, 1.0f),
-	ConfigSetting("VRFieldOfView", SETTING(g_Config, fFieldOfViewPercentage), 100.0f, CfgFlag::PER_GAME)
-		.Label(I18NCat::VR, "Field of view scale").Range(100.0f, 200.0f, 10.0f).Units("% of native FoV"),
 	ConfigSetting("VRHeadUpDisplayScale", SETTING(g_Config, fHeadUpDisplayScale), 0.3f, CfgFlag::PER_GAME)
 		.Label(I18NCat::VR, "Heads-up display scale").Range(0.0f, 1.5f, 0.1f),
 };
@@ -2121,6 +2133,42 @@ bool Config::ShouldSaveSetting(const void *ptr) const {
 	return std::find(settingsNotToSave_.begin(), settingsNotToSave_.end(), ptr) == settingsNotToSave_.end();
 }
 
+bool Config::ForceBoolSetting(std::string_view iniKey, bool value) {
+	bool found = false;
+	for (const auto &[ptr, ref] : getPtrLUT()) {
+		if (ref.setting->GetType() != ConfigSetting::Type::TYPE_BOOL || !equals(ref.setting->IniKey(), iniKey)) {
+			continue;
+		}
+		bool *setting = (bool *)ptr;
+		*setting = value;
+		DoNotSaveSetting(setting);
+		// PostLoadCleanup() puts it back after a game-specific config is loaded or unloaded.
+		forcedBools_.emplace_back(setting, value);
+		found = true;
+	}
+	return found;
+}
+
+void Config::ForceDefaultTouchLayout() {
+	forceDefaultTouchLayout_ = true;
+	touchControlsLandscape.ResetLayout();
+	touchControlsPortrait.ResetLayout();
+	// PPSSPP Classic fork: Dual Layout's second layout resets too, so
+	// --default-touch-layout means the same thing on both layouts.
+	touchControls2Landscape.ResetLayout();
+	touchControls2Portrait.ResetLayout();
+	// InitPadLayout() fills in positions for the screen, which mustn't be saved either.
+	const TouchControlConfig *blocks[] = { &touchControlsLandscape, &touchControlsPortrait, &touchControls2Landscape, &touchControls2Portrait };
+	for (const auto &[ptr, ref] : getPtrLUT()) {
+		for (const TouchControlConfig *block : blocks) {
+			const char *start = (const char *)block;
+			if ((const char *)ptr >= start && (const char *)ptr < start + sizeof(TouchControlConfig)) {
+				DoNotSaveSetting((void *)ptr);
+			}
+		}
+	}
+}
+
 // If we're in game specific mode, we need to:
 // * Save the game-specific settings to the game-specific ini file.
 // * Then, save the NON-game-specific settings ONLY to the regular ini file!
@@ -2256,6 +2304,14 @@ bool Config::Save(const char *saveReason) {
 
 // A lot more cleanup tasks should be moved into here, and some of these are severely outdated.
 void Config::PostLoadCleanup() {
+	for (const auto &[setting, value] : forcedBools_) {
+		*setting = value;
+	}
+	if (forceDefaultTouchLayout_) {
+		touchControlsLandscape.ResetLayout();
+		touchControlsPortrait.ResetLayout();
+	}
+
 	// JIT_IR is the same core as JIT now that every native JIT is IR-based, and the settings no
 	// longer offer it.
 	if (iCpuCore == (int)CPUCore::JIT_IR) {
@@ -2530,6 +2586,10 @@ bool Config::CreateGameConfig(std::string_view gameId) {
 	if (gameId.empty()) {
 		return false;
 	}
+	if (!bSaveSettings) {
+		INFO_LOG(Log::Config, "Not creating the game config for %.*s - saving is off", STR_VIEW(gameId));
+		return false;
+	}
 	bool exists;
 	Path fullIniFilePath = GetGameConfigFilePath(searchPath_, gameId, &exists);
 
@@ -2543,6 +2603,10 @@ bool Config::CreateGameConfig(std::string_view gameId) {
 }
 
 bool Config::DeleteGameConfig(std::string_view gameId) {
+	if (!bSaveSettings) {
+		INFO_LOG(Log::Config, "Not deleting the game config for %.*s - saving is off", STR_VIEW(gameId));
+		return false;
+	}
 	bool exists = false;
 	Path fullIniFilePath = GetGameConfigFilePath(searchPath_, gameId, &exists);
 
@@ -2564,6 +2628,11 @@ bool Config::SaveGameConfig(const std::string &gameId, std::string_view titleFor
 	if (gameId_.empty()) {
 		INFO_LOG(Log::G3D, "Switching to game-specific mode for saving config: %s", gameId.c_str());
 		gameId_ = gameId;
+	}
+
+	if (!bSaveSettings) {
+		INFO_LOG(Log::Config, "Not saving the game config for %s - saving is off", gameId.c_str());
+		return true;
 	}
 
 	bool exists;
