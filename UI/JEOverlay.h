@@ -105,6 +105,8 @@ struct JEButtonDef {
 // PPSSPP Classic fork: read access to the button tables, for the layout
 // editor. Returns the group's def array and writes its size to count.
 const JEButtonDef *GetJEButtonDefs(JELayoutGroup group, int &count);
+void JEDefaultCenter(JELayoutGroup group, const JEButtonDef &def,
+		float xres, float yres, float &cx, float &cy);
 
 // PPSSPP Classic fork: one button of the custom overlay. Touch tracking
 // (including glide and RELEASE_ALL handling) is inherited verbatim from

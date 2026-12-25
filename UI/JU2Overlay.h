@@ -105,6 +105,8 @@ struct JU2ButtonDef {
 // PPSSPP Classic fork: read access to the button tables, for the layout
 // editor. Returns the group's def array and writes its size to count.
 const JU2ButtonDef *GetJU2ButtonDefs(JU2LayoutGroup group, int &count);
+void JU2DefaultCenter(JU2LayoutGroup group, const JU2ButtonDef &def,
+		float xres, float yres, float &cx, float &cy);
 
 // PPSSPP Classic fork: one button of the custom overlay. Touch tracking
 // (including glide and RELEASE_ALL handling) is inherited verbatim from
