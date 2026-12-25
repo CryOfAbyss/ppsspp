@@ -297,7 +297,7 @@ void MCLAButton::Draw(UIContext &dc) {
 		// PPSSPP Classic fork: in the layout editor the game is not
 		// driving the touch-control fade, so use fixed opacities;
 		// edit-hidden buttons stay findable at 25%.
-		opacity = editHidden_ ? 0.25f : 1.0f;
+		opacity = editHidden_ ? 0.25f : g_Config.iTouchButtonOpacity / 100.0f;
 	} else {
 		opacity = std::max(GamepadGetOpacity(), opacityFloor_);
 		if (opacity <= 0.0f) {

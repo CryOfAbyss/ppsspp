@@ -1510,7 +1510,7 @@ static constexpr ConfigSetting controlSettings[] = {
 		.Label(I18NCat::CONTROLS, "Ignore gamepads when not focused"),
 	ConfigSetting("TouchButtonStyle", SETTING(g_Config, iTouchButtonStyle), 1, CfgFlag::PER_GAME)
 		.Label(I18NCat::CONTROLS, "Button style").Choices(touchButtonStyleNames),
-	ConfigSetting("TouchButtonOpacity", SETTING(g_Config, iTouchButtonOpacity), 65, CfgFlag::PER_GAME)
+	ConfigSetting("TouchButtonOpacity", SETTING(g_Config, iTouchButtonOpacity), 15, CfgFlag::PER_GAME)
 		.Label(I18NCat::CONTROLS, "Button Opacity").Range(0, 100).Units("%"),
 	ConfigSetting("TouchButtonHideSeconds", SETTING(g_Config, iTouchButtonHideSeconds), 8, CfgFlag::PER_GAME)
 		.Label(I18NCat::CONTROLS, "Auto-hide buttons after delay").Range(0, 300).Units("seconds").ZeroLabel("Off"),
@@ -2344,17 +2344,25 @@ void Config::PostLoadCleanup() {
 	// ResetLayout clears positions/scales so InitPadLayout
 	// refills the stock geometry. Runs once per config (global
 	// and each game-specific one); later user edits stick.
-	if (iTouchStockResetVersion < 1) {
-		TouchControlConfig *layouts[4] = {
-			&touchControlsLandscape, &touchControlsPortrait,
-			&touchControls2Landscape, &touchControls2Portrait,
-		};
-		for (TouchControlConfig *layout : layouts) {
-			layout->ResetToDefault("");
-			layout->ResetLayout();
+	if (iTouchStockResetVersion < 2) {
+		if (iTouchStockResetVersion < 1) {
+			TouchControlConfig *layouts[4] = {
+				&touchControlsLandscape, &touchControlsPortrait,
+				&touchControls2Landscape, &touchControls2Portrait,
+			};
+			for (TouchControlConfig *layout : layouts) {
+				layout->ResetToDefault("");
+				layout->ResetLayout();
+			}
+			touchLayoutSwitchKey = ConfigTouchPos{ -1.0f, -1.0f, 0.92f, true };
 		}
-		touchLayoutSwitchKey = ConfigTouchPos{ -1.0f, -1.0f, 0.92f, true };
-		iTouchStockResetVersion = 1;
+		// Owner order 2026-12-26: every touch button UI - RACE,
+		// MENU and stock/original alike - at 15% opacity. They all
+		// read this one setting (GamepadUpdateOpacity), so setting
+		// it once here covers every layout; the slider can still
+		// change it afterwards and that choice sticks.
+		iTouchButtonOpacity = 15;
+		iTouchStockResetVersion = 2;
 	}
 
 	// JIT_IR is the same core as JIT now that every native JIT is IR-based, and the settings no

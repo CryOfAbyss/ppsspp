@@ -575,7 +575,7 @@ void ControlLayoutView::Draw(UIContext& dc) {
 		PreloadCachedTouchArtTexture(dc.GetDrawContext(), path);
 	}
 	float opacity = g_Config.iTouchButtonOpacity / 100.0f;
-	GamepadUpdateOpacity(std::max(0.5f, opacity));
+	GamepadUpdateOpacity(opacity);  // preview exactly the in-game opacity (15% default)
 	using namespace UI;
 	dc.FillRect(Drawable(0x80000000), bounds_);
 	dc.Flush();
