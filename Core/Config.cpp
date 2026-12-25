@@ -1468,6 +1468,7 @@ static constexpr ConfigSetting controlSettings[] = {
 	// touch layout editor regardless of the selected layout profile.
 	// No Show key - the button shows whenever touch controls do.
 	ConfigSetting("LayoutSwitchKeyX", "LayoutSwitchKeyY", "LayoutSwitchKeyScale", nullptr, SETTING(g_Config, touchLayoutSwitchKey), ConfigTouchPos{ -1.0f, -1.0f, 0.92f, true }, CfgFlag::DEFAULT),
+	ConfigSetting("TouchStockResetVersion", SETTING(g_Config, iTouchStockResetVersion), 0, CfgFlag::PER_GAME),
 
 	// ConfigSetting("KeyMapping", SETTING(g_Config, iMappingMap), 0),
 	ConfigSetting("Custom0Mapping", "Custom0Image", "Custom0Shape", "Custom0Toggle", "Custom0Repeat", SETTING_IDX(g_Config, CustomButton, 0), {0, 0, 0, false, false}, CfgFlag::PER_GAME),
@@ -2334,6 +2335,27 @@ void Config::PostLoadCleanup() {
 		touchControlsLandscape.ResetLayout();
 		touchControlsPortrait.ResetLayout();
 	}
+	// PPSSPP Classic fork: one-time reset of BOTH stock touch
+	// layouts (and the UI switch) to the original PPSSPP defaults.
+	// Stored positions/scales/hidden flags from older builds were
+	// overriding the stock shape/size/position the v3 skin is
+	// drawn at - Layout 1 huge, Layout 2 missing its D-pad, the
+	// UI switch off-level. ResetToDefault restores show flags,
+	// ResetLayout clears positions/scales so InitPadLayout
+	// refills the stock geometry. Runs once per config (global
+	// and each game-specific one); later user edits stick.
+	if (iTouchStockResetVersion < 1) {
+		TouchControlConfig *layouts[4] = {
+			&touchControlsLandscape, &touchControlsPortrait,
+			&touchControls2Landscape, &touchControls2Portrait,
+		};
+		for (TouchControlConfig *layout : layouts) {
+			layout->ResetToDefault("");
+			layout->ResetLayout();
+		}
+		touchLayoutSwitchKey = ConfigTouchPos{ -1.0f, -1.0f, 0.92f, true };
+		iTouchStockResetVersion = 1;
+	}
 
 	// JIT_IR is the same core as JIT now that every native JIT is IR-based, and the settings no
 	// longer offer it.
@@ -2759,6 +2781,18 @@ bool Config::LoadGameConfig(const std::string &gameId) {
 	}
 
 	KeyMap::LoadFromIni(iniFile);
+
+	// PPSSPP Classic fork: a game-specific config without the
+	// stock-reset marker still holds pre-reset stored layouts;
+	// clear the marker so PostLoadCleanup resets them once and
+	// the marker is then saved into this game's config.
+	{
+		int stockResetVersion = 0;
+		const Section *controlSection = iniFile.GetSection("Control");
+		if (!controlSection || !controlSection->Get("TouchStockResetVersion", &stockResetVersion)) {
+			iTouchStockResetVersion = 0;
+		}
+	}
 
 	if (!appendedConfigFileName_.ToString().empty() &&
 		std::find(appendedConfigUpdatedGames_.begin(), appendedConfigUpdatedGames_.end(), gameId) == appendedConfigUpdatedGames_.end()) {

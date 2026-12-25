@@ -611,6 +611,14 @@ public:
 	// position (top-center, beside the pause button) while x/y are -1.
 	ConfigTouchPos touchLayoutSwitchKey{ -1.0f, -1.0f, 0.92f, true };
 
+	// PPSSPP Classic fork: one-time stock touch layout reset marker.
+	// Stored layouts from older builds (huge/moved/hidden buttons)
+	// kept overriding the stock defaults; when this is < 1 the
+	// layouts reset to stock once (see PostLoadCleanup), then the
+	// user's own edits stick again. PER_GAME so a game-specific
+	// config with its own stored layout resets once too.
+	int iTouchStockResetVersion = 0;
+
 	// These are shared between portrait and landscape, just the positions aren't.
 	ConfigCustomButton CustomButton[TouchControlConfig::CUSTOM_BUTTON_COUNT];
 
