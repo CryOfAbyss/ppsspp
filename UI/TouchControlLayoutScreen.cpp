@@ -332,8 +332,18 @@ public:
 		const ImageID stickImage = g_Config.iTouchButtonStyle ? ImageID("I_STICK_LINE") : ImageID("I_STICK");
 		const ImageID stickBg = g_Config.iTouchButtonStyle ? ImageID("I_STICK_BG_LINE") : ImageID("I_STICK_BG");
 
-		dc.Draw()->DrawImage(stickBg, bounds_.centerX(), bounds_.centerY(), scale_, colorBg, ALIGN_CENTER);
-		dc.Draw()->DrawImage(stickImage, bounds_.centerX(), bounds_.centerY(), scale_ * spacing_, colorBg, ALIGN_CENTER);
+		// PPSSPP Classic fork: preview the same v3 stick art as
+		// in-game, in the atlas rects; atlas fallback while loading.
+		const uint32_t color = colorAlpha(0xFFFFFF, opacity);
+		float bgW = 0.0f, bgH = 0.0f, headW = 0.0f, headH = 0.0f;
+		dc.Draw()->GetAtlas()->measureImage(stickBg, &bgW, &bgH);
+		dc.Draw()->GetAtlas()->measureImage(stickImage, &headW, &headH);
+		if (!bgArt_.Draw(dc, "orig_ui/STICK_BASE.png", bounds_.centerX(), bounds_.centerY(), bgW * scale_, bgH * scale_, color)) {
+			dc.Draw()->DrawImage(stickBg, bounds_.centerX(), bounds_.centerY(), scale_, colorBg, ALIGN_CENTER);
+		}
+		if (!headArt_.Draw(dc, "orig_ui/STICK_NUB.png", bounds_.centerX(), bounds_.centerY(), headW * scale_ * spacing_, headH * scale_ * spacing_, color)) {
+			dc.Draw()->DrawImage(stickImage, bounds_.centerX(), bounds_.centerY(), scale_ * spacing_, colorBg, ALIGN_CENTER);
+		}
 
 		scale_ = theScale_ / layoutAreaScale;
 	}
@@ -346,6 +356,8 @@ public:
 
 private:
 	float &spacing_;
+	GamepadArtTexture bgArt_;
+	GamepadArtTexture headArt_;
 };
 
 class SnapGrid : public UI::View {
@@ -602,13 +614,14 @@ void ControlLayoutView::CreateViews() {
 			float offY;
 			ImageID img;
 			const char *key;
+			const char *art;
 			int scratchIndex;
 		};
 		const ActionButtonDef defs[4] = {
-			{ touch.touchActionCircle, touch.bShowTouchCircle, spacingPx, 0.0f, ImageID("I_CIRCLE"), "Circle button", 0 },
-			{ touch.touchActionCross, touch.bShowTouchCross, 0.0f, spacingPx, ImageID("I_CROSS"), "Cross button", 1 },
-			{ touch.touchActionTriangle, touch.bShowTouchTriangle, 0.0f, -spacingPx, ImageID("I_TRIANGLE"), "Triangle button", 2 },
-			{ touch.touchActionSquare, touch.bShowTouchSquare, -spacingPx, 0.0f, ImageID("I_SQUARE"), "Square button", 3 },
+			{ touch.touchActionCircle, touch.bShowTouchCircle, spacingPx, 0.0f, ImageID("I_CIRCLE"), "Circle button", "orig_ui/BUTTON_O.png", 0 },
+			{ touch.touchActionCross, touch.bShowTouchCross, 0.0f, spacingPx, ImageID("I_CROSS"), "Cross button", "orig_ui/BUTTON_X.png", 1 },
+			{ touch.touchActionTriangle, touch.bShowTouchTriangle, 0.0f, -spacingPx, ImageID("I_TRIANGLE"), "Triangle button", "orig_ui/BUTTON_TRIANGLE.png", 2 },
+			{ touch.touchActionSquare, touch.bShowTouchSquare, -spacingPx, 0.0f, ImageID("I_SQUARE"), "Square button", "orig_ui/BUTTON_SQUARE.png", 3 },
 		};
 		for (const ActionButtonDef &def : defs) {
 			if (!def.show) {
@@ -624,6 +637,7 @@ void ControlLayoutView::CreateViews() {
 				scratch.show = true;
 			}
 			auto *b = new IndividualButtonDragDrop(scratch, def.perButton, def.key, roundImage, def.img, bounds);
+			b->SetArtImage(def.art);
 			actionButtonControls_[def.scratchIndex] = b;
 			controls_.push_back(b);
 		}
@@ -645,13 +659,14 @@ void ControlLayoutView::CreateViews() {
 			float offX;
 			float offY;
 			const char *key;
+			const char *art;
 			int scratchIndex;
 		};
 		const DpadArmDef defs[4] = {
-			{ touch.touchDpadRight, rPx, 0.0f, "D-pad right", 4 },
-			{ touch.touchDpadDown, 0.0f, rPx, "D-pad down", 5 },
-			{ touch.touchDpadLeft, -rPx, 0.0f, "D-pad left", 6 },
-			{ touch.touchDpadUp, 0.0f, -rPx, "D-pad up", 7 },
+			{ touch.touchDpadRight, rPx, 0.0f, "D-pad right", "orig_ui/DPAD_RIGHT.png", 4 },
+			{ touch.touchDpadDown, 0.0f, rPx, "D-pad down", "orig_ui/DPAD_DOWN.png", 5 },
+			{ touch.touchDpadLeft, -rPx, 0.0f, "D-pad left", "orig_ui/DPAD_LEFT.png", 6 },
+			{ touch.touchDpadUp, 0.0f, -rPx, "D-pad up", "orig_ui/DPAD_UP.png", 7 },
 		};
 		for (int i = 0; i < 4; i++) {
 			const DpadArmDef &def = defs[i];
@@ -668,6 +683,7 @@ void ControlLayoutView::CreateViews() {
 				scratch.show = true;
 			}
 			auto *b = new IndividualButtonDragDrop(scratch, def.perArm, def.key, dirImage, ImageID("I_ARROW"), bounds);
+			b->SetArtImage(def.art);
 			b->SetAngle(i * 90.0f + 180.0f);
 			dpadArmControls_[i] = b;
 			controls_.push_back(b);
@@ -681,13 +697,13 @@ void ControlLayoutView::CreateViews() {
 	// it appears (and edits) identically under Layout 1 and Layout 2.
 	controls_.push_back(new DragDropLayoutSwitchButton(g_Config.touchLayoutSwitchKey, "Layout switch button", roundImage, bounds));
 
-	addDragDropButton(touch.touchSelectKey, "Select button", rectImage, ImageID("I_SELECT"));
-	addDragDropButton(touch.touchStartKey, "Start button", rectImage, ImageID("I_START"));
-	addDragDropButton(touch.touchHomeKey, "Home button", rectImage, ImageID("I_HOME"));
+	addDragDropButton(touch.touchSelectKey, "Select button", rectImage, ImageID("I_SELECT"), "orig_ui/BUTTON_SELECT.png");
+	addDragDropButton(touch.touchStartKey, "Start button", rectImage, ImageID("I_START"), "orig_ui/BUTTON_START.png");
+	addDragDropButton(touch.touchHomeKey, "Home button", rectImage, ImageID("I_HOME"), "orig_ui/BUTTON_HOME.png");
 
-	addDragDropButton(touch.touchFastForwardKey, "Fast-forward button", rectImage, ImageID("I_FAST_FORWARD_LINE"));
-	addDragDropButton(touch.touchLKey, "Left shoulder button", shoulderImage, ImageID("I_L"));
-	if (auto *rbutton = addDragDropButton(touch.touchRKey, "Right shoulder button", shoulderImage, ImageID("I_R"))) {
+	addDragDropButton(touch.touchFastForwardKey, "Fast-forward button", rectImage, ImageID("I_FAST_FORWARD_LINE"), "orig_ui/BUTTON_FAST_FORWARD.png");
+	addDragDropButton(touch.touchLKey, "Left shoulder button", shoulderImage, ImageID("I_L"), "orig_ui/BUTTON_L.png");
+	if (auto *rbutton = addDragDropButton(touch.touchRKey, "Right shoulder button", shoulderImage, ImageID("I_R"), "orig_ui/BUTTON_R.png")) {
 		rbutton->FlipImageH(true);
 	}
 
