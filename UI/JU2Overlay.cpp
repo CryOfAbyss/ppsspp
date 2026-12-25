@@ -414,6 +414,7 @@ struct JU2Store {
 	std::map<std::string, JU2LayoutOverride> race;
 	std::map<std::string, JU2LayoutOverride> menu;
 	bool editorSnap = false;
+	bool menuStockV3 = false;
 	int editorGridSize = 32;
 };
 
@@ -447,12 +448,23 @@ void JU2EnsureStoreLoaded() {
 	if (!ini.Load(JU2StorePath())) {
 		return;  // No file yet: all defaults.
 	}
+	int menuStockV3 = 0;
 	if (const Section *editor = ini.GetSection("Editor")) {
 		editor->Get("SnapToGrid", &g_ju2Store.editorSnap);
 		editor->Get("GridSize", &g_ju2Store.editorGridSize);
+		editor->Get("MenuStockV3", &menuStockV3);
 	}
+	// One-time migration (2026-12-25): MENU defaults became the stock
+	// PPSSPP positions. Overrides saved under the old defaults would
+	// hide them forever, so drop stored MENU overrides once; RACE
+	// overrides are untouched. New MENU edits after this are kept.
+	const bool migrateMenu = menuStockV3 < 1;
+	g_ju2Store.menuStockV3 = true;
 	for (int g = 0; g < 2; g++) {
 		const JU2LayoutGroup group = g == 0 ? JU2LayoutGroup::Race : JU2LayoutGroup::Menu;
+		if (migrateMenu && group == JU2LayoutGroup::Menu) {
+			continue;
+		}
 		const Section *section = ini.GetSection(group == JU2LayoutGroup::Race ? "RACE" : "MENU");
 		if (!section) {
 			continue;
@@ -473,6 +485,9 @@ void JU2EnsureStoreLoaded() {
 				JU2StoreMap(group)[defs[i].key] = ov;
 			}
 		}
+	}
+	if (migrateMenu) {
+		JU2SaveLayoutStore();
 	}
 }
 
@@ -505,6 +520,7 @@ void JU2SaveLayoutStore() {
 	Section *editor = ini.GetOrCreateSection("Editor");
 	editor->Set("SnapToGrid", g_ju2Store.editorSnap);
 	editor->Set("GridSize", g_ju2Store.editorGridSize);
+	editor->Set("MenuStockV3", 1);
 	for (int g = 0; g < 2; g++) {
 		const JU2LayoutGroup group = g == 0 ? JU2LayoutGroup::Race : JU2LayoutGroup::Menu;
 		const auto &map = JU2StoreMap(group);

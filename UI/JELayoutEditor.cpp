@@ -31,6 +31,7 @@
 
 #include "Common/Data/Text/I18n.h"
 #include "Common/Log.h"
+#include "Common/System/Display.h"
 #include "Common/Math/math_util.h"
 #include "Common/UI/Context.h"
 #include "Common/UI/ScreenManager.h"
@@ -101,7 +102,7 @@ void JEEditAreaView::CreateButtons() {
 		JELayoutOverride ov;
 		const bool hasOverride = JEGetOverride(group_, def.key, ov);
 		float defaultCx = def.x, defaultCy = def.y;
-		JEDefaultCenter(group_, def, bounds.w, bounds.h, defaultCx, defaultCy);
+		JEDefaultCenter(group_, def, (float)g_display.dp_xres, (float)g_display.dp_yres, defaultCx, defaultCy);  // full display, so editor fractions == in-game == stock
 		const float cx = hasOverride ? ov.x : defaultCx;
 		const float cy = hasOverride ? ov.y : defaultCy;
 		auto *params = new UI::AnchorLayoutParams(cx * bounds.w, cy * bounds.h, UI::NONE, UI::NONE, UI::Centering::Both);

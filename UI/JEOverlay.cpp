@@ -424,6 +424,7 @@ struct JEStore {
 	std::map<std::string, JELayoutOverride> race;
 	std::map<std::string, JELayoutOverride> menu;
 	bool editorSnap = false;
+	bool menuStockV3 = false;
 	int editorGridSize = 32;
 };
 
@@ -457,12 +458,23 @@ void JEEnsureStoreLoaded() {
 	if (!ini.Load(JEStorePath())) {
 		return;  // No file yet: all defaults.
 	}
+	int menuStockV3 = 0;
 	if (const Section *editor = ini.GetSection("Editor")) {
 		editor->Get("SnapToGrid", &g_jeStore.editorSnap);
 		editor->Get("GridSize", &g_jeStore.editorGridSize);
+		editor->Get("MenuStockV3", &menuStockV3);
 	}
+	// One-time migration (2026-12-25): MENU defaults became the stock
+	// PPSSPP positions. Overrides saved under the old defaults would
+	// hide them forever, so drop stored MENU overrides once; RACE
+	// overrides are untouched. New MENU edits after this are kept.
+	const bool migrateMenu = menuStockV3 < 1;
+	g_jeStore.menuStockV3 = true;
 	for (int g = 0; g < 2; g++) {
 		const JELayoutGroup group = g == 0 ? JELayoutGroup::Race : JELayoutGroup::Menu;
+		if (migrateMenu && group == JELayoutGroup::Menu) {
+			continue;
+		}
 		const Section *section = ini.GetSection(group == JELayoutGroup::Race ? "RACE" : "MENU");
 		if (!section) {
 			continue;
@@ -483,6 +495,9 @@ void JEEnsureStoreLoaded() {
 				JEStoreMap(group)[defs[i].key] = ov;
 			}
 		}
+	}
+	if (migrateMenu) {
+		JESaveLayoutStore();
 	}
 }
 
@@ -515,6 +530,7 @@ void JESaveLayoutStore() {
 	Section *editor = ini.GetOrCreateSection("Editor");
 	editor->Set("SnapToGrid", g_jeStore.editorSnap);
 	editor->Set("GridSize", g_jeStore.editorGridSize);
+	editor->Set("MenuStockV3", 1);
 	for (int g = 0; g < 2; g++) {
 		const JELayoutGroup group = g == 0 ? JELayoutGroup::Race : JELayoutGroup::Menu;
 		const auto &map = JEStoreMap(group);
