@@ -549,6 +549,31 @@ bool ControlLayoutView::Touch(const TouchInput &touch) {
 }
 
 void ControlLayoutView::Draw(UIContext& dc) {
+	// PPSSPP Classic fork: keep the whole v3 stock art set decoding/
+	// uploading from the editor's first frame, so no button sits on
+	// the atlas outline fallback while its PNG catches up.
+	static const char *stockArt[] = {
+		"orig_ui/BUTTON_FAST_FORWARD.png",
+		"orig_ui/BUTTON_HOME.png",
+		"orig_ui/BUTTON_L.png",
+		"orig_ui/BUTTON_O.png",
+		"orig_ui/BUTTON_R.png",
+		"orig_ui/BUTTON_SELECT.png",
+		"orig_ui/BUTTON_SETTINGS.png",
+		"orig_ui/BUTTON_SQUARE.png",
+		"orig_ui/BUTTON_START.png",
+		"orig_ui/BUTTON_TRIANGLE.png",
+		"orig_ui/BUTTON_X.png",
+		"orig_ui/DPAD_DOWN.png",
+		"orig_ui/DPAD_LEFT.png",
+		"orig_ui/DPAD_RIGHT.png",
+		"orig_ui/DPAD_UP.png",
+		"orig_ui/STICK_BASE.png",
+		"orig_ui/STICK_NUB.png",
+	};
+	for (const char *path : stockArt) {
+		PreloadCachedTouchArtTexture(dc.GetDrawContext(), path);
+	}
 	float opacity = g_Config.iTouchButtonOpacity / 100.0f;
 	GamepadUpdateOpacity(std::max(0.5f, opacity));
 	using namespace UI;

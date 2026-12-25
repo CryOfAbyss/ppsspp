@@ -317,7 +317,8 @@ void MultiTouchButton::Draw(UIContext &dc) {
 	// glyph is never flipped either). Rotated buttons (custom keys)
 	// keep atlas rendering. While the texture is still loading, fall
 	// through to the atlas art so the button never disappears.
-	if (artPath_ && bgAngle_ == 0.0f && (angle_ == 0.0f || !std::strncmp(artPath_, "orig_ui/DPAD_", 13))) {
+	const bool dpadArt = artPath_ && !std::strncmp(artPath_, "orig_ui/DPAD_", 13);
+	if (artPath_ && (dpadArt || (angle_ == 0.0f && bgAngle_ == 0.0f))) {
 		const AtlasImage *image = dc.Draw()->GetAtlas()->getImage(bgImg_);
 		if (image && artTex_.Draw(dc, artPath_, bounds_.centerX(), bounds_.centerY(), image->w * scale, image->h * scale, color)) {
 			return;

@@ -1603,8 +1603,32 @@ void EmuScreen::PreloadSpecialOverlayTextures() {
 		return;
 	}
 	Draw::DrawContext *draw = screenManager()->getDrawContext();
-	// Stock/dual art is tiny; keep it warm too.
-	PreloadCachedTouchArtTexture(draw, "orig_ui/BUTTON_SETTINGS.png");
+	// Stock/dual art is tiny; keep the whole v3 stock set warm so
+	// the in-game controls and the layout editor preview show the
+	// real art on their first frame instead of the atlas outline
+	// fallback while PNGs decode one by one.
+	static const char *stockArt[] = {
+		"orig_ui/BUTTON_FAST_FORWARD.png",
+		"orig_ui/BUTTON_HOME.png",
+		"orig_ui/BUTTON_L.png",
+		"orig_ui/BUTTON_O.png",
+		"orig_ui/BUTTON_R.png",
+		"orig_ui/BUTTON_SELECT.png",
+		"orig_ui/BUTTON_SETTINGS.png",
+		"orig_ui/BUTTON_SQUARE.png",
+		"orig_ui/BUTTON_START.png",
+		"orig_ui/BUTTON_TRIANGLE.png",
+		"orig_ui/BUTTON_X.png",
+		"orig_ui/DPAD_DOWN.png",
+		"orig_ui/DPAD_LEFT.png",
+		"orig_ui/DPAD_RIGHT.png",
+		"orig_ui/DPAD_UP.png",
+		"orig_ui/STICK_BASE.png",
+		"orig_ui/STICK_NUB.png",
+	};
+	for (const char *path : stockArt) {
+		PreloadCachedTouchArtTexture(draw, path);
+	}
 	PreloadCachedTouchArtTexture(draw, "dual_ui/BUTTON_UI.png");
 
 	std::string gameId;
