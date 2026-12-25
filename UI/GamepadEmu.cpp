@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <map>
 #include <memory>
+#include <cstring>
 #include <string>
 
 #include "Common/Data/Color/RGBAUtil.h"
@@ -728,6 +729,16 @@ void PSPDpad::Draw(UIContext &dc) {
 		uint32_t colorBg = colorAlpha(GetButtonColor(), imgOpacity);
 		uint32_t color = colorAlpha(0xFFFFFF, imgOpacity);
 
+		// PPSSPP Classic fork: v3 wedge art per arm, in the exact
+		// rect the atlas arm image would occupy; atlas fallback
+		// while the PNG loads.
+		static const char *armArtPaths[4] = {
+			"orig_ui/DPAD_RIGHT.png", "orig_ui/DPAD_DOWN.png",
+			"orig_ui/DPAD_LEFT.png", "orig_ui/DPAD_UP.png",
+		};
+		if (armImageW_ > 0.0f && armArt_[i].Draw(dc, armArtPaths[i], x, y, armImageW_ * imgScale, armImageH_ * imgScale, color)) {
+			continue;
+		}
 		dc.Draw()->DrawImageRotated(arrowIndex_, x, y, imgScale, angle + PI, colorBg, false);
 		if (overlayIndex_.isValid())
 			dc.Draw()->DrawImageRotated(overlayIndex_, x2, y2, imgScale, angle + PI, color);
@@ -772,7 +783,11 @@ void PSPStick::Draw(UIContext &dc) {
 	const TouchControlConfig &config = g_Config.GetActiveTouchControlsConfig(g_display.GetDeviceOrientation());
 
 	if (!config.bHideStickBackground) {
-		dc.Draw()->DrawImage(bgImg_, stickX, stickY, 1.0f * scale_, colorBg, ALIGN_CENTER);
+		float bgW = 0.0f, bgH = 0.0f;
+		dc.Draw()->GetAtlas()->measureImage(bgImg_, &bgW, &bgH);
+		if (!bgArt_.Draw(dc, "orig_ui/STICK_BASE.png", stickX, stickY, bgW * scale_, bgH * scale_, colorAlpha(0xFFFFFF, opacity))) {
+			dc.Draw()->DrawImage(bgImg_, stickX, stickY, 1.0f * scale_, colorBg, ALIGN_CENTER);
+		}
 	}
 	float headScale = stick_ ? config.fRightStickHeadScale : config.fLeftStickHeadScale;
 	const float headX = stickX + dx * stick_size_ * scale_;
@@ -780,7 +795,13 @@ void PSPStick::Draw(UIContext &dc) {
 	if (dragPointerId_ != -1 && g_Config.iTouchButtonStyle == 2 && stickDownImg_ != stickImageIndex_) {
 		dc.Draw()->DrawImage(stickDownImg_, headX, headY, 1.0f * scale_ * headScale, downBg, ALIGN_CENTER);
 	}
-	dc.Draw()->DrawImage(stickImageIndex_, headX, headY, 1.0f * scale_ * headScale, colorBg, ALIGN_CENTER);
+	{
+		float headW = 0.0f, headH = 0.0f;
+		dc.Draw()->GetAtlas()->measureImage(stickImageIndex_, &headW, &headH);
+		if (!headArt_.Draw(dc, "orig_ui/STICK_NUB.png", headX, headY, headW * scale_ * headScale, headH * scale_ * headScale, colorAlpha(0xFFFFFF, opacity))) {
+			dc.Draw()->DrawImage(stickImageIndex_, headX, headY, 1.0f * scale_ * headScale, colorBg, ALIGN_CENTER);
+		}
+	}
 }
 
 bool PSPStick::Touch(const TouchInput &input) {
@@ -894,14 +915,24 @@ void PSPCustomStick::Draw(UIContext &dc) {
 	const TouchControlConfig &config = g_Config.GetActiveTouchControlsConfig(g_display.GetDeviceOrientation());
 	const float headScale = config.fRightStickHeadScale;
 	if (!config.bHideStickBackground) {
-		dc.Draw()->DrawImage(bgImg_, stickX, stickY, 1.0f * scale_, colorBg, ALIGN_CENTER);
+		float bgW = 0.0f, bgH = 0.0f;
+		dc.Draw()->GetAtlas()->measureImage(bgImg_, &bgW, &bgH);
+		if (!bgArt_.Draw(dc, "orig_ui/STICK_BASE.png", stickX, stickY, bgW * scale_, bgH * scale_, colorAlpha(0xFFFFFF, opacity))) {
+			dc.Draw()->DrawImage(bgImg_, stickX, stickY, 1.0f * scale_, colorBg, ALIGN_CENTER);
+		}
 	}
 	const float headX = stickX + dx * stick_size_ * scale_;
 	const float headY = stickY - dy * stick_size_ * scale_;
 	if (dragPointerId_ != -1 && g_Config.iTouchButtonStyle == 2 && stickDownImg_ != stickImageIndex_) {
 		dc.Draw()->DrawImage(stickDownImg_, headX, headY, 1.0f * scale_ * headScale, downBg, ALIGN_CENTER);
 	}
-	dc.Draw()->DrawImage(stickImageIndex_, headX, headY, 1.0f * scale_ * headScale, colorBg, ALIGN_CENTER);
+	{
+		float headW = 0.0f, headH = 0.0f;
+		dc.Draw()->GetAtlas()->measureImage(stickImageIndex_, &headW, &headH);
+		if (!headArt_.Draw(dc, "orig_ui/STICK_NUB.png", headX, headY, headW * scale_ * headScale, headH * scale_ * headScale, colorAlpha(0xFFFFFF, opacity))) {
+			dc.Draw()->DrawImage(stickImageIndex_, headX, headY, 1.0f * scale_ * headScale, colorBg, ALIGN_CENTER);
+		}
+	}
 }
 
 bool PSPCustomStick::Touch(const TouchInput &input) {
@@ -1410,7 +1441,17 @@ public:
 			// pause button's stock top-center position. The button
 			// belongs to neither editable layout profile.
 			const ConfigTouchPos &pos = g_Config.touchLayoutSwitchKey;
-			Add(new LayoutSwitchButton(&pendingSwitch_, pos.scale, new AnchorLayoutParams(pos.x * xres, pos.y * yres, NONE, NONE, Centering::Both)));
+			float switchX = pos.x * xres;
+			float switchY = pos.y * yres;
+			// PPSSPP Classic fork: a switch still sitting at (or
+			// near) its historical default spot snaps level with
+			// the pause gear, 64dp right of top-centre; a
+			// deliberately moved switch keeps its stored place.
+			if (std::abs(switchX - (xres * 0.5f + 58.0f)) < 24.0f && std::abs(switchY - 36.0f) < 24.0f) {
+				switchX = xres * 0.5f + 64.0f;
+				switchY = 36.0f;
+			}
+			Add(new LayoutSwitchButton(&pendingSwitch_, pos.scale, new AnchorLayoutParams(switchX, switchY, NONE, NONE, Centering::Both)));
 		}
 	}
 
@@ -1451,6 +1492,26 @@ UI::ViewGroup *CreateDualPadLayout(const TouchControlConfig &config1, const Touc
 	return new DualPadLayoutView(config1, config2, xres, yres, pause, controlMapper, new UI::LayoutParams(UI::FILL_PARENT, UI::FILL_PARENT));
 }
 
+namespace {
+// PPSSPP Classic fork: stock touch controls wear the v3 art set
+// (orig_ui pack) in every game. Shape/size/position/opacity stay
+// stock - MultiTouchButton::Draw puts the PNG in the exact rect
+// the atlas background would occupy, at the stock opacity.
+const char *StockArtForKey(const char *key) {
+	if (!std::strcmp(key, "Circle button")) return "orig_ui/BUTTON_O.png";
+	if (!std::strcmp(key, "Cross button")) return "orig_ui/BUTTON_X.png";
+	if (!std::strcmp(key, "Triangle button")) return "orig_ui/BUTTON_TRIANGLE.png";
+	if (!std::strcmp(key, "Square button")) return "orig_ui/BUTTON_SQUARE.png";
+	if (!std::strcmp(key, "Start button")) return "orig_ui/BUTTON_START.png";
+	if (!std::strcmp(key, "Select button")) return "orig_ui/BUTTON_SELECT.png";
+	if (!std::strcmp(key, "Home button")) return "orig_ui/BUTTON_HOME.png";
+	if (!std::strcmp(key, "Fast-forward button")) return "orig_ui/BUTTON_FAST_FORWARD.png";
+	if (!std::strcmp(key, "Left shoulder button")) return "orig_ui/BUTTON_L.png";
+	if (!std::strcmp(key, "Right shoulder button")) return "orig_ui/BUTTON_R.png";
+	return nullptr;
+}
+}  // namespace
+
 GamepadEmuView::GamepadEmuView(const TouchControlConfig &config, float xres, float yres, bool *pause, ControlMapper *controlMapper, UI::LayoutParams *layoutParams)
 	: UI::AnchorLayout(layoutParams)
 {
@@ -1486,13 +1547,21 @@ GamepadEmuView::GamepadEmuView(const TouchControlConfig &config, float xres, flo
 
 	auto addPSPButton = [this, buttonLayoutParams](int buttonBit, const char *key, ImageID bgImg, ImageID bgDownImg, ImageID img, const ConfigTouchPos &touch, ButtonOffset off = { 0, 0 }) -> PSPButton * {
 		if (touch.show) {
-			return Add(new PSPButton(buttonBit, key, bgImg, bgDownImg, img, touch.scale, buttonLayoutParams(touch, off)));
+			auto *button = Add(new PSPButton(buttonBit, key, bgImg, bgDownImg, img, touch.scale, buttonLayoutParams(touch, off)));
+			if (const char *art = StockArtForKey(key)) {
+				button->SetArtImage(art);
+			}
+			return button;
 		}
 		return nullptr;
 	};
 	auto addBoolButton = [this, buttonLayoutParams](bool *value, const char *key, ImageID bgImg, ImageID bgDownImg, ImageID img, const ConfigTouchPos &touch) -> BoolButton * {
 		if (touch.show) {
-			return Add(new BoolButton(value, key, bgImg, bgDownImg, img, touch.scale, buttonLayoutParams(touch)));
+			auto *button = Add(new BoolButton(value, key, bgImg, bgDownImg, img, touch.scale, buttonLayoutParams(touch)));
+			if (const char *art = StockArtForKey(key)) {
+				button->SetArtImage(art);
+			}
+			return button;
 		}
 		return nullptr;
 	};

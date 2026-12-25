@@ -210,6 +210,7 @@ private:
 	// the per-arm hit test in ProcessTouch (which has no UIContext).
 	mutable float armImageW_ = 0.0f;
 	mutable float armImageH_ = 0.0f;
+	GamepadArtTexture armArt_[4];
 };
 
 class PSPStick : public GamepadComponent {
@@ -233,6 +234,8 @@ protected:
 
 	float centerX_ = -1.0f;
 	float centerY_ = -1.0f;
+	GamepadArtTexture bgArt_;
+	GamepadArtTexture headArt_;
 
 private:
 	void ProcessTouch(float x, float y, bool down);
