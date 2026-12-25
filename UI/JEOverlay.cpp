@@ -120,11 +120,11 @@ static void DrawBorderedRoundedRect(UIContext &dc, const Bounds &b, float radius
 }
 
 JEButton::JEButton(std::string_view key, const char *label, JEShape shape, bool accent, JEGlyph glyph,
-		float width, float height, int keyCode1, int keyCode2, const char *texPath,
+		float width, float height, int keyCode1, int keyCode2, const char *texPath, const char *tex2Path,
 		ControlMapper *controlMapper, UI::LayoutParams *layoutParams)
 	: MultiTouchButton(key, ImageID::invalid(), ImageID::invalid(), ImageID::invalid(), 1.0f, layoutParams),
 	  label_(label), shape_(shape), accent_(accent), glyph_(glyph),
-	  width_(width), height_(height), texPath_(texPath ? texPath : ""), controlMapper_(controlMapper) {
+	  width_(width), height_(height), texPath_(texPath ? texPath : ""), tex2Path_(tex2Path ? tex2Path : ""), controlMapper_(controlMapper) {
 	if (keyCode1 >= 0) {
 		keyCodes_.push_back(keyCode1);
 	}
@@ -135,10 +135,71 @@ JEButton::JEButton(std::string_view key, const char *label, JEShape shape, bool 
 
 JEButton::~JEButton() = default;
 
+
+void JEButton::ResetStick() {
+	stickDragPointer_ = -1;
+	stickDX_ = 0.0f;
+	stickDY_ = 0.0f;
+	__CtrlSetAnalogXY(CTRL_STICK_LEFT, 0.0f, 0.0f);
+}
+
+void JEButton::ProcessStickTouch(float x, float y, bool down) {
+	if (!down) {
+		ResetStick();
+		return;
+	}
+	const float radius = std::min(bounds_.w, bounds_.h) * 0.5f;
+	if (radius <= 0.0f) {
+		return;
+	}
+	// Mirror PSPStick::ProcessTouch: square clamp; screen Y down,
+	// analog Y up, hence the negation.
+	float dx = (x - bounds_.centerX()) / radius;
+	float dy = (y - bounds_.centerY()) / radius;
+	dx = std::min(1.0f, std::max(-1.0f, dx));
+	dy = std::min(1.0f, std::max(-1.0f, dy));
+	stickDX_ = dx;
+	stickDY_ = -dy;
+	__CtrlSetAnalogXY(CTRL_STICK_LEFT, stickDX_, stickDY_);
+}
+
 bool JEButton::Touch(const TouchInput &input) {
 	// PPSSPP Classic fork: in the layout editor the buttons are inert;
 	// the editor screen hit-tests and drags them itself.
 	if (editMode_) {
+		return false;
+	}
+
+	if (def_ && def_->role == JERole::Stick) {
+		if (input.flags & TouchInputFlags::RELEASE_ALL) {
+			ResetStick();
+			return false;
+		}
+		if (input.id < 0 || input.id >= TOUCH_MAX_POINTERS) {
+			return false;
+		}
+		if (input.flags & TouchInputFlags::DOWN) {
+			if (stickDragPointer_ == -1 && bounds_.Expand(bounds_.w * 0.25f, bounds_.h * 0.25f).Contains(input.x, input.y)) {
+				stickDragPointer_ = input.id;
+				ProcessStickTouch(input.x, input.y, true);
+				return true;
+			}
+			return false;
+		}
+		if (input.flags & TouchInputFlags::MOVE) {
+			if (input.id == stickDragPointer_) {
+				ProcessStickTouch(input.x, input.y, true);
+				return true;
+			}
+			return false;
+		}
+		if (input.flags & TouchInputFlags::UP) {
+			if (input.id == stickDragPointer_) {
+				ProcessStickTouch(input.x, input.y, false);
+				return true;
+			}
+			return false;
+		}
 		return false;
 	}
 
@@ -235,6 +296,19 @@ void JEButton::Draw(UIContext &dc) {
 			dc.GetDrawContext()->BindTexture(0, texture);
 			dc.Draw()->Rect(b.x, b.y, b.w, b.h, color);
 			dc.Flush();
+			if (def_ && def_->role == JERole::Stick && !tex2Path_.empty()) {
+				if (!tex2_) {
+					tex2_ = GetCachedTouchArtTexture(dc.GetDrawContext(), tex2Path_.c_str());
+				}
+				if (Draw::Texture *nub = tex2_->GetTexture()) {
+					const float nubSize = bounds_.w * 0.46f;
+					const float nubX = bounds_.centerX() + stickDX_ * bounds_.w * 0.27f - nubSize * 0.5f;
+					const float nubY = bounds_.centerY() - stickDY_ * bounds_.h * 0.27f - nubSize * 0.5f;
+					dc.GetDrawContext()->BindTexture(0, nub);
+					dc.Draw()->Rect(nubX, nubY, nubSize, nubSize, color);
+					dc.Flush();
+				}
+			}
 			dc.RebindTexture();
 			return;
 		}
@@ -303,7 +377,7 @@ void JEButton::Draw(UIContext &dc) {
 
 JEButton *CreateJEButton(const JEButtonDef &def, ControlMapper *controlMapper, UI::LayoutParams *layoutParams) {
 	auto *button = new JEButton(def.key, def.label, def.shape, def.accent, def.glyph,
-		def.w, def.h, def.keyCode1, def.keyCode2, def.tex, controlMapper, layoutParams);
+		def.w, def.h, def.keyCode1, def.keyCode2, def.tex, def.tex2, controlMapper, layoutParams);
 	button->SetDef(&def);
 	return button;
 }
@@ -343,18 +417,25 @@ const JEButtonDef g_raceButtons[] = {
 };
 
 const JEButtonDef g_menuButtons[] = {
-	{ "JE menu dpad up", "^", JEShape::Circle, false, JEGlyph::None, JERole::Keys, 0.090f, 0.60f, 56.0f, 56.0f, CTRL_UP, -1 , "je_ui/MAIN_MENU/DPAD_UP.png" },
-	{ "JE menu dpad left", "<", JEShape::Circle, false, JEGlyph::None, JERole::Keys, 0.042f, 0.73f, 56.0f, 56.0f, CTRL_LEFT, -1 , "je_ui/MAIN_MENU/DPAD_LEFT.png" },
-	{ "JE menu dpad right", ">", JEShape::Circle, false, JEGlyph::None, JERole::Keys, 0.138f, 0.73f, 56.0f, 56.0f, CTRL_RIGHT, -1 , "je_ui/MAIN_MENU/DPAD_RIGHT.png" },
-	{ "JE menu dpad down", "v", JEShape::Circle, false, JEGlyph::None, JERole::Keys, 0.090f, 0.86f, 56.0f, 56.0f, CTRL_DOWN, -1 , "je_ui/MAIN_MENU/DPAD_DOWN.png" },
-	{ "JE menu triangle", "TRI", JEShape::Circle, false, JEGlyph::None, JERole::Keys, 0.888f, 0.52f, 64.0f, 64.0f, CTRL_TRIANGLE, -1 , "je_ui/MAIN_MENU/BUTTON_TRIANGLE.png" },
-	{ "JE menu square", "", JEShape::Circle, false, JEGlyph::SquareOutline, JERole::Keys, 0.838f, 0.65f, 64.0f, 64.0f, CTRL_SQUARE, -1 , "je_ui/MAIN_MENU/BUTTON_SQUARE.png" },
-	{ "JE menu circle", "", JEShape::Circle, false, JEGlyph::CircleRing, JERole::Keys, 0.938f, 0.65f, 64.0f, 64.0f, CTRL_CIRCLE, -1 , "je_ui/MAIN_MENU/BUTTON_O.png" },
-	{ "JE menu cross", "X", JEShape::Circle, false, JEGlyph::None, JERole::Keys, 0.888f, 0.78f, 64.0f, 64.0f, CTRL_CROSS, -1 , "je_ui/MAIN_MENU/BUTTON_X.png" },
-	{ "JE menu select", "SELECT", JEShape::RoundRect, false, JEGlyph::None, JERole::Keys, 0.440f, 0.90f, 76.0f, 40.0f, CTRL_SELECT, -1 , "je_ui/MAIN_MENU/BUTTON_SELECT.png" },
-	{ "JE menu start", "START", JEShape::RoundRect, false, JEGlyph::None, JERole::Keys, 0.560f, 0.90f, 76.0f, 40.0f, CTRL_START, -1 , "je_ui/MAIN_MENU/BUTTON_START.png" },
-	{ "JE menu settings", "MENU", JEShape::Circle, false, JEGlyph::None, JERole::Gear, 0.500f, 0.085f, 50.0f, 50.0f, -1, -1 , "je_ui/MAIN_MENU/BUTTON_SETTINGS.png" },
-	{ "JE menu layout switch", "UI", JEShape::Circle, false, JEGlyph::None, JERole::LayoutToggle, 0.578f, 0.085f, 50.0f, 50.0f, -1, -1 , "dual_ui/BUTTON_UI.png" },
+	// Stock PPSSPP shape/size/position (InitPadLayout landscape),
+	// v3 skin. HOME hidden by default exactly like stock.
+	{ "JE menu dpad up", "^", JEShape::Circle, false, JEGlyph::None, JERole::Keys, 0.090f, 0.60f, 56.0f, 56.0f, CTRL_UP, -1, "je_ui/MAIN_MENU/DPAD_UP.png" },
+	{ "JE menu dpad left", "<", JEShape::Circle, false, JEGlyph::None, JERole::Keys, 0.042f, 0.73f, 56.0f, 56.0f, CTRL_LEFT, -1, "je_ui/MAIN_MENU/DPAD_LEFT.png" },
+	{ "JE menu dpad right", ">", JEShape::Circle, false, JEGlyph::None, JERole::Keys, 0.138f, 0.73f, 56.0f, 56.0f, CTRL_RIGHT, -1, "je_ui/MAIN_MENU/DPAD_RIGHT.png" },
+	{ "JE menu dpad down", "v", JEShape::Circle, false, JEGlyph::None, JERole::Keys, 0.090f, 0.86f, 56.0f, 56.0f, CTRL_DOWN, -1, "je_ui/MAIN_MENU/DPAD_DOWN.png" },
+	{ "JE menu analog stick", "", JEShape::Circle, false, JEGlyph::None, JERole::Stick, 0.090f, 0.90f, 140.0f, 140.0f, -1, -1, "je_ui/MAIN_MENU/STICK_BASE.png", "je_ui/MAIN_MENU/STICK_NUB.png" },
+	{ "JE menu l", "L", JEShape::RoundRect, false, JEGlyph::None, JERole::Keys, 0.060f, 0.30f, 96.0f, 46.0f, CTRL_LTRIGGER, -1, "je_ui/MAIN_MENU/BUTTON_L.png" },
+	{ "JE menu r", "R", JEShape::RoundRect, false, JEGlyph::None, JERole::Keys, 0.940f, 0.30f, 96.0f, 46.0f, CTRL_RTRIGGER, -1, "je_ui/MAIN_MENU/BUTTON_R.png" },
+	{ "JE menu triangle", "TRI", JEShape::Circle, false, JEGlyph::None, JERole::Keys, 0.888f, 0.52f, 68.0f, 68.0f, CTRL_TRIANGLE, -1, "je_ui/MAIN_MENU/BUTTON_TRIANGLE.png" },
+	{ "JE menu square", "", JEShape::Circle, false, JEGlyph::SquareOutline, JERole::Keys, 0.838f, 0.65f, 68.0f, 68.0f, CTRL_SQUARE, -1, "je_ui/MAIN_MENU/BUTTON_SQUARE.png" },
+	{ "JE menu circle", "", JEShape::Circle, false, JEGlyph::CircleRing, JERole::Keys, 0.938f, 0.65f, 68.0f, 68.0f, CTRL_CIRCLE, -1, "je_ui/MAIN_MENU/BUTTON_O.png" },
+	{ "JE menu cross", "X", JEShape::Circle, true, JEGlyph::None, JERole::Keys, 0.888f, 0.78f, 68.0f, 68.0f, CTRL_CROSS, -1, "je_ui/MAIN_MENU/BUTTON_X.png" },
+	{ "JE menu fast forward", ">>", JEShape::RoundRect, false, JEGlyph::None, JERole::FastForward, 0.380f, 0.90f, 76.0f, 40.0f, -1, -1, "je_ui/MAIN_MENU/BUTTON_FAST_FORWARD.png" },
+	{ "JE menu select", "SELECT", JEShape::RoundRect, false, JEGlyph::None, JERole::Keys, 0.440f, 0.90f, 76.0f, 40.0f, CTRL_SELECT, -1, "je_ui/MAIN_MENU/BUTTON_SELECT.png" },
+	{ "JE menu start", "START", JEShape::RoundRect, true, JEGlyph::None, JERole::Keys, 0.560f, 0.90f, 76.0f, 40.0f, CTRL_START, -1, "je_ui/MAIN_MENU/BUTTON_START.png" },
+	{ "JE menu home", "HOME", JEShape::RoundRect, false, JEGlyph::None, JERole::Keys, 0.500f, 0.80f, 76.0f, 40.0f, CTRL_HOME, -1, "je_ui/MAIN_MENU/BUTTON_HOME.png", "", true },
+	{ "JE menu settings", "MENU", JEShape::Circle, false, JEGlyph::None, JERole::Gear, 0.500f, 0.085f, 51.0f, 51.0f, -1, -1, "je_ui/MAIN_MENU/BUTTON_SETTINGS.png" },
+	{ "JE menu layout switch", "UI", JEShape::Circle, false, JEGlyph::None, JERole::LayoutToggle, 0.578f, 0.085f, 50.0f, 50.0f, -1, -1, "dual_ui/BUTTON_UI.png" },
 };
 
 }  // namespace
@@ -385,6 +466,11 @@ void JEDefaultCenter(JELayoutGroup group, const JEButtonDef &def,
 	else if (!std::strcmp(def.key, "JE menu select")) { px = xres * 0.5f; py = yres - 60.0f; }
 	else if (!std::strcmp(def.key, "JE menu start")) { px = xres * 0.5f + bottomSpacing; py = yres - 60.0f; }
 	else if (!std::strcmp(def.key, "JE menu settings")) { px = xres * 0.5f; py = 36.0f; }
+	else if (!std::strcmp(def.key, "JE menu analog stick")) { px = 125.0f; py = yres - 80.0f; }
+	else if (!std::strcmp(def.key, "JE menu l")) { px = 60.0f; py = yres - 380.0f; }
+	else if (!std::strcmp(def.key, "JE menu r")) { px = xres - 60.0f; py = yres - 380.0f; }
+	else if (!std::strcmp(def.key, "JE menu fast forward")) { px = xres * 0.5f - bottomSpacing; py = yres - 60.0f; }
+	else if (!std::strcmp(def.key, "JE menu home")) { px = xres * 0.5f; py = yres - 110.0f; }
 	else if (!std::strcmp(def.key, "JE menu layout switch")) { px = xres * 0.5f + 64.0f; py = 36.0f; }
 	if (px >= 0.0f && py >= 0.0f) {
 		cx = px / xres;
@@ -634,7 +720,7 @@ JEButton *JEOverlayView::AddButton(UI::AnchorLayout *group, JELayoutGroup layout
 	// (position / size / hidden) for this button, if any.
 	JELayoutOverride ov;
 	const bool hasOverride = JEGetOverride(layoutGroup, def.key, ov);
-	if (hasOverride && ov.hidden) {
+	if ((hasOverride && ov.hidden) || (!hasOverride && def.hiddenByDefault)) {
 		return nullptr;
 	}
 	float defaultCx = def.x, defaultCy = def.y;
@@ -675,6 +761,10 @@ JEButton *JEOverlayView::AddButton(UI::AnchorLayout *group, JELayoutGroup layout
 			}
 		});
 		break;
+	case JERole::FastForward:
+		button->SetBoolValue(&PSP_CoreParameter().fastForward);
+		break;
+	case JERole::Stick:
 	case JERole::Keys:
 		break;
 	}

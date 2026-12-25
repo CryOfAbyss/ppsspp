@@ -79,6 +79,8 @@ enum class MCLARole {
 	StartToggle,   // (legacy) sends CTRL_START and flips the layout
 	LayoutToggle,  // flips RACE <-> MAIN_MENU layout only, sends no keys
 	Gear,          // writes the pause bool (stock pause-button idiom)
+	Stick,         // menu analog stick (stock PSPStick idiom)
+	FastForward,   // writes PSP_CoreParameter().fastForward while held
 };
 
 // One row of the compiled-in button tables (see MCLAOverlay.cpp).
@@ -95,6 +97,8 @@ struct MCLAButtonDef {
 	int keyCode1;
 	int keyCode2;
 	const char *tex;  // APK asset path of the package PNG, "" = procedural
+	const char *tex2 = "";  // stick nub art (Stick role only)
+	bool hiddenByDefault = false;  // stock-hidden (HOME)
 };
 
 // PPSSPP Classic fork: read access to the button tables, for the layout
@@ -127,7 +131,7 @@ public:
 	// ControlMapper::PSPKey on press/release edges; -1 means "no code".
 	// Two codes make combo buttons (e.g. Hydraulics = D-Pad + L trigger).
 	MCLAButton(std::string_view key, const char *label, MCLAShape shape, bool accent, MCLAGlyph glyph,
-			float width, float height, int keyCode1, int keyCode2, const char *texPath,
+			float width, float height, int keyCode1, int keyCode2, const char *texPath, const char *tex2Path,
 			ControlMapper *controlMapper, UI::LayoutParams *layoutParams);
 	~MCLAButton();
 
@@ -181,6 +185,13 @@ private:
 	int comboFrames_ = 0;
 	bool comboReleased_ = false;
 	std::string texPath_;
+	std::string tex2Path_;
+	std::shared_ptr<ManagedTexture> tex2_;
+	int stickDragPointer_ = -1;
+	float stickDX_ = 0.0f;
+	float stickDY_ = 0.0f;
+	void ResetStick();
+	void ProcessStickTouch(float x, float y, bool down);
 	std::shared_ptr<ManagedTexture> tex_;
 	ControlMapper *controlMapper_;
 	bool *boolValue_ = nullptr;

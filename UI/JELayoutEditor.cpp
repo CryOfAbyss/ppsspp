@@ -110,7 +110,7 @@ void JEEditAreaView::CreateButtons() {
 		JEButton *button = CreateJEButton(def, nullptr, params);
 		button->SetEditMode(true);
 		button->SetSizeScale(hasOverride ? ov.scale : 1.0f);
-		button->SetEditHidden(hasOverride && ov.hidden);
+		button->SetEditHidden(hasOverride ? ov.hidden : def.hiddenByDefault);
 		Add(button);
 		buttons_.push_back(button);
 	}

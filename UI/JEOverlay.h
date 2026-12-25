@@ -79,6 +79,8 @@ enum class JERole {
 	StartToggle,   // (unused, kept for parity with the MCLA overlay)
 	LayoutToggle,  // flips RACE <-> MAIN_MENU layout only, sends no keys
 	Gear,          // writes the pause bool (stock pause-button idiom)
+	Stick,         // menu analog stick (stock PSPStick idiom)
+	FastForward,   // writes PSP_CoreParameter().fastForward while held
 };
 
 // One row of the compiled-in button tables (see JEOverlay.cpp).
@@ -96,18 +98,13 @@ struct JEButtonDef {
 	int keyCode1;
 	int keyCode2;
 	const char *tex;  // APK asset path of the package PNG, "" = procedural
+	const char *tex2 = "";  // stick nub art (Stick role only)
+	bool hiddenByDefault = false;  // stock-hidden (HOME)
 };
 
 // PPSSPP Classic fork: read access to the button tables, for the layout
 // editor. Returns the group's def array and writes its size to count.
 const JEButtonDef *GetJEButtonDefs(JELayoutGroup group, int &count);
-
-// PPSSPP Classic fork: default centre of a button as fractions of the
-// layout size. RACE uses the def-table fractions; MAIN_MENU defaults
-// follow the stock PPSSPP touch layout (InitPadLayout, landscape),
-// exactly like the MCLA overlay. Stored overrides still win.
-void JEDefaultCenter(JELayoutGroup group, const JEButtonDef &def,
-	float xres, float yres, float &cx, float &cy);
 
 // PPSSPP Classic fork: one button of the custom overlay. Touch tracking
 // (including glide and RELEASE_ALL handling) is inherited verbatim from
@@ -123,7 +120,7 @@ public:
 	// Juiced Eliminator has no combo buttons: every button sends a single code
 	// (keyCode2 stays -1 in all defs).
 	JEButton(std::string_view key, const char *label, JEShape shape, bool accent, JEGlyph glyph,
-			float width, float height, int keyCode1, int keyCode2, const char *texPath,
+			float width, float height, int keyCode1, int keyCode2, const char *texPath, const char *tex2Path,
 			ControlMapper *controlMapper, UI::LayoutParams *layoutParams);
 	~JEButton();
 
@@ -171,6 +168,13 @@ private:
 	float height_;
 	std::vector<int> keyCodes_;
 	std::string texPath_;
+	std::string tex2Path_;
+	std::shared_ptr<ManagedTexture> tex2_;
+	int stickDragPointer_ = -1;
+	float stickDX_ = 0.0f;
+	float stickDY_ = 0.0f;
+	void ResetStick();
+	void ProcessStickTouch(float x, float y, bool down);
 	std::shared_ptr<ManagedTexture> tex_;
 	ControlMapper *controlMapper_;
 	bool *boolValue_ = nullptr;

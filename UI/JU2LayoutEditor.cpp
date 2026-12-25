@@ -110,7 +110,7 @@ void JU2EditAreaView::CreateButtons() {
 		JU2Button *button = CreateJU2Button(def, nullptr, params);
 		button->SetEditMode(true);
 		button->SetSizeScale(hasOverride ? ov.scale : 1.0f);
-		button->SetEditHidden(hasOverride && ov.hidden);
+		button->SetEditHidden(hasOverride ? ov.hidden : def.hiddenByDefault);
 		Add(button);
 		buttons_.push_back(button);
 	}
