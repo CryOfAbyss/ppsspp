@@ -22,7 +22,7 @@
 //
 // The button artwork from the approved art package
 // (~/workspace/MCLA_Remix_UI_Assets) is rendered procedurally for now
-// (flat dark fill, white/orange border, text label) - the PNG textures
+// (flat dark fill, white/ice-blue border, text label) - the PNG textures
 // will be swapped in later without changing the layout or input logic.
 
 #include <algorithm>
@@ -53,15 +53,15 @@
 #include "UI/MCLAOverlay.h"
 
 // Colors are 0xAARRGGBB, matching the art package: dark fill at ~70%
-// alpha, near-white symbols/edges, flat brick-orange accent (no glow).
+// alpha, near-white symbols/edges, flat ice-blue accent (no glow).
 static const uint32_t MCLA_FILL = 0xB818161A;
 static const uint32_t MCLA_FILL_DOWN = 0xD818161A;
 static const uint32_t MCLA_EDGE = 0xFFF5F5F8;
 static const uint32_t MCLA_EDGE_DOWN = 0xFFFFFFFF;
-static const uint32_t MCLA_ACCENT = 0xFFC96F35;
-static const uint32_t MCLA_ACCENT_DOWN = 0xFFFF9A4D;
+static const uint32_t MCLA_ACCENT = 0xFF7DD3FC;
+static const uint32_t MCLA_ACCENT_DOWN = 0xFFBAE6FD;
 static const uint32_t MCLA_TEXT = 0xFFF5F5F8;
-static const uint32_t MCLA_TEXT_ACCENT = 0xFFF0B27E;
+static const uint32_t MCLA_TEXT_ACCENT = 0xFF7DD3FC;
 static const float MCLA_BORDER_WIDTH = 3.0f;
 
 // Draws a filled disc of radius r centered on (cx, cy), built from
