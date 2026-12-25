@@ -102,6 +102,13 @@ struct JU2ButtonDef {
 // editor. Returns the group's def array and writes its size to count.
 const JU2ButtonDef *GetJU2ButtonDefs(JU2LayoutGroup group, int &count);
 
+// PPSSPP Classic fork: default centre of a button as fractions of the
+// layout size. RACE uses the def-table fractions; MAIN_MENU defaults
+// follow the stock PPSSPP touch layout (InitPadLayout, landscape),
+// exactly like the MCLA overlay. Stored overrides still win.
+void JU2DefaultCenter(JU2LayoutGroup group, const JU2ButtonDef &def,
+	float xres, float yres, float &cx, float &cy);
+
 // PPSSPP Classic fork: one button of the custom overlay. Touch tracking
 // (including glide and RELEASE_ALL handling) is inherited verbatim from
 // MultiTouchButton; only the drawing is replaced, and press edges are

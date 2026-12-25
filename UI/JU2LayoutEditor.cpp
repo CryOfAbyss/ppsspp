@@ -100,8 +100,10 @@ void JU2EditAreaView::CreateButtons() {
 		// like it does for the game buttons.
 		JU2LayoutOverride ov;
 		const bool hasOverride = JU2GetOverride(group_, def.key, ov);
-		const float cx = hasOverride ? ov.x : def.x;
-		const float cy = hasOverride ? ov.y : def.y;
+		float defaultCx = def.x, defaultCy = def.y;
+		JU2DefaultCenter(group_, def, bounds.w, bounds.h, defaultCx, defaultCy);
+		const float cx = hasOverride ? ov.x : defaultCx;
+		const float cy = hasOverride ? ov.y : defaultCy;
 		auto *params = new UI::AnchorLayoutParams(cx * bounds.w, cy * bounds.h, UI::NONE, UI::NONE, UI::Centering::Both);
 		// No ControlMapper: in edit mode the buttons never send input.
 		JU2Button *button = CreateJU2Button(def, nullptr, params);
