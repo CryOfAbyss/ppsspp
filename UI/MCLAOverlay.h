@@ -101,6 +101,19 @@ struct MCLAButtonDef {
 // editor. Returns the group's def array and writes its size to count.
 const MCLAButtonDef *GetMCLAButtonDefs(MCLALayoutGroup group, int &count);
 
+// PPSSPP Classic fork: default centre of a button as fractions of the
+// layout size. RACE uses the def-table fractions. MAIN_MENU defaults
+// follow the stock PPSSPP touch layout exactly (InitPadLayout in
+// UI/GamepadEmu.cpp, landscape, globalScale 1): D-pad centre
+// (125, yres-250) with 50dp arm offsets, action-button centre
+// (xres-120, yres-120) with 60dp spacing, SELECT at (xres/2, yres-60),
+// START one bottom-key spacing (100dp, 80dp under 750dp wide) to its
+// right, and the gear on the stock pause-button spot (xres/2, 36).
+// The UI layout-switch button (our addition) sits right of the gear.
+// Stored layout-editor overrides still win over these defaults.
+void MCLADefaultCenter(MCLALayoutGroup group, const MCLAButtonDef &def,
+	float xres, float yres, float &cx, float &cy);
+
 // PPSSPP Classic fork: one button of the custom overlay. Touch tracking
 // (including glide and RELEASE_ALL handling) is inherited verbatim from
 // MultiTouchButton; only the drawing is replaced, and press edges are

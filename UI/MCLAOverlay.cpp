@@ -27,6 +27,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <functional>
 #include <map>
 #include <memory>
@@ -389,6 +390,38 @@ const MCLAButtonDef g_menuButtons[] = {
 
 }  // namespace
 
+void MCLADefaultCenter(MCLALayoutGroup group, const MCLAButtonDef &def,
+		float xres, float yres, float &cx, float &cy) {
+	cx = def.x;
+	cy = def.y;
+	if (group != MCLALayoutGroup::Menu || xres <= 0.0f || yres <= 0.0f) {
+		return;
+	}
+	// Stock PPSSPP default touch layout (InitPadLayout, landscape).
+	const float dpadX = 125.0f;            // 2.5 * D_pad_Radius (50)
+	const float dpadY = yres - 250.0f;     // D_pad_Radius + 200 for the analog stick below
+	const float actionX = xres - 120.0f;   // 2 * baseActionButtonSpacing (60)
+	const float actionY = yres - 120.0f;
+	const float bottomSpacing = xres < 750.0f ? 80.0f : 100.0f;
+	float px = -1.0f, py = -1.0f;
+	if (!std::strcmp(def.key, "MCLA menu dpad up")) { px = dpadX; py = dpadY - 50.0f; }
+	else if (!std::strcmp(def.key, "MCLA menu dpad down")) { px = dpadX; py = dpadY + 50.0f; }
+	else if (!std::strcmp(def.key, "MCLA menu dpad left")) { px = dpadX - 50.0f; py = dpadY; }
+	else if (!std::strcmp(def.key, "MCLA menu dpad right")) { px = dpadX + 50.0f; py = dpadY; }
+	else if (!std::strcmp(def.key, "MCLA menu triangle")) { px = actionX; py = actionY - 60.0f; }
+	else if (!std::strcmp(def.key, "MCLA menu cross")) { px = actionX; py = actionY + 60.0f; }
+	else if (!std::strcmp(def.key, "MCLA menu square")) { px = actionX - 60.0f; py = actionY; }
+	else if (!std::strcmp(def.key, "MCLA menu circle")) { px = actionX + 60.0f; py = actionY; }
+	else if (!std::strcmp(def.key, "MCLA menu select")) { px = xres * 0.5f; py = yres - 60.0f; }
+	else if (!std::strcmp(def.key, "MCLA menu start")) { px = xres * 0.5f + bottomSpacing; py = yres - 60.0f; }
+	else if (!std::strcmp(def.key, "MCLA menu settings")) { px = xres * 0.5f; py = 36.0f; }
+	else if (!std::strcmp(def.key, "MCLA menu layout switch")) { px = xres * 0.5f + 64.0f; py = 36.0f; }
+	if (px >= 0.0f && py >= 0.0f) {
+		cx = px / xres;
+		cy = py / yres;
+	}
+}
+
 const MCLAButtonDef *GetMCLAButtonDefs(MCLALayoutGroup group, int &count) {
 	if (group == MCLALayoutGroup::Race) {
 		count = (int)(sizeof(g_raceButtons) / sizeof(g_raceButtons[0]));
@@ -618,8 +651,10 @@ MCLAButton *MCLAOverlayView::AddButton(UI::AnchorLayout *group, MCLALayoutGroup 
 	if (hasOverride && ov.hidden) {
 		return nullptr;
 	}
-	const float cx = hasOverride ? ov.x : def.x;
-	const float cy = hasOverride ? ov.y : def.y;
+	float defaultCx = def.x, defaultCy = def.y;
+	MCLADefaultCenter(layoutGroup, def, xres_, yres_, defaultCx, defaultCy);
+	const float cx = hasOverride ? ov.x : defaultCx;
+	const float cy = hasOverride ? ov.y : defaultCy;
 
 	// Mirrors the buttonLayoutParams lambda in GamepadEmuView's ctor:
 	// positions are fractions of the layout size, centered on the point.
