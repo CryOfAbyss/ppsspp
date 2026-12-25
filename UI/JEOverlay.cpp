@@ -29,6 +29,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <functional>
 #include <map>
 #include <memory>
@@ -55,15 +56,15 @@
 #include "UI/JEOverlay.h"
 
 // Colors are 0xAARRGGBB, matching the art package: dark fill at ~70%
-// alpha, near-white symbols/edges, flat brick-orange accent (no glow).
+// alpha, near-white symbols/edges, flat ice-blue accent (no glow).
 static const uint32_t JE_FILL = 0xB818161A;
 static const uint32_t JE_FILL_DOWN = 0xD818161A;
 static const uint32_t JE_EDGE = 0xFFF5F5F8;
 static const uint32_t JE_EDGE_DOWN = 0xFFFFFFFF;
-static const uint32_t JE_ACCENT = 0xFFC96F35;
-static const uint32_t JE_ACCENT_DOWN = 0xFFFF9A4D;
+static const uint32_t JE_ACCENT = 0xFF7DD3FC;
+static const uint32_t JE_ACCENT_DOWN = 0xFFBAE6FD;
 static const uint32_t JE_TEXT = 0xFFF5F5F8;
-static const uint32_t JE_TEXT_ACCENT = 0xFFF0B27E;
+static const uint32_t JE_TEXT_ACCENT = 0xFF7DD3FC;
 static const float JE_BORDER_WIDTH = 3.0f;
 
 // Draws a filled disc of radius r centered on (cx, cy), built from
@@ -358,6 +359,39 @@ const JEButtonDef g_menuButtons[] = {
 
 }  // namespace
 
+void JEDefaultCenter(JELayoutGroup group, const JEButtonDef &def,
+		float xres, float yres, float &cx, float &cy) {
+	cx = def.x;
+	cy = def.y;
+	if (group != JELayoutGroup::Menu || xres <= 0.0f || yres <= 0.0f) {
+		return;
+	}
+	// Stock PPSSPP default touch layout (InitPadLayout, landscape),
+	// same as the MCLA overlay menu.
+	const float dpadX = 125.0f;
+	const float dpadY = yres - 250.0f;
+	const float actionX = xres - 120.0f;
+	const float actionY = yres - 120.0f;
+	const float bottomSpacing = xres < 750.0f ? 80.0f : 100.0f;
+	float px = -1.0f, py = -1.0f;
+	if (!std::strcmp(def.key, "JE menu dpad up")) { px = dpadX; py = dpadY - 50.0f; }
+	else if (!std::strcmp(def.key, "JE menu dpad down")) { px = dpadX; py = dpadY + 50.0f; }
+	else if (!std::strcmp(def.key, "JE menu dpad left")) { px = dpadX - 50.0f; py = dpadY; }
+	else if (!std::strcmp(def.key, "JE menu dpad right")) { px = dpadX + 50.0f; py = dpadY; }
+	else if (!std::strcmp(def.key, "JE menu triangle")) { px = actionX; py = actionY - 60.0f; }
+	else if (!std::strcmp(def.key, "JE menu cross")) { px = actionX; py = actionY + 60.0f; }
+	else if (!std::strcmp(def.key, "JE menu square")) { px = actionX - 60.0f; py = actionY; }
+	else if (!std::strcmp(def.key, "JE menu circle")) { px = actionX + 60.0f; py = actionY; }
+	else if (!std::strcmp(def.key, "JE menu select")) { px = xres * 0.5f; py = yres - 60.0f; }
+	else if (!std::strcmp(def.key, "JE menu start")) { px = xres * 0.5f + bottomSpacing; py = yres - 60.0f; }
+	else if (!std::strcmp(def.key, "JE menu settings")) { px = xres * 0.5f; py = 36.0f; }
+	else if (!std::strcmp(def.key, "JE menu layout switch")) { px = xres * 0.5f + 64.0f; py = 36.0f; }
+	if (px >= 0.0f && py >= 0.0f) {
+		cx = px / xres;
+		cy = py / yres;
+	}
+}
+
 const JEButtonDef *GetJEButtonDefs(JELayoutGroup group, int &count) {
 	if (group == JELayoutGroup::Race) {
 		count = (int)(sizeof(g_raceButtons) / sizeof(g_raceButtons[0]));
@@ -587,8 +621,10 @@ JEButton *JEOverlayView::AddButton(UI::AnchorLayout *group, JELayoutGroup layout
 	if (hasOverride && ov.hidden) {
 		return nullptr;
 	}
-	const float cx = hasOverride ? ov.x : def.x;
-	const float cy = hasOverride ? ov.y : def.y;
+	float defaultCx = def.x, defaultCy = def.y;
+	JEDefaultCenter(layoutGroup, def, xres_, yres_, defaultCx, defaultCy);
+	const float cx = hasOverride ? ov.x : defaultCx;
+	const float cy = hasOverride ? ov.y : defaultCy;
 
 	// Mirrors the buttonLayoutParams lambda in GamepadEmuView's ctor:
 	// positions are fractions of the layout size, centered on the point.

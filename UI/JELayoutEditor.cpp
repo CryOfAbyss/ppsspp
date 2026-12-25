@@ -100,8 +100,10 @@ void JEEditAreaView::CreateButtons() {
 		// like it does for the game buttons.
 		JELayoutOverride ov;
 		const bool hasOverride = JEGetOverride(group_, def.key, ov);
-		const float cx = hasOverride ? ov.x : def.x;
-		const float cy = hasOverride ? ov.y : def.y;
+		float defaultCx = def.x, defaultCy = def.y;
+		JEDefaultCenter(group_, def, bounds.w, bounds.h, defaultCx, defaultCy);
+		const float cx = hasOverride ? ov.x : defaultCx;
+		const float cy = hasOverride ? ov.y : defaultCy;
 		auto *params = new UI::AnchorLayoutParams(cx * bounds.w, cy * bounds.h, UI::NONE, UI::NONE, UI::Centering::Both);
 		// No ControlMapper: in edit mode the buttons never send input.
 		JEButton *button = CreateJEButton(def, nullptr, params);
