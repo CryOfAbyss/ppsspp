@@ -416,7 +416,7 @@ const JEButtonDef g_raceButtons[] = {
 	{ "JE steer right", ">", JEShape::Circle, false, JEGlyph::None, JERole::SteerRight, 0.195f, 0.79f, 88.0f, 88.0f, -1, -1 , "je_ui/RACE/BUTTON_STEER_RIGHT.png" },
 	{ "JE change view", "VIEW", JEShape::Circle, false, JEGlyph::None, JERole::Keys, 0.368f, 0.90f, 52.0f, 52.0f, CTRL_SELECT, -1 , "je_ui/RACE/BUTTON_CHANGE_VIEW.png" },
 	{ "JE fast forward", ">>", JEShape::RoundRect, false, JEGlyph::None, JERole::FastForward, 0.380f, 0.90f, 76.0f, 40.0f, -1, -1, "je_ui/MAIN_MENU/BUTTON_FAST_FORWARD.png" },
-	{ "JE start", "START", JEShape::RoundRect, false, JEGlyph::None, JERole::Keys, 0.620f, 0.90f, 76.0f, 40.0f, CTRL_START, -1 , "je_ui/RACE/BUTTON_START.png" },
+	{ "JE start", "START", JEShape::RoundRect, false, JEGlyph::None, JERole::Keys, 0.620f, 0.90f, 76.0f, 40.0f, CTRL_START, -1 , "je_ui/MAIN_MENU/BUTTON_START.png" },
 	{ "JE parking brake", "HBRAKE", JEShape::Circle, false, JEGlyph::None, JERole::Keys, 0.688f, 0.76f, 74.0f, 74.0f, CTRL_CIRCLE, -1 , "je_ui/RACE/BUTTON_PARKING_BRAKE.png" },
 	{ "JE nitro", "NITRO", JEShape::Circle, true, JEGlyph::None, JERole::Keys, 0.782f, 0.52f, 78.0f, 78.0f, CTRL_RTRIGGER, -1 , "je_ui/RACE/BUTTON_NITRO.png" },
 	{ "JE reverse", "REVERSE", JEShape::Circle, true, JEGlyph::None, JERole::Keys, 0.898f, 0.48f, 78.0f, 78.0f, CTRL_TRIANGLE, -1 , "je_ui/RACE/BUTTON_REVERSE.png" },
@@ -740,8 +740,7 @@ JEButton *JEOverlayView::AddButton(UI::AnchorLayout *group, JELayoutGroup layout
 	// shows the UI button doubled or overlapping the gear. A stored
 	// override still sitting at the old fraction default snaps to the
 	// unified spot; a deliberately moved button keeps its place.
-	const bool snapToDefault = hasOverride && (def.role == JERole::Gear || def.role == JERole::LayoutToggle || def.role == JERole::FastForward || !std::strcmp(def.key, "JE start") || !std::strcmp(def.key, "JE menu start")) &&
-		std::abs(ov.x - def.x) < 0.03f && std::abs(ov.y - def.y) < 0.03f;
+	const bool snapToDefault = hasOverride && (def.role == JERole::FastForward || !std::strcmp(def.key, "JE start") || !std::strcmp(def.key, "JE menu start") || ((def.role == JERole::Gear || def.role == JERole::LayoutToggle) && std::abs(ov.x - def.x) < 0.03f && std::abs(ov.y - def.y) < 0.03f));
 	const float cx = (hasOverride && !snapToDefault) ? ov.x : defaultCx;
 	const float cy = (hasOverride && !snapToDefault) ? ov.y : defaultCy;
 

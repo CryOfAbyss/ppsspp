@@ -646,8 +646,7 @@ GOWButton *GOWOverlayView::AddButton(const GOWButtonDef &def) {
 		defaultCx = (xres_ * 0.5f + (def.role == GOWRole::FastForward ? -bottomSpacing : bottomSpacing)) / xres_;
 		defaultCy = (yres_ - 60.0f) / yres_;
 	}
-	const bool snapToDefault = hasOverride && stockPill &&
-		std::abs(ov.x - def.x) < 0.05f && std::abs(ov.y - def.y) < 0.05f;
+	const bool snapToDefault = hasOverride && stockPill;
 	const float cx = (hasOverride && !snapToDefault) ? ov.x : defaultCx;
 	const float cy = (hasOverride && !snapToDefault) ? ov.y : defaultCy;
 

@@ -406,7 +406,7 @@ const JU2ButtonDef g_raceButtons[] = {
 	{ "JU2 steer right", ">", JU2Shape::Circle, false, JU2Glyph::None, JU2Role::SteerRight, 0.195f, 0.79f, 88.0f, 88.0f, -1, -1 , "ju2_ui/RACE/BUTTON_STEER_RIGHT.png" },
 	{ "JU2 change camera", "CAM", JU2Shape::Circle, false, JU2Glyph::None, JU2Role::Keys, 0.368f, 0.90f, 52.0f, 52.0f, CTRL_SELECT, -1 , "ju2_ui/RACE/BUTTON_CHANGE_CAMERA.png" },
 	{ "JU2 fast forward", ">>", JU2Shape::RoundRect, false, JU2Glyph::None, JU2Role::FastForward, 0.380f, 0.90f, 76.0f, 40.0f, -1, -1, "ju2_ui/MAIN_MENU/BUTTON_FAST_FORWARD.png" },
-	{ "JU2 start", "START", JU2Shape::RoundRect, false, JU2Glyph::None, JU2Role::Keys, 0.620f, 0.90f, 76.0f, 40.0f, CTRL_START, -1 , "ju2_ui/RACE/BUTTON_START.png" },
+	{ "JU2 start", "START", JU2Shape::RoundRect, false, JU2Glyph::None, JU2Role::Keys, 0.620f, 0.90f, 76.0f, 40.0f, CTRL_START, -1 , "ju2_ui/MAIN_MENU/BUTTON_START.png" },
 	{ "JU2 handbrake", "HBRAKE", JU2Shape::Circle, false, JU2Glyph::None, JU2Role::Keys, 0.688f, 0.76f, 74.0f, 74.0f, CTRL_CIRCLE, -1 , "ju2_ui/RACE/BUTTON_HANDBRAKE.png" },
 	{ "JU2 nitro", "NITRO", JU2Shape::Circle, true, JU2Glyph::None, JU2Role::Keys, 0.782f, 0.52f, 78.0f, 78.0f, CTRL_RTRIGGER, -1 , "ju2_ui/RACE/BUTTON_NITRO.png" },
 	{ "JU2 driver tactics", "TACTICS", JU2Shape::Circle, true, JU2Glyph::None, JU2Role::Keys, 0.898f, 0.48f, 78.0f, 78.0f, CTRL_TRIANGLE, -1 , "ju2_ui/RACE/BUTTON_DRIVER_TACTICS.png" },
@@ -730,8 +730,7 @@ JU2Button *JU2OverlayView::AddButton(UI::AnchorLayout *group, JU2LayoutGroup lay
 	// shows the UI button doubled or overlapping the gear. A stored
 	// override still sitting at the old fraction default snaps to the
 	// unified spot; a deliberately moved button keeps its place.
-	const bool snapToDefault = hasOverride && (def.role == JU2Role::Gear || def.role == JU2Role::LayoutToggle || def.role == JU2Role::FastForward || !std::strcmp(def.key, "JU2 start") || !std::strcmp(def.key, "JU2 menu start")) &&
-		std::abs(ov.x - def.x) < 0.03f && std::abs(ov.y - def.y) < 0.03f;
+	const bool snapToDefault = hasOverride && (def.role == JU2Role::FastForward || !std::strcmp(def.key, "JU2 start") || !std::strcmp(def.key, "JU2 menu start") || ((def.role == JU2Role::Gear || def.role == JU2Role::LayoutToggle) && std::abs(ov.x - def.x) < 0.03f && std::abs(ov.y - def.y) < 0.03f));
 	const float cx = (hasOverride && !snapToDefault) ? ov.x : defaultCx;
 	const float cy = (hasOverride && !snapToDefault) ? ov.y : defaultCy;
 

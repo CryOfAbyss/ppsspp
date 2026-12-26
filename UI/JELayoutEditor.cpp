@@ -103,8 +103,7 @@ void JEEditAreaView::CreateButtons() {
 		const bool hasOverride = JEGetOverride(group_, def.key, ov);
 		float defaultCx = def.x, defaultCy = def.y;
 		JEDefaultCenter(group_, def, (float)g_display.dp_xres, (float)g_display.dp_yres, defaultCx, defaultCy);  // full display, so editor fractions == in-game == stock
-		const bool snapToDefault = hasOverride && (def.role == JERole::Gear || def.role == JERole::LayoutToggle || def.role == JERole::FastForward || !std::strcmp(def.key, "JE start") || !std::strcmp(def.key, "JE menu start")) &&
-			std::abs(ov.x - def.x) < 0.03f && std::abs(ov.y - def.y) < 0.03f;
+		const bool snapToDefault = hasOverride && (def.role == JERole::FastForward || !std::strcmp(def.key, "JE start") || !std::strcmp(def.key, "JE menu start") || ((def.role == JERole::Gear || def.role == JERole::LayoutToggle) && std::abs(ov.x - def.x) < 0.03f && std::abs(ov.y - def.y) < 0.03f));
 		const float cx = (hasOverride && !snapToDefault) ? ov.x : defaultCx;
 		const float cy = (hasOverride && !snapToDefault) ? ov.y : defaultCy;
 		auto *params = new UI::AnchorLayoutParams(cx * bounds.w, cy * bounds.h, UI::NONE, UI::NONE, UI::Centering::Both);
