@@ -681,9 +681,16 @@ struct HomeVideo {
 					}
 					if (!Alive(gen)) return;
 					{
+						// Swap buffers instead of copying 522KB per
+						// frame; the old UI buffer becomes the next
+						// decode target (capacity retained).
 						std::lock_guard<std::mutex> lock(mutex);
-						this->frame.assign(rgbBuf.begin(), rgbBuf.end());
+						this->frame.swap(rgbBuf);
 						frameW = w; frameH = hgt; frameSeq++;
+					}
+					if (rgbBuf.size() != (size_t)w * hgt * 4) {
+						rgbBuf.resize((size_t)w * hgt * 4);
+						av_image_fill_arrays(rgb->data, rgb->linesize, rgbBuf.data(), AV_PIX_FMT_RGBA, w, hgt, 1);
 					}
 				};
 				bool eof = false;
@@ -1893,7 +1900,7 @@ void XmbView::DrawPic1Background(UIContext &dc, double now) {
 		std::lock_guard<std::mutex> lock(video->mutex);
 		videoFailed = video->failed;
 		if (video->frameSeq != videoTexSeq_ && !video->frame.empty()) {
-			frame = video->frame;
+			frame.swap(video->frame);  // no 522KB copy per UI frame
 			fw = video->frameW; fh = video->frameH; seq = video->frameSeq;
 		}
 	}

@@ -519,6 +519,15 @@ if(NOT MSVC)
 	if(ANDROID)
 		add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:-std=c++17>")
 	endif()
+	# PPSSPP Classic fork optimization pass (pre-release, 2026-12-27):
+	# the Android "optimized" build type maps to RelWithDebInfo (-O2).
+	# Force -O3 for every non-Debug Android build (both ABIs), plus
+	# section garbage collection for a smaller/faster-loading .so.
+	# No fast-math: emulator FP rounding must stay exact.
+	if(ANDROID)
+		add_compile_options("$<$<NOT:$<CONFIG:Debug>>:-O3>" -ffunction-sections -fdata-sections)
+		add_link_options("$<$<NOT:$<CONFIG:Debug>>:-Wl,--gc-sections>")
+	endif()
 	if(CLANG)
 		# Before C++23, libc++ headers pull in many others just for old code that relied on it
 		# (<vector> brings in <locale>, for one). Dropping those makes the standard headers about
