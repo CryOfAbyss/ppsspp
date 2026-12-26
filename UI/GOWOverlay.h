@@ -68,6 +68,7 @@ enum class GOWRole {
 	Keys,   // send keyCode1/keyCode2 on edges (combos send both)
 	Stick,  // drives the left analog stick (the movement nub)
 	Gear,   // writes the pause bool (stock pause-button idiom)
+	FastForward,  // writes PSP_CoreParameter().fastForward
 };
 
 // One row of the compiled-in button table (see GOWOverlay.cpp).

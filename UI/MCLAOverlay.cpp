@@ -443,7 +443,8 @@ const MCLAButtonDef g_raceButtons[] = {
 	{ "MCLA hydraulics right", "HYD >", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.168f, 0.53f, 58.0f, 58.0f, CTRL_RIGHT, CTRL_LTRIGGER , "mcla_ui/RACE/BUTTON_HYDRAULICS_RIGHT.png" },
 	{ "MCLA previous track", "<<", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.295f, 0.90f, 48.0f, 48.0f, CTRL_LEFT, CTRL_LTRIGGER , "mcla_ui/RACE/BUTTON_PREVIOUS_MUSIC_TRACK.png" },
 	{ "MCLA gps", "GPS", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.368f, 0.90f, 52.0f, 52.0f, CTRL_SELECT, -1 , "mcla_ui/RACE/BUTTON_GPS.png" },
-	{ "MCLA start", "START", MCLAShape::RoundRect, false, MCLAGlyph::None, MCLARole::Keys, 0.500f, 0.90f, 84.0f, 44.0f, CTRL_START, -1 , "mcla_ui/RACE/BUTTON_START.png" },
+	{ "MCLA fast forward", ">>", MCLAShape::RoundRect, false, MCLAGlyph::None, MCLARole::FastForward, 0.380f, 0.90f, 76.0f, 40.0f, -1, -1, "mcla_ui/MAIN_MENU/BUTTON_FAST_FORWARD.png" },
+	{ "MCLA start", "START", MCLAShape::RoundRect, false, MCLAGlyph::None, MCLARole::Keys, 0.620f, 0.90f, 76.0f, 40.0f, CTRL_START, -1 , "mcla_ui/RACE/BUTTON_START.png" },
 	{ "MCLA change camera", "CAM", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.632f, 0.90f, 52.0f, 52.0f, CTRL_CIRCLE, CTRL_LTRIGGER , "mcla_ui/RACE/BUTTON_CHANGE_CAMERA.png" },
 	{ "MCLA next track", ">>", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.705f, 0.90f, 48.0f, 48.0f, CTRL_RIGHT, CTRL_LTRIGGER , "mcla_ui/RACE/BUTTON_NEXT_MUSIC_TRACK.png" },
 	{ "MCLA handbrake", "HBRAKE", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.688f, 0.76f, 74.0f, 74.0f, CTRL_RTRIGGER, -1 , "mcla_ui/RACE/BUTTON_HANDBRAKE.png" },
@@ -484,7 +485,7 @@ void MCLADefaultCenter(MCLALayoutGroup group, const MCLAButtonDef &def,
 		float xres, float yres, float &cx, float &cy) {
 	cx = def.x;
 	cy = def.y;
-	if (xres <= 0.0f || yres <= 0.0f || (group != MCLALayoutGroup::Menu && def.role != MCLARole::Gear && def.role != MCLARole::LayoutToggle)) {
+	if (xres <= 0.0f || yres <= 0.0f || (group != MCLALayoutGroup::Menu && def.role != MCLARole::Gear && def.role != MCLARole::LayoutToggle && def.role != MCLARole::FastForward && std::strcmp(def.key, "MCLA start"))) {
 		return;
 	}
 	// Stock PPSSPP default touch layout (InitPadLayout, landscape).
@@ -503,12 +504,12 @@ void MCLADefaultCenter(MCLALayoutGroup group, const MCLAButtonDef &def,
 	else if (!std::strcmp(def.key, "MCLA menu square")) { px = actionX - 60.0f; py = actionY; }
 	else if (!std::strcmp(def.key, "MCLA menu circle")) { px = actionX + 60.0f; py = actionY; }
 	else if (!std::strcmp(def.key, "MCLA menu select")) { px = xres * 0.5f; py = yres - 60.0f; }
-	else if (!std::strcmp(def.key, "MCLA menu start")) { px = xres * 0.5f + bottomSpacing; py = yres - 60.0f; }
+	else if (!std::strcmp(def.key, "MCLA menu start") || !std::strcmp(def.key, "MCLA start")) { px = xres * 0.5f + bottomSpacing; py = yres - 60.0f; }
 	else if (!std::strcmp(def.key, "MCLA menu settings") || !std::strcmp(def.key, "MCLA settings")) { px = xres * 0.5f; py = 36.0f; }
 	else if (!std::strcmp(def.key, "MCLA menu analog stick")) { px = 125.0f; py = yres - 80.0f; }
 	else if (!std::strcmp(def.key, "MCLA menu l")) { px = 60.0f; py = yres - 380.0f; }
 	else if (!std::strcmp(def.key, "MCLA menu r")) { px = xres - 60.0f; py = yres - 380.0f; }
-	else if (!std::strcmp(def.key, "MCLA menu fast forward")) { px = xres * 0.5f - bottomSpacing; py = yres - 60.0f; }
+	else if (!std::strcmp(def.key, "MCLA menu fast forward") || !std::strcmp(def.key, "MCLA fast forward")) { px = xres * 0.5f - bottomSpacing; py = yres - 60.0f; }
 	else if (!std::strcmp(def.key, "MCLA menu home")) { px = xres * 0.5f; py = yres - 110.0f; }
 	else if (!std::strcmp(def.key, "MCLA menu layout switch") || !std::strcmp(def.key, "MCLA layout switch")) { px = xres * 0.5f + 64.0f; py = 36.0f; }
 	if (px >= 0.0f && py >= 0.0f) {
@@ -769,7 +770,7 @@ MCLAButton *MCLAOverlayView::AddButton(UI::AnchorLayout *group, MCLALayoutGroup 
 	// shows the UI button doubled or overlapping the gear. A stored
 	// override still sitting at the old fraction default snaps to the
 	// unified spot; a deliberately moved button keeps its place.
-	const bool snapToDefault = hasOverride && (def.role == MCLARole::Gear || def.role == MCLARole::LayoutToggle) &&
+	const bool snapToDefault = hasOverride && (def.role == MCLARole::Gear || def.role == MCLARole::LayoutToggle || def.role == MCLARole::FastForward || !std::strcmp(def.key, "MCLA start") || !std::strcmp(def.key, "MCLA menu start")) &&
 		std::abs(ov.x - def.x) < 0.03f && std::abs(ov.y - def.y) < 0.03f;
 	const float cx = (hasOverride && !snapToDefault) ? ov.x : defaultCx;
 	const float cy = (hasOverride && !snapToDefault) ? ov.y : defaultCy;
@@ -778,7 +779,7 @@ MCLAButton *MCLAOverlayView::AddButton(UI::AnchorLayout *group, MCLALayoutGroup 
 	// positions are fractions of the layout size, centered on the point.
 	auto *params = new AnchorLayoutParams(cx * xres_, cy * yres_, NONE, NONE, Centering::Both);
 	auto *button = CreateMCLAButton(def, controlMapper_, params);
-	if (hasOverride) {
+	if (hasOverride && !snapToDefault) {
 		button->SetSizeScale(ov.scale);
 	}
 

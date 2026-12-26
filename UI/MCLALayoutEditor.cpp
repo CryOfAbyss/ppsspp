@@ -103,7 +103,7 @@ void MCLAEditAreaView::CreateButtons() {
 		const bool hasOverride = MCLAGetOverride(group_, def.key, ov);
 		float defaultCx = def.x, defaultCy = def.y;
 		MCLADefaultCenter(group_, def, (float)g_display.dp_xres, (float)g_display.dp_yres, defaultCx, defaultCy);  // full display, so editor fractions == in-game == stock
-		const bool snapToDefault = hasOverride && (def.role == MCLARole::Gear || def.role == MCLARole::LayoutToggle) &&
+		const bool snapToDefault = hasOverride && (def.role == MCLARole::Gear || def.role == MCLARole::LayoutToggle || def.role == MCLARole::FastForward || !std::strcmp(def.key, "MCLA start") || !std::strcmp(def.key, "MCLA menu start")) &&
 			std::abs(ov.x - def.x) < 0.03f && std::abs(ov.y - def.y) < 0.03f;
 		const float cx = (hasOverride && !snapToDefault) ? ov.x : defaultCx;
 		const float cy = (hasOverride && !snapToDefault) ? ov.y : defaultCy;
@@ -111,7 +111,7 @@ void MCLAEditAreaView::CreateButtons() {
 		// No ControlMapper: in edit mode the buttons never send input.
 		MCLAButton *button = CreateMCLAButton(def, nullptr, params);
 		button->SetEditMode(true);
-		button->SetSizeScale(hasOverride ? ov.scale : 1.0f);
+		button->SetSizeScale((hasOverride && !snapToDefault) ? ov.scale : 1.0f);
 		button->SetEditHidden(hasOverride ? ov.hidden : def.hiddenByDefault);
 		Add(button);
 		buttons_.push_back(button);

@@ -1510,7 +1510,7 @@ static constexpr ConfigSetting controlSettings[] = {
 		.Label(I18NCat::CONTROLS, "Ignore gamepads when not focused"),
 	ConfigSetting("TouchButtonStyle", SETTING(g_Config, iTouchButtonStyle), 1, CfgFlag::PER_GAME)
 		.Label(I18NCat::CONTROLS, "Button style").Choices(touchButtonStyleNames),
-	ConfigSetting("TouchButtonOpacity", SETTING(g_Config, iTouchButtonOpacity), 15, CfgFlag::PER_GAME)
+	ConfigSetting("TouchButtonOpacity", SETTING(g_Config, iTouchButtonOpacity), 45, CfgFlag::PER_GAME)
 		.Label(I18NCat::CONTROLS, "Button Opacity").Range(0, 100).Units("%"),
 	ConfigSetting("TouchButtonHideSeconds", SETTING(g_Config, iTouchButtonHideSeconds), 8, CfgFlag::PER_GAME)
 		.Label(I18NCat::CONTROLS, "Auto-hide buttons after delay").Range(0, 300).Units("seconds").ZeroLabel("Off"),
@@ -2356,12 +2356,10 @@ void Config::PostLoadCleanup() {
 			}
 			touchLayoutSwitchKey = ConfigTouchPos{ -1.0f, -1.0f, 0.92f, true };
 		}
-		// Owner order 2026-12-26: every touch button UI - RACE,
-		// MENU and stock/original alike - at 15% opacity. They all
-		// read this one setting (GamepadUpdateOpacity), so setting
-		// it once here covers every layout; the slider can still
-		// change it afterwards and that choice sticks.
-		iTouchButtonOpacity = 15;
+		// Default opacity 45% (owner order 2026-12-26), NOT forced:
+		// this only runs on first setup (marker < 2); existing
+		// installs keep whatever the slider was set to.
+		iTouchButtonOpacity = 45;
 		iTouchStockResetVersion = 2;
 	}
 

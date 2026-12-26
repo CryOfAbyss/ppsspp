@@ -37,6 +37,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <functional>
 #include <map>
 #include <memory>
@@ -438,7 +439,8 @@ const GOWButtonDef g_gowButtons[] = {
 	{ "GOW light attack", "LIGHT", GOWShape::Circle, GOWRole::Keys, 0.830f, 0.650f, 78.0f, 78.0f, CTRL_SQUARE, -1, "gow_ui/BUTTON_LIGHT_ATTACK.png", "" },
 	{ "GOW jump", "JUMP", GOWShape::Circle, GOWRole::Keys, 0.888f, 0.830f, 78.0f, 78.0f, CTRL_CROSS, -1, "gow_ui/BUTTON_JUMP.png", "" },
 	{ "GOW select", "SELECT", GOWShape::RoundRect, GOWRole::Keys, 0.438f, 0.905f, 84.0f, 44.0f, CTRL_SELECT, -1, "gow_ui/BUTTON_SELECT.png", "" },
-	{ "GOW start", "START", GOWShape::RoundRect, GOWRole::Keys, 0.562f, 0.905f, 84.0f, 44.0f, CTRL_START, -1, "gow_ui/BUTTON_START.png", "" },
+	{ "GOW fast forward", ">>", GOWShape::RoundRect, GOWRole::FastForward, 0.380f, 0.905f, 76.0f, 40.0f, -1, -1, "orig_ui/BUTTON_FAST_FORWARD.png", "" },
+	{ "GOW start", "START", GOWShape::RoundRect, GOWRole::Keys, 0.620f, 0.905f, 76.0f, 40.0f, CTRL_START, -1, "gow_ui/BUTTON_START.png", "" },
 };
 
 }  // namespace
@@ -633,20 +635,36 @@ GOWButton *GOWOverlayView::AddButton(const GOWButtonDef &def) {
 	if (hasOverride && ov.hidden) {
 		return nullptr;
 	}
-	const float cx = hasOverride ? ov.x : def.x;
-	const float cy = hasOverride ? ov.y : def.y;
+	// START / fast-forward: stock shape/size/position (InitPadLayout
+	// landscape: centre -/+ bottomSpacing, y = yres - 60, pill 76x40).
+	// An override still at the old big default snaps to stock; a
+	// deliberately moved button keeps its place (editor still works).
+	const bool stockPill = def.role == GOWRole::FastForward || !std::strcmp(def.key, "GOW start");
+	const float bottomSpacing = xres_ < 750.0f ? 80.0f : 100.0f;
+	float defaultCx = def.x, defaultCy = def.y;
+	if (stockPill && xres_ > 0.0f && yres_ > 0.0f) {
+		defaultCx = (xres_ * 0.5f + (def.role == GOWRole::FastForward ? -bottomSpacing : bottomSpacing)) / xres_;
+		defaultCy = (yres_ - 60.0f) / yres_;
+	}
+	const bool snapToDefault = hasOverride && stockPill &&
+		std::abs(ov.x - def.x) < 0.05f && std::abs(ov.y - def.y) < 0.05f;
+	const float cx = (hasOverride && !snapToDefault) ? ov.x : defaultCx;
+	const float cy = (hasOverride && !snapToDefault) ? ov.y : defaultCy;
 
 	// Mirrors the buttonLayoutParams lambda in GamepadEmuView's ctor:
 	// positions are fractions of the layout size, centered on the point.
 	auto *params = new AnchorLayoutParams(cx * xres_, cy * yres_, NONE, NONE, Centering::Both);
 	auto *button = CreateGOWButton(def, controlMapper_, params);
-	if (hasOverride) {
+	if (hasOverride && !snapToDefault) {
 		button->SetSizeScale(ov.scale);
 	}
 
 	if (def.role == GOWRole::Gear) {
 		button->SetBoolValue(pause_);
 		button->SetOpacityFloor(0.1f);
+	}
+	if (def.role == GOWRole::FastForward) {
+		button->SetBoolValue(&PSP_CoreParameter().fastForward);
 	}
 
 	Add(button);

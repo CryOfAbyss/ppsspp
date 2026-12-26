@@ -103,7 +103,7 @@ void JU2EditAreaView::CreateButtons() {
 		const bool hasOverride = JU2GetOverride(group_, def.key, ov);
 		float defaultCx = def.x, defaultCy = def.y;
 		JU2DefaultCenter(group_, def, (float)g_display.dp_xres, (float)g_display.dp_yres, defaultCx, defaultCy);  // full display, so editor fractions == in-game == stock
-		const bool snapToDefault = hasOverride && (def.role == JU2Role::Gear || def.role == JU2Role::LayoutToggle) &&
+		const bool snapToDefault = hasOverride && (def.role == JU2Role::Gear || def.role == JU2Role::LayoutToggle || def.role == JU2Role::FastForward || !std::strcmp(def.key, "JU2 start") || !std::strcmp(def.key, "JU2 menu start")) &&
 			std::abs(ov.x - def.x) < 0.03f && std::abs(ov.y - def.y) < 0.03f;
 		const float cx = (hasOverride && !snapToDefault) ? ov.x : defaultCx;
 		const float cy = (hasOverride && !snapToDefault) ? ov.y : defaultCy;
@@ -111,7 +111,7 @@ void JU2EditAreaView::CreateButtons() {
 		// No ControlMapper: in edit mode the buttons never send input.
 		JU2Button *button = CreateJU2Button(def, nullptr, params);
 		button->SetEditMode(true);
-		button->SetSizeScale(hasOverride ? ov.scale : 1.0f);
+		button->SetSizeScale((hasOverride && !snapToDefault) ? ov.scale : 1.0f);
 		button->SetEditHidden(hasOverride ? ov.hidden : def.hiddenByDefault);
 		Add(button);
 		buttons_.push_back(button);

@@ -415,7 +415,8 @@ const JEButtonDef g_raceButtons[] = {
 	{ "JE steer left", "<", JEShape::Circle, false, JEGlyph::None, JERole::SteerLeft, 0.085f, 0.79f, 88.0f, 88.0f, -1, -1 , "je_ui/RACE/BUTTON_STEER_LEFT.png" },
 	{ "JE steer right", ">", JEShape::Circle, false, JEGlyph::None, JERole::SteerRight, 0.195f, 0.79f, 88.0f, 88.0f, -1, -1 , "je_ui/RACE/BUTTON_STEER_RIGHT.png" },
 	{ "JE change view", "VIEW", JEShape::Circle, false, JEGlyph::None, JERole::Keys, 0.368f, 0.90f, 52.0f, 52.0f, CTRL_SELECT, -1 , "je_ui/RACE/BUTTON_CHANGE_VIEW.png" },
-	{ "JE start", "START", JEShape::RoundRect, false, JEGlyph::None, JERole::Keys, 0.500f, 0.90f, 84.0f, 44.0f, CTRL_START, -1 , "je_ui/RACE/BUTTON_START.png" },
+	{ "JE fast forward", ">>", JEShape::RoundRect, false, JEGlyph::None, JERole::FastForward, 0.380f, 0.90f, 76.0f, 40.0f, -1, -1, "je_ui/MAIN_MENU/BUTTON_FAST_FORWARD.png" },
+	{ "JE start", "START", JEShape::RoundRect, false, JEGlyph::None, JERole::Keys, 0.620f, 0.90f, 76.0f, 40.0f, CTRL_START, -1 , "je_ui/RACE/BUTTON_START.png" },
 	{ "JE parking brake", "HBRAKE", JEShape::Circle, false, JEGlyph::None, JERole::Keys, 0.688f, 0.76f, 74.0f, 74.0f, CTRL_CIRCLE, -1 , "je_ui/RACE/BUTTON_PARKING_BRAKE.png" },
 	{ "JE nitro", "NITRO", JEShape::Circle, true, JEGlyph::None, JERole::Keys, 0.782f, 0.52f, 78.0f, 78.0f, CTRL_RTRIGGER, -1 , "je_ui/RACE/BUTTON_NITRO.png" },
 	{ "JE reverse", "REVERSE", JEShape::Circle, true, JEGlyph::None, JERole::Keys, 0.898f, 0.48f, 78.0f, 78.0f, CTRL_TRIANGLE, -1 , "je_ui/RACE/BUTTON_REVERSE.png" },
@@ -453,7 +454,7 @@ void JEDefaultCenter(JELayoutGroup group, const JEButtonDef &def,
 		float xres, float yres, float &cx, float &cy) {
 	cx = def.x;
 	cy = def.y;
-	if (xres <= 0.0f || yres <= 0.0f || (group != JELayoutGroup::Menu && def.role != JERole::Gear && def.role != JERole::LayoutToggle)) {
+	if (xres <= 0.0f || yres <= 0.0f || (group != JELayoutGroup::Menu && def.role != JERole::Gear && def.role != JERole::LayoutToggle && def.role != JERole::FastForward && std::strcmp(def.key, "JE start"))) {
 		return;
 	}
 	// Stock PPSSPP default touch layout (InitPadLayout, landscape),
@@ -473,12 +474,12 @@ void JEDefaultCenter(JELayoutGroup group, const JEButtonDef &def,
 	else if (!std::strcmp(def.key, "JE menu square")) { px = actionX - 60.0f; py = actionY; }
 	else if (!std::strcmp(def.key, "JE menu circle")) { px = actionX + 60.0f; py = actionY; }
 	else if (!std::strcmp(def.key, "JE menu select")) { px = xres * 0.5f; py = yres - 60.0f; }
-	else if (!std::strcmp(def.key, "JE menu start")) { px = xres * 0.5f + bottomSpacing; py = yres - 60.0f; }
+	else if (!std::strcmp(def.key, "JE menu start") || !std::strcmp(def.key, "JE start")) { px = xres * 0.5f + bottomSpacing; py = yres - 60.0f; }
 	else if (!std::strcmp(def.key, "JE menu settings") || !std::strcmp(def.key, "JE settings")) { px = xres * 0.5f; py = 36.0f; }
 	else if (!std::strcmp(def.key, "JE menu analog stick")) { px = 125.0f; py = yres - 80.0f; }
 	else if (!std::strcmp(def.key, "JE menu l")) { px = 60.0f; py = yres - 380.0f; }
 	else if (!std::strcmp(def.key, "JE menu r")) { px = xres - 60.0f; py = yres - 380.0f; }
-	else if (!std::strcmp(def.key, "JE menu fast forward")) { px = xres * 0.5f - bottomSpacing; py = yres - 60.0f; }
+	else if (!std::strcmp(def.key, "JE menu fast forward") || !std::strcmp(def.key, "JE fast forward")) { px = xres * 0.5f - bottomSpacing; py = yres - 60.0f; }
 	else if (!std::strcmp(def.key, "JE menu home")) { px = xres * 0.5f; py = yres - 110.0f; }
 	else if (!std::strcmp(def.key, "JE menu layout switch") || !std::strcmp(def.key, "JE layout switch")) { px = xres * 0.5f + 64.0f; py = 36.0f; }
 	if (px >= 0.0f && py >= 0.0f) {
@@ -739,7 +740,7 @@ JEButton *JEOverlayView::AddButton(UI::AnchorLayout *group, JELayoutGroup layout
 	// shows the UI button doubled or overlapping the gear. A stored
 	// override still sitting at the old fraction default snaps to the
 	// unified spot; a deliberately moved button keeps its place.
-	const bool snapToDefault = hasOverride && (def.role == JERole::Gear || def.role == JERole::LayoutToggle) &&
+	const bool snapToDefault = hasOverride && (def.role == JERole::Gear || def.role == JERole::LayoutToggle || def.role == JERole::FastForward || !std::strcmp(def.key, "JE start") || !std::strcmp(def.key, "JE menu start")) &&
 		std::abs(ov.x - def.x) < 0.03f && std::abs(ov.y - def.y) < 0.03f;
 	const float cx = (hasOverride && !snapToDefault) ? ov.x : defaultCx;
 	const float cy = (hasOverride && !snapToDefault) ? ov.y : defaultCy;
@@ -748,7 +749,7 @@ JEButton *JEOverlayView::AddButton(UI::AnchorLayout *group, JELayoutGroup layout
 	// positions are fractions of the layout size, centered on the point.
 	auto *params = new AnchorLayoutParams(cx * xres_, cy * yres_, NONE, NONE, Centering::Both);
 	auto *button = CreateJEButton(def, controlMapper_, params);
-	if (hasOverride) {
+	if (hasOverride && !snapToDefault) {
 		button->SetSizeScale(ov.scale);
 	}
 

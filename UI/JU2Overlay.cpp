@@ -405,7 +405,8 @@ const JU2ButtonDef g_raceButtons[] = {
 	{ "JU2 steer left", "<", JU2Shape::Circle, false, JU2Glyph::None, JU2Role::SteerLeft, 0.085f, 0.79f, 88.0f, 88.0f, -1, -1 , "ju2_ui/RACE/BUTTON_STEER_LEFT.png" },
 	{ "JU2 steer right", ">", JU2Shape::Circle, false, JU2Glyph::None, JU2Role::SteerRight, 0.195f, 0.79f, 88.0f, 88.0f, -1, -1 , "ju2_ui/RACE/BUTTON_STEER_RIGHT.png" },
 	{ "JU2 change camera", "CAM", JU2Shape::Circle, false, JU2Glyph::None, JU2Role::Keys, 0.368f, 0.90f, 52.0f, 52.0f, CTRL_SELECT, -1 , "ju2_ui/RACE/BUTTON_CHANGE_CAMERA.png" },
-	{ "JU2 start", "START", JU2Shape::RoundRect, false, JU2Glyph::None, JU2Role::Keys, 0.500f, 0.90f, 84.0f, 44.0f, CTRL_START, -1 , "ju2_ui/RACE/BUTTON_START.png" },
+	{ "JU2 fast forward", ">>", JU2Shape::RoundRect, false, JU2Glyph::None, JU2Role::FastForward, 0.380f, 0.90f, 76.0f, 40.0f, -1, -1, "ju2_ui/MAIN_MENU/BUTTON_FAST_FORWARD.png" },
+	{ "JU2 start", "START", JU2Shape::RoundRect, false, JU2Glyph::None, JU2Role::Keys, 0.620f, 0.90f, 76.0f, 40.0f, CTRL_START, -1 , "ju2_ui/RACE/BUTTON_START.png" },
 	{ "JU2 handbrake", "HBRAKE", JU2Shape::Circle, false, JU2Glyph::None, JU2Role::Keys, 0.688f, 0.76f, 74.0f, 74.0f, CTRL_CIRCLE, -1 , "ju2_ui/RACE/BUTTON_HANDBRAKE.png" },
 	{ "JU2 nitro", "NITRO", JU2Shape::Circle, true, JU2Glyph::None, JU2Role::Keys, 0.782f, 0.52f, 78.0f, 78.0f, CTRL_RTRIGGER, -1 , "ju2_ui/RACE/BUTTON_NITRO.png" },
 	{ "JU2 driver tactics", "TACTICS", JU2Shape::Circle, true, JU2Glyph::None, JU2Role::Keys, 0.898f, 0.48f, 78.0f, 78.0f, CTRL_TRIANGLE, -1 , "ju2_ui/RACE/BUTTON_DRIVER_TACTICS.png" },
@@ -443,7 +444,7 @@ void JU2DefaultCenter(JU2LayoutGroup group, const JU2ButtonDef &def,
 		float xres, float yres, float &cx, float &cy) {
 	cx = def.x;
 	cy = def.y;
-	if (xres <= 0.0f || yres <= 0.0f || (group != JU2LayoutGroup::Menu && def.role != JU2Role::Gear && def.role != JU2Role::LayoutToggle)) {
+	if (xres <= 0.0f || yres <= 0.0f || (group != JU2LayoutGroup::Menu && def.role != JU2Role::Gear && def.role != JU2Role::LayoutToggle && def.role != JU2Role::FastForward && std::strcmp(def.key, "JU2 start"))) {
 		return;
 	}
 	// Stock PPSSPP default touch layout (InitPadLayout, landscape),
@@ -463,12 +464,12 @@ void JU2DefaultCenter(JU2LayoutGroup group, const JU2ButtonDef &def,
 	else if (!std::strcmp(def.key, "JU2 menu square")) { px = actionX - 60.0f; py = actionY; }
 	else if (!std::strcmp(def.key, "JU2 menu circle")) { px = actionX + 60.0f; py = actionY; }
 	else if (!std::strcmp(def.key, "JU2 menu select")) { px = xres * 0.5f; py = yres - 60.0f; }
-	else if (!std::strcmp(def.key, "JU2 menu start")) { px = xres * 0.5f + bottomSpacing; py = yres - 60.0f; }
+	else if (!std::strcmp(def.key, "JU2 menu start") || !std::strcmp(def.key, "JU2 start")) { px = xres * 0.5f + bottomSpacing; py = yres - 60.0f; }
 	else if (!std::strcmp(def.key, "JU2 menu settings") || !std::strcmp(def.key, "JU2 settings")) { px = xres * 0.5f; py = 36.0f; }
 	else if (!std::strcmp(def.key, "JU2 menu analog stick")) { px = 125.0f; py = yres - 80.0f; }
 	else if (!std::strcmp(def.key, "JU2 menu l")) { px = 60.0f; py = yres - 380.0f; }
 	else if (!std::strcmp(def.key, "JU2 menu r")) { px = xres - 60.0f; py = yres - 380.0f; }
-	else if (!std::strcmp(def.key, "JU2 menu fast forward")) { px = xres * 0.5f - bottomSpacing; py = yres - 60.0f; }
+	else if (!std::strcmp(def.key, "JU2 menu fast forward") || !std::strcmp(def.key, "JU2 fast forward")) { px = xres * 0.5f - bottomSpacing; py = yres - 60.0f; }
 	else if (!std::strcmp(def.key, "JU2 menu home")) { px = xres * 0.5f; py = yres - 110.0f; }
 	else if (!std::strcmp(def.key, "JU2 menu layout switch") || !std::strcmp(def.key, "JU2 layout switch")) { px = xres * 0.5f + 64.0f; py = 36.0f; }
 	if (px >= 0.0f && py >= 0.0f) {
@@ -729,7 +730,7 @@ JU2Button *JU2OverlayView::AddButton(UI::AnchorLayout *group, JU2LayoutGroup lay
 	// shows the UI button doubled or overlapping the gear. A stored
 	// override still sitting at the old fraction default snaps to the
 	// unified spot; a deliberately moved button keeps its place.
-	const bool snapToDefault = hasOverride && (def.role == JU2Role::Gear || def.role == JU2Role::LayoutToggle) &&
+	const bool snapToDefault = hasOverride && (def.role == JU2Role::Gear || def.role == JU2Role::LayoutToggle || def.role == JU2Role::FastForward || !std::strcmp(def.key, "JU2 start") || !std::strcmp(def.key, "JU2 menu start")) &&
 		std::abs(ov.x - def.x) < 0.03f && std::abs(ov.y - def.y) < 0.03f;
 	const float cx = (hasOverride && !snapToDefault) ? ov.x : defaultCx;
 	const float cy = (hasOverride && !snapToDefault) ? ov.y : defaultCy;
@@ -738,7 +739,7 @@ JU2Button *JU2OverlayView::AddButton(UI::AnchorLayout *group, JU2LayoutGroup lay
 	// positions are fractions of the layout size, centered on the point.
 	auto *params = new AnchorLayoutParams(cx * xres_, cy * yres_, NONE, NONE, Centering::Both);
 	auto *button = CreateJU2Button(def, controlMapper_, params);
-	if (hasOverride) {
+	if (hasOverride && !snapToDefault) {
 		button->SetSizeScale(ov.scale);
 	}
 
