@@ -492,7 +492,7 @@ void CreateSettingViews(const SettingsPage &page, UI::ViewGroup *parent, ScreenM
 		// Wrapper cell so the entry tween can translate the card without
 		// touching the grid layout params.
 		// Vertical cell: card fills, hint below in flow, never stacked.
-		UI::LinearLayout *cell = grid->Add(new UI::LinearLayout(UI::ORIENT_VERTICAL, new UI::GridLayoutParams(UI::Gravity::G_TOPLEFT)));
+		UI::LinearLayout *cell = grid->Add(new UI::LinearLayout(ORIENT_VERTICAL, new UI::GridLayoutParams(UI::Gravity::G_TOPLEFT)));
 		UI::View *view = CreateSettingView(item, page.DefaultCat(), cell, screenManager);
 		if (view) {
 			// Margins(0) so HasMargins() is true: the entry tween
