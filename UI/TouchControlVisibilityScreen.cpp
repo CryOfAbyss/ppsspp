@@ -83,13 +83,6 @@ void TouchControlVisibilityScreen::CreateDialogViews(UI::ViewGroup *parent) {
 	auto di = GetI18NCategory(I18NCat::DIALOG);
 	auto co = GetI18NCategory(I18NCat::CONTROLS);
 
-	const bool portrait = GetDeviceOrientation() == DeviceOrientation::Portrait;
-
-	const int cellSize = portrait ? std::min((g_display.dp_xres / 2 - 10), 290) : 380;
-	UI::GridLayoutSettings gridsettings(cellSize, 64, 5);
-	gridsettings.fillCells = true;
-	GridLayout *grid = parent->Add(new GridLayoutList(gridsettings, new LayoutParams(FILL_PARENT, WRAP_CONTENT)));
-
 	TouchControlConfig &touch = layoutSlot_ == 2 ? g_Config.GetTouchControlsConfig2(GetDeviceOrientation()) : g_Config.GetTouchControlsConfig(GetDeviceOrientation());
 
 	toggles_.clear();
@@ -131,16 +124,18 @@ void TouchControlVisibilityScreen::CreateDialogViews(UI::ViewGroup *parent) {
 	}
 
 	auto mc = GetI18NCategory(I18NCat::MAPPABLECONTROLS);
-	for (auto toggle : toggles_) {
+
+	// PPSSPP Classic fork: modern grouped layout - section cards
+	// (Action / Shoulder & System / D-Pad / Analog & More), each
+	// row an icon chip + full name on the left and the toggle
+	// switch aligned on the right, instead of the old mixed
+	// 3-column grid with the switch on the left.
+	auto addRow = [&](GridLayout *grid, const auto &toggle) {
 		LinearLayout *row = new LinearLayout(ORIENT_HORIZONTAL, new LinearLayoutParams(FILL_PARENT, WRAP_CONTENT));
 		row->SetSpacing(0);
-
-		CheckBox *checkbox = new CheckBox(toggle.show, "", "", new LinearLayoutParams(50, WRAP_CONTENT));
-		row->Add(checkbox);
-
+		CheckBox *checkbox = new CheckBox(toggle.show, "", "", new LinearLayoutParams(64, WRAP_CONTENT));
 		Choice *choice;
 		if (toggle.handle) {
-			// Handle custom button strings differently, and hackily. But will extend to arbitrary button counts.
 			char translated[256];
 			int i = 0;
 			if (sscanf(toggle.key.c_str(), "Custom %d", &i) == 1) {
@@ -148,24 +143,45 @@ void TouchControlVisibilityScreen::CreateDialogViews(UI::ViewGroup *parent) {
 			} else {
 				truncate_cpy(translated, sizeof(translated), mc->T(toggle.key));
 			}
-			choice = new Choice(std::string(translated) + " (" + std::string(mc->T("tap to customize")) + ")", "", new LinearLayoutParams(1.0f));
+			choice = new Choice(std::string(translated), "", new LinearLayoutParams(1.0f));
 			choice->OnClick.Add(toggle.handle);
 		} else if (toggle.img.isValid()) {
-			choice = new CheckBoxChoice(toggle.img, checkbox, new LinearLayoutParams(1.0f));
+			// Icon chip + full name: tapping either toggles.
+			Choice *icon = new CheckBoxChoice(toggle.img, checkbox, new LinearLayoutParams(64, WRAP_CONTENT));
+			icon->SetCentered(true);
+			row->Add(icon);
+			choice = new CheckBoxChoice(mc->T(toggle.key), checkbox, new LinearLayoutParams(1.0f));
 		} else {
 			choice = new CheckBoxChoice(mc->T(toggle.key), checkbox, new LinearLayoutParams(1.0f));
 		}
-
-		// Cannot hide the back button if the system doesn't have a built-in one.
 		if (toggle.key == "Pause" && !System_GetPropertyBool(SYSPROP_HAS_BACK_BUTTON)) {
 			checkbox->SetEnabled(false);
 			choice->SetEnabled(false);
 		}
-
-		choice->SetCentered(true);
 		row->Add(choice);
+		row->Add(checkbox);
 		grid->Add(row);
-	}
+	};
+	auto addGroup = [&](const char *title, std::initializer_list<const char *> keys) {
+		parent->Add(new ItemHeader(title));
+		const bool portrait = GetDeviceOrientation() == DeviceOrientation::Portrait;
+		const int cellSize = portrait ? std::min((g_display.dp_xres / 2 - 10), 290) : 380;
+		UI::GridLayoutSettings gridsettings(cellSize, 64, 5);
+		gridsettings.fillCells = true;
+		GridLayout *grid = parent->Add(new GridLayoutList(gridsettings, new LayoutParams(FILL_PARENT, WRAP_CONTENT)));
+		for (const char *key : keys) {
+			for (const auto &toggle : toggles_) {
+				if (toggle.key == key) {
+					addRow(grid, toggle);
+					break;
+				}
+			}
+		}
+	};
+	addGroup(mc->T("Action Buttons"), {"Circle", "Cross", "Square", "Triangle"});
+	addGroup(mc->T("Shoulder & System"), {"L", "R", "Start", "Select", "Home", "Pause", "UI"});
+	addGroup(mc->T("D-Pad"), {"Dpad", "Dpad Up", "Dpad Down", "Dpad Left", "Dpad Right"});
+	addGroup(mc->T("Analog & More"), {"Analog Stick", "Right Analog Stick", "Fast-forward", "Custom 1", "Custom 2", "Custom 3"});
 }
 
 void TouchControlVisibilityScreen::onFinish(DialogResult result) {
