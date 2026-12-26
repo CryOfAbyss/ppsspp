@@ -438,9 +438,9 @@ const GOWButtonDef g_gowButtons[] = {
 	{ "GOW grab", "GRAB", GOWShape::Circle, GOWRole::Keys, 0.946f, 0.650f, 78.0f, 78.0f, CTRL_CIRCLE, -1, "gow_ui/BUTTON_GRAB.png", "" },
 	{ "GOW light attack", "LIGHT", GOWShape::Circle, GOWRole::Keys, 0.830f, 0.650f, 78.0f, 78.0f, CTRL_SQUARE, -1, "gow_ui/BUTTON_LIGHT_ATTACK.png", "" },
 	{ "GOW jump", "JUMP", GOWShape::Circle, GOWRole::Keys, 0.888f, 0.830f, 78.0f, 78.0f, CTRL_CROSS, -1, "gow_ui/BUTTON_JUMP.png", "" },
-	{ "GOW select", "SELECT", GOWShape::RoundRect, GOWRole::Keys, 0.438f, 0.905f, 84.0f, 44.0f, CTRL_SELECT, -1, "gow_ui/BUTTON_SELECT.png", "" },
+	{ "GOW select", "SELECT", GOWShape::RoundRect, GOWRole::Keys, 0.500f, 0.905f, 76.0f, 40.0f, CTRL_SELECT, -1, "orig_ui/BUTTON_SELECT.png", "" },
 	{ "GOW fast forward", ">>", GOWShape::RoundRect, GOWRole::FastForward, 0.380f, 0.905f, 76.0f, 40.0f, -1, -1, "orig_ui/BUTTON_FAST_FORWARD.png", "" },
-	{ "GOW start", "START", GOWShape::RoundRect, GOWRole::Keys, 0.620f, 0.905f, 76.0f, 40.0f, CTRL_START, -1, "gow_ui/BUTTON_START.png", "" },
+	{ "GOW start", "START", GOWShape::RoundRect, GOWRole::Keys, 0.620f, 0.905f, 76.0f, 40.0f, CTRL_START, -1, "orig_ui/BUTTON_START.png", "" },
 };
 
 }  // namespace
@@ -625,6 +625,32 @@ GOWOverlayView::~GOWOverlayView() {
 	GOWReleaseAllKeys(controlMapper_);
 }
 
+
+// PPSSPP Classic fork: >> / SELECT / START stock row (InitPadLayout
+// landscape: centre -bottomSpacing / centre / centre +bottomSpacing,
+// y = yres - 60, pill 76x40). Returns true for the three pills and
+// writes their centre fractions for the given layout size. Shared by
+// the overlay and the layout editor so both show the same row.
+bool GOWStockPillCenter(const GOWButtonDef &def, float xres, float yres, float &cx, float &cy) {
+	float offset;
+	if (def.role == GOWRole::FastForward) {
+		offset = -1.0f;
+	} else if (!std::strcmp(def.key, "GOW select")) {
+		offset = 0.0f;
+	} else if (!std::strcmp(def.key, "GOW start")) {
+		offset = 1.0f;
+	} else {
+		return false;
+	}
+	if (xres <= 0.0f || yres <= 0.0f) {
+		return false;
+	}
+	const float bottomSpacing = xres < 750.0f ? 80.0f : 100.0f;
+	cx = (xres * 0.5f + offset * bottomSpacing) / xres;
+	cy = (yres - 60.0f) / yres;
+	return true;
+}
+
 GOWButton *GOWOverlayView::AddButton(const GOWButtonDef &def) {
 	using namespace UI;
 
@@ -635,17 +661,12 @@ GOWButton *GOWOverlayView::AddButton(const GOWButtonDef &def) {
 	if (hasOverride && ov.hidden) {
 		return nullptr;
 	}
-	// START / fast-forward: stock shape/size/position (InitPadLayout
+	// >> / SELECT / START: stock shape/size/position (InitPadLayout
 	// landscape: centre -/+ bottomSpacing, y = yres - 60, pill 76x40).
 	// An override still at the old big default snaps to stock; a
 	// deliberately moved button keeps its place (editor still works).
-	const bool stockPill = def.role == GOWRole::FastForward || !std::strcmp(def.key, "GOW start");
-	const float bottomSpacing = xres_ < 750.0f ? 80.0f : 100.0f;
 	float defaultCx = def.x, defaultCy = def.y;
-	if (stockPill && xres_ > 0.0f && yres_ > 0.0f) {
-		defaultCx = (xres_ * 0.5f + (def.role == GOWRole::FastForward ? -bottomSpacing : bottomSpacing)) / xres_;
-		defaultCy = (yres_ - 60.0f) / yres_;
-	}
+	const bool stockPill = GOWStockPillCenter(def, xres_, yres_, defaultCx, defaultCy);
 	const bool snapToDefault = hasOverride && stockPill;
 	const float cx = (hasOverride && !snapToDefault) ? ov.x : defaultCx;
 	const float cy = (hasOverride && !snapToDefault) ? ov.y : defaultCy;

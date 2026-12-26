@@ -93,6 +93,10 @@ struct GOWButtonDef {
 // editor. Writes the table size to count.
 const GOWButtonDef *GetGOWButtonDefs(int &count);
 
+// PPSSPP Classic fork: >> / SELECT / START stock row centre fractions
+// for a layout size; false for every other button.
+bool GOWStockPillCenter(const GOWButtonDef &def, float xres, float yres, float &cx, float &cy);
+
 // PPSSPP Classic fork: one button of the custom overlay. Touch
 // tracking (including glide and RELEASE_ALL handling) is inherited
 // from MultiTouchButton for the Keys/Gear roles; the Stick role

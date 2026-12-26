@@ -102,13 +102,17 @@ void GOWEditAreaView::CreateButtons() {
 		}
 		GOWLayoutOverride ov;
 		const bool hasOverride = GOWGetOverride(def.key, ov);
-		const float cx = hasOverride ? ov.x : def.x;
-		const float cy = hasOverride ? ov.y : def.y;
+		// >> / SELECT / START always snap to the stock row at scale 1,
+		// same as in-game; old overrides never carry over.
+		float stockCx = def.x, stockCy = def.y;
+		const bool stockPill = GOWStockPillCenter(def, bounds.w, bounds.h, stockCx, stockCy);
+		const float cx = stockPill ? stockCx : (hasOverride ? ov.x : def.x);
+		const float cy = stockPill ? stockCy : (hasOverride ? ov.y : def.y);
 		auto *params = new UI::AnchorLayoutParams(cx * bounds.w, cy * bounds.h, UI::NONE, UI::NONE, UI::Centering::Both);
 		// No ControlMapper: in edit mode the buttons never send input.
 		GOWButton *button = CreateGOWButton(def, nullptr, params);
 		button->SetEditMode(true);
-		button->SetSizeScale(hasOverride ? ov.scale : 1.0f);
+		button->SetSizeScale(stockPill ? 1.0f : (hasOverride ? ov.scale : 1.0f));
 		button->SetEditHidden(hasOverride && ov.hidden);
 		Add(button);
 		buttons_.push_back(button);
