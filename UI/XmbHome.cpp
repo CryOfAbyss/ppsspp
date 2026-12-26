@@ -38,7 +38,7 @@
 
 #include "Common/Common.h"
 #include "Common/Data/Text/I18n.h"
-#include "Common/File/AndroidContentURI.h"  // AndroidJNIThreadContext
+#include "Common/Thread/ThreadUtil.h"  // AndroidJNIThreadContext
 #include "Common/File/FileUtil.h"
 #include "Common/GPU/thin3d.h"
 #include "Common/Log.h"
