@@ -499,6 +499,16 @@ struct HomeVideo {
 		// closeContext, which FC'd the app when a PMF would not
 		// open (FlatOut INTROIPA, run #92). Here every failure
 		// path frees exactly once and falls back to Waves.
+		// The bundled old ffmpeg needs explicit registration, which
+		// stock only does inside sceMpeg (in-game). At home nothing
+		// had registered the demuxers/codecs yet, so
+		// avformat_open_input always failed and Waves showed
+		// (run #96). Register once here.
+		static std::once_flag ffmpegOnce;
+		std::call_once(ffmpegOnce, []() {
+			avcodec_register_all();
+			av_register_all();
+		});
 		int header = 2048;
 		if (data.size() > 12) {
 			int off = (int)((data[8] << 24) | (data[9] << 16) | (data[10] << 8) | data[11]);
@@ -582,6 +592,10 @@ struct HomeVideo {
 					}
 					if (!sws) return;
 					sws_scale(sws, frame->data, frame->linesize, 0, hgt, rgb->data, rgb->linesize);
+					// Old swscale can leave alpha 0 for YUV sources,
+					// which would blend the video invisibly over
+					// Waves. Force opaque.
+					for (size_t i = 3; i < rgbBuf.size(); i += 4) rgbBuf[i] = 255;
 					anyFrame = true;
 					int64_t bestPts = av_frame_get_best_effort_timestamp(frame);
 					double pts = bestPts == AV_NOPTS_VALUE ? -1 :

@@ -454,63 +454,91 @@ static UI::View *CreateSettingView(const SettingItem &item, I18NCat pageCat, UI:
 }
 
 void CreateSettingViews(const SettingsPage &page, UI::ViewGroup *parent, ScreenManager *screenManager, std::vector<UI::View *> *views) {
-	// PPSSPP Classic modern settings, persis preview: header grup
-	// full-width, kartu grid 2 kolom PENUH (GridLayoutList proven
-	// run #84; manual weighted rows rendered half-width run #93),
-	// nama atas nilai/toggle bawah-kiri, hint SATU di bawah kartu
-	// di dalam sel grid (tidak di dalam kartu, tidak dobel), sel
-	// cukup tinggi (176) supaya hint tidak menimpa header/kartu
-	// berikutnya di tab mana pun. Label panjang font-nya mengecil
-	// otomatis di card draw (View.cpp). Census order kept, nothing
-	// dropped. No per-card animation: stock page slide only.
-	UI::GridLayout *grid = nullptr;
-	auto newGrid = [&]() {
-		const int cellW = std::max(240, (int)g_display.dp_xres / 2 - 30);
-		UI::GridLayoutSettings gs(cellW, 176, 14);
+	// PPSSPP Classic modern settings, pola patokan Grafis "Render
+	// frame" (user 2026-12-26: ini bagus, patokan semua tab):
+	// header grup full-width, kartu grid 2 kolom PENUH tinggi 112
+	// (label atas, nilai/toggle bawah-kiri jarak tetap), hint SATU
+	// di bawah kartu. Tinggi tiap BARIS diukur dari hint terpanjang
+	// di baris itu (satu GridLayoutList per pasangan kartu), jadi
+	// hint 4 baris tidak keluar sel menimpa kartu/header berikut
+	// di tab mana pun. Census order kept, nothing dropped.
+	// No per-card animation: stock page slide only.
+	const int cellW = std::max(240, (int)g_display.dp_xres / 2 - 30);
+	auto hintHeight = [&](const SettingItem &item) -> int {
+		if (item.hint.empty()) return 0;
+		std::string hint(item.hint.Translate(page.DefaultCat()));
+		// Small font in a cellW-24 box: ~8dp/char measured on
+		// device (62 chars in ~525dp). Estimate conservatively
+		// (extra line for word wrap) - a little gap beats overlap.
+		int charsPerLine = std::max(20, (cellW - 24) / 8);
+		int lines = (int)((hint.size() + charsPerLine - 1) / charsPerLine);
+		if ((int)hint.size() > charsPerLine) lines++;
+		return 8 + lines * 23 + 6;
+	};
+	std::vector<const SettingItem *> pair;
+	auto emitPair = [&]() {
+		if (pair.empty()) return;
+		int rowH = 112;
+		for (const SettingItem *item : pair) {
+			rowH = std::max(rowH, 112 + hintHeight(*item));
+			if (item->type == SettingType::Custom) rowH = std::max(rowH, 176);
+		}
+		UI::GridLayoutSettings gs(cellW, rowH, 14);
 		gs.fillCells = true;
 		gs.squeezeColumns = true;
-		return parent->Add(new UI::GridLayoutList(gs, new UI::LayoutParams(UI::FILL_PARENT, UI::WRAP_CONTENT)));
+		UI::GridLayout *grid = parent->Add(new UI::GridLayoutList(gs, new UI::LayoutParams(UI::FILL_PARENT, UI::WRAP_CONTENT)));
+		for (const SettingItem *itemPtr : pair) {
+			const SettingItem &item = *itemPtr;
+			UI::LinearLayout *cell = grid->Add(new UI::LinearLayout(ORIENT_VERTICAL, new UI::GridLayoutParams(UI::Gravity::G_TOPLEFT)));
+			UI::View *view = CreateSettingView(item, page.DefaultCat(), cell, screenManager);
+			if (view) {
+				if (UI::ClickableItem *clickable = dynamic_cast<UI::ClickableItem *>(view)) {
+					clickable->SetHintText("");
+				}
+				// Every clickable card is exactly 112 tall, custom
+				// choices included (Mode/Bahasa/Folder rendered at
+				// natural ~64 and label overlapped value, run #96).
+				bool clickable = dynamic_cast<UI::Clickable *>(view) != nullptr;
+				int cardH = clickable ? 112 : UI::WRAP_CONTENT;
+				view->ReplaceLayoutParams(new UI::LinearLayoutParams(UI::FILL_PARENT, cardH, UI::Gravity::G_TOPLEFT, UI::Margins(0)));
+				if (UI::Clickable *clickableView = dynamic_cast<UI::Clickable *>(view)) {
+					clickableView->SetRoundCorners(RoundCorners::All);
+					clickableView->SetCardMode(true);
+				}
+				if (!item.hint.empty() && dynamic_cast<UI::ClickableItem *>(view)) {
+					UI::TextView *hint = cell->Add(new UI::TextView(item.hint.Translate(page.DefaultCat()), ALIGN_TOPLEFT | FLAG_WRAP_TEXT, true,
+						new UI::LinearLayoutParams(UI::FILL_PARENT, UI::WRAP_CONTENT, UI::Margins(18, 8, 6, 0))));
+					hint->SetTextColor(0xFFA8B3C7);
+					hint->SetTextSize(UI::TextSize::Small);
+				}
+			}
+			if (views) views->push_back(view);
+			if (view && item.restoresDefaults) {
+				static_cast<UI::Choice *>(view)->OnClick.Add(RestoreDefaultsHandler(page));
+			}
+		}
+		pair.clear();
 	};
 	for (const SettingItem &item : page.Items()) {
 		if (item.type == SettingType::Header) {
+			emitPair();
 			UI::View *view = parent->Add(new UI::ItemHeader(item.text.Translate(page.DefaultCat()), new UI::LinearLayoutParams(UI::FILL_PARENT, 48, UI::Margins(0, 14, 0, 10))));
 			if (views) views->push_back(view);
-			grid = nullptr;
 			continue;
 		}
 		if (item.type == SettingType::Description) {
+			emitPair();
 			UI::View *view = CreateSettingView(item, page.DefaultCat(), parent, screenManager);
 			if (views) views->push_back(view);
-			grid = nullptr;
 			continue;
 		}
 		if (!item.visible) {
+			emitPair();
 			if (views) views->push_back(nullptr);
 			continue;
 		}
-		if (!grid) grid = newGrid();
-		UI::LinearLayout *cell = grid->Add(new UI::LinearLayout(ORIENT_VERTICAL, new UI::GridLayoutParams(UI::Gravity::G_TOPLEFT)));
-		UI::View *view = CreateSettingView(item, page.DefaultCat(), cell, screenManager);
-		if (view) {
-			if (UI::ClickableItem *clickable = dynamic_cast<UI::ClickableItem *>(view)) {
-				clickable->SetHintText("");
-			}
-			int cardH = item.type == SettingType::Custom ? UI::WRAP_CONTENT : 112;
-			view->ReplaceLayoutParams(new UI::LinearLayoutParams(UI::FILL_PARENT, cardH, UI::Gravity::G_TOPLEFT, UI::Margins(0)));
-			if (UI::Clickable *clickable = dynamic_cast<UI::Clickable *>(view)) {
-				clickable->SetRoundCorners(RoundCorners::All);
-				clickable->SetCardMode(true);
-			}
-			if (!item.hint.empty() && dynamic_cast<UI::ClickableItem *>(view)) {
-				UI::TextView *hint = cell->Add(new UI::TextView(item.hint.Translate(page.DefaultCat()), ALIGN_TOPLEFT | FLAG_WRAP_TEXT, true,
-					new UI::LinearLayoutParams(UI::FILL_PARENT, UI::WRAP_CONTENT, UI::Margins(18, 8, 6, 0))));
-				hint->SetTextColor(0xFFA8B3C7);
-				hint->SetTextSize(UI::TextSize::Small);
-			}
-		}
-		if (views) views->push_back(view);
-		if (view && item.restoresDefaults) {
-			static_cast<UI::Choice *>(view)->OnClick.Add(RestoreDefaultsHandler(page));
-		}
+		pair.push_back(&item);
+		if (pair.size() == 2) emitPair();
 	}
+	emitPair();
 }

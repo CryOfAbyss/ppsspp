@@ -692,15 +692,20 @@ void Choice::MeasureWithTextPadding(const UIContext &dc, MeasureSpec horiz, cons
 // card bounds, instead of wrapping under the value/toggle
 // (user order 2026-12-26: teks panjang ukuran font jadi kecil).
 static void DrawCardTextFit(UIContext &dc, const std::string &text, const Bounds &bounds, uint32_t color, int align) {
+	// Horizontal fit only: one line at a fixed vertical position,
+	// font steps down (uiFont -> Small -> Tiny) until the text is
+	// narrow enough, then squeezes. Never wraps, so the label can
+	// never grow down over the value/toggle (run #96).
 	const FontStyle *fonts[3] = {&dc.GetTheme().uiFont, &dc.GetTheme().uiFontSmall, &dc.GetTheme().uiFontTiny};
 	for (int i = 0; i < 3; i++) {
 		float w = 0.0f, h = 0.0f;
-		dc.MeasureTextRect(*fonts[i], 1.0f, 1.0f, text, bounds.w, &w, &h, FLAG_WRAP_TEXT);
-		if (h <= bounds.h || i == 2) {
-			dc.DrawTextRect(*fonts[i], text, bounds, color, align | FLAG_WRAP_TEXT);
+		dc.MeasureText(*fonts[i], 1.0f, 1.0f, text, &w, &h);
+		if (w <= bounds.w) {
+			dc.DrawTextRect(*fonts[i], text, bounds, color, align);
 			return;
 		}
 	}
+	dc.DrawTextRectSqueeze(*fonts[2], text, bounds, color, align);
 }
 
 void Choice::Draw(UIContext &dc) {
@@ -714,7 +719,7 @@ void Choice::Draw(UIContext &dc) {
 		// Preview card: name top-left (wraps, never clipped by a value on
 		// the same row), smallText/value bottom-left in ice blue.
 		const Bounds b = ContentBounds();
-		Bounds name(b.x + 18, b.y + 12, b.w - 36, b.h - 52);
+		Bounds name(b.x + 18, b.y + 12, b.w - 36, 34);
 		DrawCardTextFit(dc, text_, name, style.fgColor, ALIGN_TOPLEFT);
 		if (!smallText_.empty()) {
 			Bounds val(b.x + 18, b.y2() - 42, b.w - 36, 34);
@@ -1125,7 +1130,7 @@ void CheckBox::Draw(UIContext &dc) {
 		// Padding right of the switch too.
 		const float availWidth = cardMode_ ? bounds_.w - 36 : bounds_.w - paddingX * 2 - switchW - paddingX;
 		if (!text_.empty()) {
-			Bounds textBounds(bounds.x + (cardMode_ ? 18 : paddingX), bounds.y + (cardMode_ ? 12 : 0), availWidth, cardMode_ ? bounds.h - 52 : bounds.h);
+			Bounds textBounds(bounds.x + (cardMode_ ? 18 : paddingX), bounds.y + (cardMode_ ? 12 : 0), availWidth, cardMode_ ? 34 : bounds.h);
 			if (cardMode_) DrawCardTextFit(dc, text_, textBounds, style.fgColor, ALIGN_TOPLEFT);
 			else dc.DrawTextRectSqueeze(dc.GetTheme().uiFont, text_, textBounds, style.fgColor, ALIGN_VCENTER | FLAG_WRAP_TEXT);
 		}
