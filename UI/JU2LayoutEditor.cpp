@@ -103,8 +103,10 @@ void JU2EditAreaView::CreateButtons() {
 		const bool hasOverride = JU2GetOverride(group_, def.key, ov);
 		float defaultCx = def.x, defaultCy = def.y;
 		JU2DefaultCenter(group_, def, (float)g_display.dp_xres, (float)g_display.dp_yres, defaultCx, defaultCy);  // full display, so editor fractions == in-game == stock
-		const float cx = hasOverride ? ov.x : defaultCx;
-		const float cy = hasOverride ? ov.y : defaultCy;
+		const bool snapToDefault = hasOverride && (def.role == JU2Role::Gear || def.role == JU2Role::LayoutToggle) &&
+			std::abs(ov.x - def.x) < 0.03f && std::abs(ov.y - def.y) < 0.03f;
+		const float cx = (hasOverride && !snapToDefault) ? ov.x : defaultCx;
+		const float cy = (hasOverride && !snapToDefault) ? ov.y : defaultCy;
 		auto *params = new UI::AnchorLayoutParams(cx * bounds.w, cy * bounds.h, UI::NONE, UI::NONE, UI::Centering::Both);
 		// No ControlMapper: in edit mode the buttons never send input.
 		JU2Button *button = CreateJU2Button(def, nullptr, params);

@@ -453,7 +453,7 @@ void JEDefaultCenter(JELayoutGroup group, const JEButtonDef &def,
 		float xres, float yres, float &cx, float &cy) {
 	cx = def.x;
 	cy = def.y;
-	if (group != JELayoutGroup::Menu || xres <= 0.0f || yres <= 0.0f) {
+	if (xres <= 0.0f || yres <= 0.0f || (group != JELayoutGroup::Menu && def.role != JERole::Gear && def.role != JERole::LayoutToggle)) {
 		return;
 	}
 	// Stock PPSSPP default touch layout (InitPadLayout, landscape),
@@ -474,13 +474,13 @@ void JEDefaultCenter(JELayoutGroup group, const JEButtonDef &def,
 	else if (!std::strcmp(def.key, "JE menu circle")) { px = actionX + 60.0f; py = actionY; }
 	else if (!std::strcmp(def.key, "JE menu select")) { px = xres * 0.5f; py = yres - 60.0f; }
 	else if (!std::strcmp(def.key, "JE menu start")) { px = xres * 0.5f + bottomSpacing; py = yres - 60.0f; }
-	else if (!std::strcmp(def.key, "JE menu settings")) { px = xres * 0.5f; py = 36.0f; }
+	else if (!std::strcmp(def.key, "JE menu settings") || !std::strcmp(def.key, "JE settings")) { px = xres * 0.5f; py = 36.0f; }
 	else if (!std::strcmp(def.key, "JE menu analog stick")) { px = 125.0f; py = yres - 80.0f; }
 	else if (!std::strcmp(def.key, "JE menu l")) { px = 60.0f; py = yres - 380.0f; }
 	else if (!std::strcmp(def.key, "JE menu r")) { px = xres - 60.0f; py = yres - 380.0f; }
 	else if (!std::strcmp(def.key, "JE menu fast forward")) { px = xres * 0.5f - bottomSpacing; py = yres - 60.0f; }
 	else if (!std::strcmp(def.key, "JE menu home")) { px = xres * 0.5f; py = yres - 110.0f; }
-	else if (!std::strcmp(def.key, "JE menu layout switch")) { px = xres * 0.5f + 64.0f; py = 36.0f; }
+	else if (!std::strcmp(def.key, "JE menu layout switch") || !std::strcmp(def.key, "JE layout switch")) { px = xres * 0.5f + 64.0f; py = 36.0f; }
 	if (px >= 0.0f && py >= 0.0f) {
 		cx = px / xres;
 		cy = py / yres;
@@ -734,8 +734,15 @@ JEButton *JEOverlayView::AddButton(UI::AnchorLayout *group, JELayoutGroup layout
 	}
 	float defaultCx = def.x, defaultCy = def.y;
 	JEDefaultCenter(layoutGroup, def, xres_, yres_, defaultCx, defaultCy);
-	const float cx = hasOverride ? ov.x : defaultCx;
-	const float cy = hasOverride ? ov.y : defaultCy;
+	// PPSSPP Classic fork: gear/UI defaults are unified across RACE and
+	// MENU (centre / centre+64dp, y=36) so switching layouts never
+	// shows the UI button doubled or overlapping the gear. A stored
+	// override still sitting at the old fraction default snaps to the
+	// unified spot; a deliberately moved button keeps its place.
+	const bool snapToDefault = hasOverride && (def.role == JERole::Gear || def.role == JERole::LayoutToggle) &&
+		std::abs(ov.x - def.x) < 0.03f && std::abs(ov.y - def.y) < 0.03f;
+	const float cx = (hasOverride && !snapToDefault) ? ov.x : defaultCx;
+	const float cy = (hasOverride && !snapToDefault) ? ov.y : defaultCy;
 
 	// Mirrors the buttonLayoutParams lambda in GamepadEmuView's ctor:
 	// positions are fractions of the layout size, centered on the point.
