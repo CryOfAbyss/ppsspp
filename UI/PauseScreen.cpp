@@ -289,6 +289,18 @@ private:
 	Path screenshotFilename_;
 };
 
+// Preview v5 menu panel: translucent navy rounded panel.
+class PausePanelLayout : public UI::LinearLayout {
+public:
+	PausePanelLayout(UI::Orientation orient, UI::LayoutParams *lp) : UI::LinearLayout(orient, lp) {}
+	void Draw(UIContext &dc) override {
+		Bounds b = GetBounds();
+		dc.Draw()->DrawRoundRect(b, 18.0f, 0xB02E1A0E, RoundRectStyle::Filled);
+		dc.Draw()->DrawRoundRect(b, 18.0f, 0xFF6C462E, RoundRectStyle::OutlineThin);
+		UI::LinearLayout::Draw(dc);
+	}
+};
+
 SaveSlotView::SaveSlotView(std::string_view saveStatePrefix, int slot, UI::LayoutParams *layoutParams) : UI::LinearLayout(ORIENT_HORIZONTAL, layoutParams), slot_(slot), saveStatePrefix_(saveStatePrefix) {
 	using namespace UI;
 
@@ -599,7 +611,15 @@ void GamePauseScreen::CreateViews() {
 	auto di = GetI18NCategory(I18NCat::DIALOG);
 	auto co = GetI18NCategory(I18NCat::CONTROLS);
 
-	root_ = new LinearLayout(portrait ? ORIENT_VERTICAL : ORIENT_HORIZONTAL);
+	root_ = new LinearLayout(ORIENT_VERTICAL);
+	ViewGroup *content = root_;
+	if (!portrait) {
+		TextView *jeda = root_->Add(new TextView(pa->T("Pause", "Jeda"), new LinearLayoutParams(Margins(20, 8, 0, 2))));
+		jeda->SetBig(true);
+		// thin divider line under header (preview v5)
+		root_->Add(new Spacer(2.0f));
+		content = root_->Add(new LinearLayout(ORIENT_HORIZONTAL, new LinearLayoutParams(FILL_PARENT, FILL_PARENT, 1.0f)));
+	}
 
 	if (portrait) {
 		((LinearLayout *)root_)->SetSpacing(0);
@@ -631,7 +651,7 @@ void GamePauseScreen::CreateViews() {
 	}
 
 	ViewGroup *saveScrollContainer = new LinearLayout(ORIENT_VERTICAL, new LinearLayoutParams(1.0f, scrollMargins));
-	root_->Add(saveScrollContainer);
+	content->Add(saveScrollContainer);
 
 	ScrollView *saveStateScroll = saveScrollContainer->Add(new ScrollView(ORIENT_VERTICAL, new LinearLayoutParams(FILL_PARENT, FILL_PARENT, 1.0f)));
 	saveStateScroll->SetShadows(false);
@@ -768,16 +788,16 @@ void GamePauseScreen::CreateViews() {
 		buttonColumn = new LinearLayout(ORIENT_VERTICAL, new LinearLayoutParams(FILL_PARENT, WRAP_CONTENT));
 
 		middleColumn = new LinearLayout(ORIENT_HORIZONTAL, new LinearLayoutParams(FILL_PARENT, ITEM_HEIGHT, Margins(10, 10, 10, 10)));
-		root_->Add(middleColumn);
-		root_->Add(buttonColumn);
+		content->Add(middleColumn);
+		content->Add(buttonColumn);
 	} else {
 		middleColumn = new LinearLayout(ORIENT_VERTICAL, new LinearLayoutParams(ITEM_HEIGHT, FILL_PARENT, Margins(0, 10, 0, 15)));
-		root_->Add(middleColumn);
+		content->Add(middleColumn);
 
 		ViewGroup *buttonColumnScroll = new ScrollView(ORIENT_VERTICAL, new LinearLayoutParams(370, FILL_PARENT, actionMenuMargins));
-		buttonColumn = new LinearLayout(ORIENT_VERTICAL, new LinearLayoutParams(WRAP_CONTENT, WRAP_CONTENT));
+		buttonColumn = new PausePanelLayout(ORIENT_VERTICAL, new LinearLayoutParams(WRAP_CONTENT, WRAP_CONTENT));
 		buttonColumnScroll->Add(buttonColumn);
-		root_->Add(buttonColumnScroll);
+		content->Add(buttonColumnScroll);
 	}
 
 	ChoiceGroupList *rightColumnItems = new ChoiceGroupList();
