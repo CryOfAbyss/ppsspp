@@ -162,7 +162,7 @@ void TouchControlVisibilityScreen::CreateDialogViews(UI::ViewGroup *parent) {
 		row->Add(checkbox);
 		grid->Add(row);
 	};
-	auto addGroup = [&](const char *title, std::initializer_list<const char *> keys) {
+	auto addGroup = [&](std::string_view title, std::initializer_list<const char *> keys) {
 		parent->Add(new ItemHeader(title));
 		const bool portrait = GetDeviceOrientation() == DeviceOrientation::Portrait;
 		const int cellSize = portrait ? std::min((g_display.dp_xres / 2 - 10), 290) : 380;
