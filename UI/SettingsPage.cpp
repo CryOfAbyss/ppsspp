@@ -386,8 +386,7 @@ static UI::View *CreateSettingViewInner(const SettingItem &item, I18NCat pageCat
 	case SettingType::Choice:
 	{
 		UI::Choice *choice = parent->Add(new UI::Choice(text, item.image));
-		// PPSSPP Classic: action rows are menu elements - text only.
-		choice->SetMenuTextEnabled(true);
+		choice->SetSmallText(">");
 		if (std::function<void(UI::EventParams &)> onChange = ChangeHandler(item)) {
 			choice->OnClick.Add(onChange);
 		}
@@ -400,7 +399,7 @@ static UI::View *CreateSettingViewInner(const SettingItem &item, I18NCat pageCat
 		TextView *description = parent->Add(new TextView(text, FLAG_WRAP_TEXT, false, new LinearLayoutParams(FILL_PARENT, WRAP_CONTENT, Margins(0, 4))));
 		description->SetTextSize(TextSize::Small);
 		description->SetPadding(Margins(12));
-		description->SetFrame(true);
+		description->SetFrame(false);
 		return description;
 	}
 	case SettingType::Custom:
@@ -409,9 +408,7 @@ static UI::View *CreateSettingViewInner(const SettingItem &item, I18NCat pageCat
 	{
 		// The screen showing the page handles the click.
 		UI::Choice *choice = parent->Add(new UI::Choice(text, item.image));
-		// PPSSPP Classic: navigation rows are menu elements - text only.
-		choice->SetMenuTextEnabled(true);
-		choice->SetIconRight(ImageID("I_CHEVRON_RIGHT"));
+		choice->SetSmallText(">");
 		return choice;
 	}
 	}
@@ -469,7 +466,7 @@ void CreateSettingViews(const SettingsPage &page, UI::ViewGroup *parent, ScreenM
 	int stagger = 0;
 	auto newGrid = [&]() {
 		const int cellW = std::max(240, (int)g_display.dp_xres / 2 - 30);
-		UI::GridLayoutSettings gs(cellW, 96, 12);
+		UI::GridLayoutSettings gs(cellW, 112, 14);
 		gs.fillCells = true;
 		gs.squeezeColumns = true;
 		return parent->Add(new UI::GridLayoutList(gs, new UI::LayoutParams(UI::FILL_PARENT, UI::WRAP_CONTENT)));
@@ -478,13 +475,17 @@ void CreateSettingViews(const SettingsPage &page, UI::ViewGroup *parent, ScreenM
 		if (item.type == SettingType::Header) {
 			UI::View *view = parent->Add(new UI::ItemHeader(item.text.Translate(page.DefaultCat())));
 			if (views) views->push_back(view);
-			grid = newGrid();
+			grid = nullptr;
 			continue;
 		}
 		if (item.type == SettingType::Description) {
 			UI::View *view = CreateSettingView(item, page.DefaultCat(), parent, screenManager);
 			if (views) views->push_back(view);
 			grid = nullptr;
+			continue;
+		}
+		if (!item.visible) {
+			if (views) views->push_back(nullptr);
 			continue;
 		}
 		if (!grid) grid = newGrid();
@@ -496,6 +497,7 @@ void CreateSettingViews(const SettingsPage &page, UI::ViewGroup *parent, ScreenM
 			view->ReplaceLayoutParams(new UI::AnchorLayoutParams(UI::FILL_PARENT, UI::FILL_PARENT));
 			if (UI::Clickable *clickable = dynamic_cast<UI::Clickable *>(view)) {
 				clickable->SetRoundCorners(RoundCorners::All);
+				clickable->SetCardMode(true);
 			}
 			UI::AnchorTranslateTween *tween = new UI::AnchorTranslateTween(Point2D(42.0f, 28.0f), Point2D(0.0f, 0.0f), 0.34f, bezierEaseOut);
 			tween->Delay(std::min(stagger, 14) * 0.028f);

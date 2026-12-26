@@ -1180,7 +1180,12 @@ void AbstractChoiceWithValueDisplay::Draw(UIContext &dc) {
 		color = alphaMul(color, 0.4f);
 	}
 
-	if (ShowsTitle()) {
+	if (ShowsTitle() && cardMode_) {
+		Choice::Draw(dc);
+		const Bounds bounds = ContentBounds();
+		Bounds val(bounds.x + 18, bounds.y2() - 42, bounds.w - 36, 34);
+		dc.DrawTextRectSqueeze(dc.GetTheme().uiFont, valueText + " >", val, shadow ? alphaMul(0xFFFCD37D, 0.4f) : 0xFFFCD37D, ALIGN_VCENTER | FLAG_WRAP_TEXT);
+	} else if (ShowsTitle()) {
 		float availWidth = (bounds_.w - paddingX * 2) * 0.8f;
 		float scale = CalculateValueScale(dc, valueText, availWidth);
 

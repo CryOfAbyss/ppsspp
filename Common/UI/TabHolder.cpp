@@ -18,15 +18,21 @@ TabHolder::TabHolder(Orientation orientation, float stripSize, TabHolderFlags fl
 		SetPadding(Margins(0, 12, 0, 0));
 
 		if (flags & TabHolderFlags::BackButton) {
-			LinearLayout *container = new LinearLayout(ORIENT_HORIZONTAL, new LinearLayoutParams(FILL_PARENT, WRAP_CONTENT, Margins(12, 0, 0, 0)));
-			container->SetSpacing(12);
+			// Preview layout: "< Pengaturan" title row, pill tabs below it.
+			LinearLayout *header = new LinearLayout(ORIENT_HORIZONTAL, new LinearLayoutParams(FILL_PARENT, WRAP_CONTENT, Margins(12, 0, 0, 0)));
+			header->SetSpacing(12);
 			Choice *backButton = new Choice(ImageID("I_CHEVRON_LEFT"), new LinearLayoutParams(ITEM_HEIGHT, ITEM_HEIGHT));
 			backButton->SetMenuTextEnabled(true);
 			backButton->OnClick.Add([](EventParams &e) {
 				e.bubbleResult = DR_BACK;
 			});
-			backButton->SetRoundCorners(RoundCorners::Top);
-			container->Add(backButton);
+			header->Add(backButton);
+			auto di = GetI18NCategory(I18NCat::DIALOG);
+			SimpleTextView *title = header->Add(new SimpleTextView(di->T("Settings", "Settings"), new LinearLayoutParams(WRAP_CONTENT, ITEM_HEIGHT, 0.0f, Gravity::G_VCENTER)));
+			title->SetBig(true);
+			Add(header);
+			LinearLayout *container = new LinearLayout(ORIENT_HORIZONTAL, new LinearLayoutParams(FILL_PARENT, WRAP_CONTENT, Margins(12, 8, 12, 0)));
+			container->SetSpacing(12);
 			tabScroll_ = new ScrollView(orientation, new LinearLayoutParams(1.0f));
 			tabScroll_->Add(tabStrip_);
 			container->Add(tabScroll_);
@@ -58,7 +64,7 @@ TabHolder::TabHolder(Orientation orientation, float stripSize, TabHolderFlags fl
 	}
 	// PPSSPP Classic: sidebar tabs are menu elements - text only, with
 	// the sink + glow press feedback.
-	tabStrip_->SetMenuTextEnabled(true);
+	tabStrip_->SetMenuTextEnabled(false);  // pills are filled, active = accent
 	tabStrip_->OnChoice.Handle(this, &TabHolder::OnTabClick);
 
 	Add(new Spacer(4.0f))->SetSeparator();
@@ -217,25 +223,15 @@ bool TabHolder::SetCurrentTab(int tab, bool skipTween) {
 	setupTween(tabs_[currentTab_], tabTweens_[currentTab_]);
 	setupTween(tabs_[tab], tabTweens_[tab]);
 
-	// Currently displayed, so let's reset it.
-	if (skipTween) {
-		tabs_[currentTab_]->SetVisibility(V_GONE);
-		tabTweens_[tab]->Reset(Point2D(0.0f, 0.0f));
-		tabTweens_[tab]->Apply(tabs_[tab]);
-	} else {
-		tabTweens_[currentTab_]->Reset(Point2D(0.0f, 0.0f));
-
-		if (orient == ORIENT_HORIZONTAL) {
-			tabTweens_[tab]->Reset(Point2D(bounds_.w * dir, 0.0f));
-			tabTweens_[currentTab_]->Divert(Point2D(bounds_.w * -dir, 0.0f));
-		} else {
-			tabTweens_[tab]->Reset(Point2D(0.0f, bounds_.h * dir));
-			tabTweens_[currentTab_]->Divert(Point2D(0.0f, bounds_.h * -dir));
-		}
-		// Actually move it to the initial position now, just to avoid any flicker.
-		tabTweens_[tab]->Apply(tabs_[tab]);
-		tabTweens_[tab]->Divert(Point2D(0.0f, 0.0f));
+	// PPSSPP Classic: the old page is cleared immediately - pages never
+	// overlap. The new page's cards stagger in (wall-clock tween in
+	// SettingsPage), which is the smooth motion; no page slide.
+	(void)skipTween; (void)orient; (void)dir;
+	for (int i = 0; i < (int)tabs_.size(); i++) {
+		if (tabs_[i] && i != tab) tabs_[i]->SetVisibility(V_GONE);
 	}
+	tabTweens_[tab]->Reset(Point2D(0.0f, 0.0f));
+	tabTweens_[tab]->Apply(tabs_[tab]);
 	tabs_[tab]->SetVisibility(V_VISIBLE);
 
 	currentTab_ = tab;
@@ -296,13 +292,13 @@ void TabHolder::EnableTab(int tab, bool enabled) {
 ChoiceStrip::ChoiceStrip(Orientation orientation, LayoutParams *layoutParams)
 	: LinearLayout(orientation, layoutParams) {
 	// PPSSPP Classic: top tabs are separate pills.
-	SetSpacing(orientation == ORIENT_HORIZONTAL ? 10.0f : 0.0f);
+	SetSpacing(orientation == ORIENT_HORIZONTAL ? 8.0f : 0.0f);
 }
 
 void ChoiceStrip::AddChoice(std::string_view title, ImageID imageId) {
 	StickyChoice *c = new StickyChoice(title, imageId,
 		orientation_ == ORIENT_HORIZONTAL ?
-		nullptr :
+		new LinearLayoutParams(WRAP_CONTENT, 48) :
 		new LinearLayoutParams(FILL_PARENT, ITEM_HEIGHT));
 	c->SetMenuTextEnabled(menuText_);
 	if (orientation_ == ORIENT_HORIZONTAL) c->SetRoundCorners(RoundCorners::All);

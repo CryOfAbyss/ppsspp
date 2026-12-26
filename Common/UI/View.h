@@ -591,6 +591,10 @@ public:
 	// inside settings cards) never opt in and keep the stock filled look.
 	void SetMenuTextEnabled(bool enabled) { menuText_ = enabled; }
 	bool MenuTextEnabled() const { return menuText_; }
+	// PPSSPP Classic settings cards (preview): name top-left, value/toggle
+	// bottom-left, filled card face. Never menu-text.
+	void SetCardMode(bool card) { cardMode_ = card; if (card) menuText_ = false; }
+	bool CardMode() const { return cardMode_; }
 
 	Event OnClick;
 
@@ -621,6 +625,7 @@ protected:
 	bool disabledTap_ = false;
 	// PPSSPP Classic: menu text treatment state.
 	bool menuText_ = false;
+	bool cardMode_ = false;
 	bool menuTextResolved_ = false;
 	bool menuTextAuto_ = false;
 	float menuAnim_ = 0.0f;
@@ -868,6 +873,7 @@ public:
 	void SetImageScale(float scale) {
 		imgScale_ = scale;
 	}
+	void SetSmallText(std::string_view text) { smallText_ = text; }
 	void SetText(std::string_view text) {
 		text_ = text;
 	}

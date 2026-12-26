@@ -227,6 +227,11 @@ void SettingsPagesDialogScreen::FillTabContents(int settingsTab, UI::ScrollView 
 void SettingsPagesDialogScreen::CreateNavBar(UI::ViewGroup *parent, int settingsTab, const std::vector<std::string> &titles, const std::string &helpTag) {
 	using namespace UI;
 	const SettingsTab &tab = settingsTabs_[settingsTab];
+	// Preview: root page has no nav bar at all (title + pills live in
+	// TabHolder); a subpage gets back + its title only.
+	if (pagePaths_[tab.tag].empty() && searchText_.empty()) {
+		return;
+	}
 	const Margins barPadding(12, 0, 12, 0);
 	LinearLayout *bar = parent->Add(new LinearLayout(ORIENT_HORIZONTAL, new LinearLayoutParams(FILL_PARENT, ITEM_HEIGHT, Margins(0, 12))));
 	bar->SetPadding(barPadding);
@@ -243,7 +248,6 @@ void SettingsPagesDialogScreen::CreateNavBar(UI::ViewGroup *parent, int settings
 		});
 	}
 
-	// Portrait has no room for the whole path, and the back button goes up it.
 	const std::vector<int> shownPath = pagePaths_[tab.tag];
 	int firstShownTitle = stacked_ ? (int)titles.size() - 1 : 0;
 	for (int i = firstShownTitle; i < (int)titles.size(); i++) {
@@ -273,12 +277,12 @@ void SettingsPagesDialogScreen::CreateNavBar(UI::ViewGroup *parent, int settings
 
 	bar->Add(new Spacer(10.0f, new LinearLayoutParams(1.0f)));
 
-	if (!gamePath_.empty() && g_Config.IsGameSpecific()) {
+	if (false && !gamePath_.empty() && g_Config.IsGameSpecific()) {  // preview: no PIC in bar
 		bar->Add(CreateGameIconView(gamePath_, new LinearLayoutParams(WRAP_CONTENT, WRAP_CONTENT, 0.0f, Gravity::G_VCENTER)));
 	}
 
 	// While searching, the back button leaves the search, and this changes it.
-	if (CanShowSearch()) {
+	if (false && CanShowSearch()) {  // preview: no search button
 		auto se = GetI18NCategory(I18NCat::SEARCH);
 		if (searchFieldOpen_ && CanInlineSearch()) {
 			// PPSSPP Classic: the search field, expanded inline in the bar
@@ -318,7 +322,7 @@ void SettingsPagesDialogScreen::CreateNavBar(UI::ViewGroup *parent, int settings
 		}
 	}
 
-	if (!helpTag.empty() && searchText_.empty()) {
+	if (false && !helpTag.empty() && searchText_.empty()) {  // preview: no help button
 		std::string settingsUrl = join("https://www.ppsspp.org/docs/settings/", helpTag);
 		Choice *helpButton = bar->Add(new Choice(ImageID("I_LINK_OUT_QUESTION"), new LinearLayoutParams(ITEM_HEIGHT, ITEM_HEIGHT, Margins(8, 0, 0, 0))));
 		helpButton->SetRoundCorners(RoundCorners::All);

@@ -694,6 +694,20 @@ void Choice::Draw(UIContext &dc) {
 	if (!IsEnabled()) style = dc.GetTheme().itemDisabledStyle;
 
 	DrawBG(dc, style, dc.GetTheme().choiceRoundRadius);
+	if (cardMode_) {
+		// Preview card: name top-left (wraps, never clipped by a value on
+		// the same row), smallText/value bottom-left in ice blue.
+		const Bounds b = ContentBounds();
+		Bounds name(b.x + 18, b.y + 12, b.w - 36, b.h - 52);
+		dc.DrawTextRectSqueeze(dc.GetTheme().uiFont, text_, name, style.fgColor, ALIGN_TOPLEFT | FLAG_WRAP_TEXT);
+		if (!smallText_.empty()) {
+			Bounds val(b.x + 18, b.y2() - 42, b.w - 36, 34);
+			dc.DrawTextRectSqueeze(dc.GetTheme().uiFont, smallText_, val, 0xFFFCD37D, ALIGN_VCENTER | FLAG_WRAP_TEXT);
+		}
+		DrawHint(dc, style);
+		RestoreMenuShift();
+		return;
+	}
 
 	const Bounds bounds = ContentBounds();
 
@@ -1093,12 +1107,12 @@ void CheckBox::Draw(UIContext &dc) {
 		const float switchH = CheckSwitchHeight(bounds.h);
 		const float switchW = CheckSwitchWidth(bounds.h);
 		// Padding right of the switch too.
-		const float availWidth = bounds_.w - paddingX * 2 - switchW - paddingX;
+		const float availWidth = cardMode_ ? bounds_.w - 36 : bounds_.w - paddingX * 2 - switchW - paddingX;
 		if (!text_.empty()) {
-			Bounds textBounds(bounds.x + paddingX, bounds.y, availWidth, bounds.h);
-			dc.DrawTextRectSqueeze(dc.GetTheme().uiFont, text_, textBounds, style.fgColor, ALIGN_VCENTER | FLAG_WRAP_TEXT);
+			Bounds textBounds(bounds.x + (cardMode_ ? 18 : paddingX), bounds.y + (cardMode_ ? 12 : 0), availWidth, cardMode_ ? bounds.h - 52 : bounds.h);
+			dc.DrawTextRectSqueeze(dc.GetTheme().uiFont, text_, textBounds, style.fgColor, (cardMode_ ? ALIGN_TOPLEFT : ALIGN_VCENTER) | FLAG_WRAP_TEXT);
 		}
-		Bounds track(bounds.x2() - paddingX - switchW, bounds.centerY() - switchH * 0.5f, switchW, switchH);
+		Bounds track(cardMode_ ? bounds.x + 18 : bounds.x2() - paddingX - switchW, cardMode_ ? bounds.y2() - 42 + (34 - switchH) * 0.5f : bounds.centerY() - switchH * 0.5f, switchW, switchH);
 		const bool on = Toggled();
 		uint32_t trackColor;
 		if (!IsEnabled()) {
@@ -1112,7 +1126,7 @@ void CheckBox::Draw(UIContext &dc) {
 		const float knobD = switchH - 6.0f;
 		const float knobX = on ? track.x2() - 3.0f - knobD : track.x + 3.0f;
 		uint32_t knobColor = IsEnabled() ? 0xFFFFFFFF : alphaMul(dc.GetTheme().itemDisabledStyle.fgColor, 0.7f);
-		dc.FillRoundRect(Drawable(knobColor), Bounds(knobX, bounds.centerY() - knobD * 0.5f, knobD, knobD), knobD * 0.5f);
+		dc.FillRoundRect(Drawable(knobColor), Bounds(knobX, track.centerY() - knobD * 0.5f, knobD, knobD), knobD * 0.5f);
 	}
 	DrawHint(dc, style);
 	dc.SetFontScale(1.0f, 1.0f);
