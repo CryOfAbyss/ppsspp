@@ -527,6 +527,18 @@ if(NOT MSVC)
 	if(ANDROID)
 		add_compile_options("$<$<NOT:$<CONFIG:Debug>>:-O3>" -ffunction-sections -fdata-sections)
 		add_link_options("$<$<NOT:$<CONFIG:Debug>>:-Wl,--gc-sections>")
+		# Optimization stage 2 (2026-12-27): ThinLTO across the whole
+		# native lib (both ABIs) + no semantic interposition so internal
+		# calls inline/direct-bind, identical-code folding in lld.
+		# Still no fast-math and no -march bump: old ARMv7/arm64 devices
+		# must keep running, emulator FP rounding stays exact.
+		add_compile_options(
+			"$<$<AND:$<NOT:$<CONFIG:Debug>>,$<COMPILE_LANGUAGE:C,CXX>>:-flto=thin>"
+			"$<$<AND:$<NOT:$<CONFIG:Debug>>,$<COMPILE_LANGUAGE:C,CXX>>:-fno-semantic-interposition>")
+		add_link_options(
+			"$<$<NOT:$<CONFIG:Debug>>:-flto=thin>"
+			"$<$<NOT:$<CONFIG:Debug>>:-Wl,--icf=all>"
+			"$<$<NOT:$<CONFIG:Debug>>:-Wl,-O2>")
 	endif()
 	if(CLANG)
 		# Before C++23, libc++ headers pull in many others just for old code that relied on it
