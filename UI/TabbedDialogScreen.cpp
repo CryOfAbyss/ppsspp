@@ -54,7 +54,7 @@ void UITabbedBaseDialogScreen::AddTab(const char *tag, std::string_view title, I
 void UITabbedBaseDialogScreen::CreateViews() {
 	PreCreateViews();
 
-	bool portrait = GetDeviceOrientation() == DeviceOrientation::Portrait || ForceHorizontalTabs();
+	bool portrait = GetDeviceOrientation() == DeviceOrientation::Portrait || ForceHorizontalTabs() || (flags_ & TabDialogFlags::TopPills);
 
 	// Information in the top left.
 	// Back button to the bottom left.

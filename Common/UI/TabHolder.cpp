@@ -196,7 +196,7 @@ bool TabHolder::SetCurrentTab(int tab, bool skipTween) {
 		if (tween) {
 			return;
 		}
-		tween = new AnchorTranslateTween(0.15f, bezierEaseInOut);
+		tween = new AnchorTranslateTween(0.32f, bezierEaseInOut);
 		tween->Finish.Add([this](EventParams &e) {
 			e.v->SetVisibility(tabs_[currentTab_] == e.v ? V_VISIBLE : V_GONE);
 		});
@@ -295,7 +295,8 @@ void TabHolder::EnableTab(int tab, bool enabled) {
 
 ChoiceStrip::ChoiceStrip(Orientation orientation, LayoutParams *layoutParams)
 	: LinearLayout(orientation, layoutParams) {
-	SetSpacing(0.0f);
+	// PPSSPP Classic: top tabs are separate pills.
+	SetSpacing(orientation == ORIENT_HORIZONTAL ? 10.0f : 0.0f);
 }
 
 void ChoiceStrip::AddChoice(std::string_view title, ImageID imageId) {
@@ -304,6 +305,7 @@ void ChoiceStrip::AddChoice(std::string_view title, ImageID imageId) {
 		nullptr :
 		new LinearLayoutParams(FILL_PARENT, ITEM_HEIGHT));
 	c->SetMenuTextEnabled(menuText_);
+	if (orientation_ == ORIENT_HORIZONTAL) c->SetRoundCorners(RoundCorners::All);
 	c->OnClick.Handle(this, &ChoiceStrip::OnChoiceClick);
 	Add(c);
 	choices_.push_back(c);

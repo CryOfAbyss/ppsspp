@@ -15,6 +15,7 @@
 // Official git repository and contact information can be found at
 // https://github.com/hrydgard/ppsspp and http://www.ppsspp.org/.
 
+#include <algorithm>
 #include "Common/Log.h"
 #include "Common/StringUtils.h"
 #include "Common/System/OSD.h"
@@ -24,6 +25,9 @@
 #include "Common/UI/PopupScreens.h"
 #include "Common/UI/Root.h"
 #include "Common/UI/ScreenManager.h"
+#include "Common/UI/Tween.h"
+#include "Common/Math/curves.h"
+#include "Common/System/Display.h"
 #include "Core/Config.h"
 #include "Core/ConfigSettings.h"
 #include "UI/MiscScreens.h"
@@ -455,25 +459,52 @@ static UI::View *CreateSettingView(const SettingItem &item, I18NCat pageCat, UI:
 }
 
 void CreateSettingViews(const SettingsPage &page, UI::ViewGroup *parent, ScreenManager *screenManager, std::vector<UI::View *> *views) {
-	// Each header is a group, which the items after it go in. Items before the first get one without a title.
-	UI::ViewGroup *group = nullptr;
+	// PPSSPP Classic modern settings: every real item (census order, nothing
+	// dropped) is a card in a 2-column grid; headers stay full-width group
+	// titles, descriptions full-width between grids. Cards enter with a
+	// staggered rise/slide. The tween is driven by wall-clock time
+	// (time_now_d), not per-frame steps, so it stays smooth at any refresh
+	// rate; layout is built once, only the anchor offset animates.
+	UI::GridLayout *grid = nullptr;
+	int stagger = 0;
+	auto newGrid = [&]() {
+		const int cellW = std::max(240, (int)g_display.dp_xres / 2 - 30);
+		UI::GridLayoutSettings gs(cellW, 96, 12);
+		gs.fillCells = true;
+		gs.squeezeColumns = true;
+		return parent->Add(new UI::GridLayoutList(gs, new UI::LayoutParams(UI::FILL_PARENT, UI::WRAP_CONTENT)));
+	};
 	for (const SettingItem &item : page.Items()) {
-		// Descriptions go between the groups, so the items after one get a new group.
-		bool outsideGroups = item.type == SettingType::Header || item.type == SettingType::Description;
-		if (!group && !outsideGroups) {
-			group = parent->Add(new UI::ChoiceGroup());
-		}
-		UI::View *view = CreateSettingView(item, page.DefaultCat(), outsideGroups ? parent : group, screenManager);
-		if (views) {
-			views->push_back(view);
-		}
-		if (view && item.restoresDefaults) {
-			static_cast<UI::Choice *>(view)->OnClick.Add(RestoreDefaultsHandler(page));
+		if (item.type == SettingType::Header) {
+			UI::View *view = parent->Add(new UI::ItemHeader(item.text.Translate(page.DefaultCat())));
+			if (views) views->push_back(view);
+			grid = newGrid();
+			continue;
 		}
 		if (item.type == SettingType::Description) {
-			group = nullptr;
-		} else if (view && item.type == SettingType::Header) {
-			group = static_cast<UI::ViewGroup *>(view);
+			UI::View *view = CreateSettingView(item, page.DefaultCat(), parent, screenManager);
+			if (views) views->push_back(view);
+			grid = nullptr;
+			continue;
+		}
+		if (!grid) grid = newGrid();
+		// Wrapper cell so the entry tween can translate the card without
+		// touching the grid layout params.
+		UI::AnchorLayout *cell = grid->Add(new UI::AnchorLayout(new UI::GridLayoutParams(UI::Gravity::G_TOPLEFT)));
+		UI::View *view = CreateSettingView(item, page.DefaultCat(), cell, screenManager);
+		if (view) {
+			view->ReplaceLayoutParams(new UI::AnchorLayoutParams(UI::FILL_PARENT, UI::FILL_PARENT));
+			if (UI::Clickable *clickable = dynamic_cast<UI::Clickable *>(view)) {
+				clickable->SetRoundCorners(UI::RoundCorners::All);
+			}
+			UI::AnchorTranslateTween *tween = new UI::AnchorTranslateTween(UI::Point2D(42.0f, 28.0f), UI::Point2D(0.0f, 0.0f), 0.34f, bezierEaseOut);
+			tween->Delay(std::min(stagger, 14) * 0.028f);
+			view->AddTween(tween);
+			stagger++;
+		}
+		if (views) views->push_back(view);
+		if (view && item.restoresDefaults) {
+			static_cast<UI::Choice *>(view)->OnClick.Add(RestoreDefaultsHandler(page));
 		}
 	}
 }

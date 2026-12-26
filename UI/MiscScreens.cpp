@@ -38,6 +38,7 @@
 #include "Common/Data/Encoding/Utf8.h"
 #include "Common/Data/Text/I18n.h"
 #include "Common/UI/ScreenManager.h"
+#include "Common/UI/ScrollView.h"
 #include "Common/TimeUtil.h"
 #include "Common/File/FileUtil.h"
 #include "Common/Render/ManagedTexture.h"
@@ -348,14 +349,38 @@ NewLanguageScreen::NewLanguageScreen(std::string_view title) : ListPopupScreen(t
 		counter++;
 	}
 
+	titles_ = listing;
+	selectedLang_ = selected >= 0 ? selected : 0;
 	adaptor_ = UI::StringVectorListAdaptor(listing, selected);
+}
+
+void NewLanguageScreen::CreatePopupContents(UI::ViewGroup *parent) {
+	// PPSSPP Classic: language picker as a 3-column card grid; the active
+	// language is pressed (outline treatment) with a check mark.
+	using namespace UI;
+	ScrollView *scroll = parent->Add(new ScrollView(ORIENT_VERTICAL, new LinearLayoutParams(FILL_PARENT, FILL_PARENT, 1.0f)));
+	const int cellW = std::max(200, (int)g_display.dp_xres / 3 - 40);
+	GridLayoutSettings gs(cellW, 96, 12);
+	gs.fillCells = true;
+	gs.squeezeColumns = true;
+	GridLayout *grid = scroll->Add(new GridLayoutList(gs, new LayoutParams(FILL_PARENT, WRAP_CONTENT)));
+	std::vector<StickyChoice *> cards;
+	for (int i = 0; i < (int)titles_.size(); i++) {
+		StickyChoice *card = grid->Add(new StickyChoice((i == selectedLang_ ? "\u2713 " : "") + titles_[i], "", new GridLayoutParams(Gravity::G_TOPLEFT)));
+		card->SetRoundCorners(RoundCorners::All);
+		if (i == selectedLang_) card->Press();
+		card->OnClick.Add([this, i, cards](EventParams &) mutable {
+			selectedLang_ = i;
+		});
+		cards.push_back(card);
+	}
 }
 
 void NewLanguageScreen::OnCompleted(DialogResult result) {
 	if (result != DR_OK)
 		return;
 	std::string oldLang = g_Config.sLanguageIni;
-	std::string iniFile = langs_[listView_->GetSelected()].name;
+	std::string iniFile = langs_[selectedLang_].name;
 
 	std::string_view code, part2;
 	if (!SplitStringOnce(iniFile, &code, &part2, '.')) {

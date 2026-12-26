@@ -72,11 +72,14 @@ public:
 	NewLanguageScreen(std::string_view title);
 
 	const char *tag() const override { return "NewLanguage"; }
+	void CreatePopupContents(UI::ViewGroup *parent) override;
 
 private:
 	void OnCompleted(DialogResult result) override;
 	bool ShowButtons() const override { return true; }
 	std::vector<File::FileInfo> langs_;
+	std::vector<std::string> titles_;
+	int selectedLang_ = 0;
 };
 
 class TextureShaderScreen : public UI::ListPopupScreen {

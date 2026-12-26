@@ -19,6 +19,7 @@ enum class TabDialogFlags {
 	VerticalShowIcons = 2,
 	AddAutoTitles = 4,
 	ContextMenuInPortrait = 8,
+	TopPills = 16,  // PPSSPP Classic: settings tabs as top pills, landscape too.
 };
 ENUM_CLASS_BITOPS(TabDialogFlags);
 
