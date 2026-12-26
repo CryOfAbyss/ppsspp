@@ -71,6 +71,7 @@
 extern "C" {
 #include "libavcodec/avcodec.h"
 #include "libavformat/avformat.h"
+#include "libavutil/frame.h"
 #include "libavutil/imgutils.h"
 #include "libswscale/swscale.h"
 }
@@ -532,7 +533,7 @@ struct HomeVideo {
 			int openRes = fmt ? avformat_open_input(&fmt, nullptr, nullptr, nullptr) : -1;
 			if (openRes != 0) {
 				NOTICE_LOG(Log::System, "[HOME-VIDEO] avformat_open_input failed %d, Waves fallback", openRes);
-				if (io) { av_freep(&io->buffer); avio_context_free(&io); }
+				if (io) { av_freep(&io->buffer); av_freep(&io); }
 				MarkFailed(); return;
 			}
 			AVCodecContext *codec = nullptr;
@@ -545,52 +546,101 @@ struct HomeVideo {
 			if (avformat_find_stream_info(fmt, nullptr) >= 0) {
 				vstream = av_find_best_stream(fmt, AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);
 			}
+			bool codecOwned = false;
 			if (vstream >= 0) {
+				// Bundled ffmpeg is the old API (run #94 RED: no
+				// codecpar/send/receive, same guards as MediaEngine).
+#if LIBAVFORMAT_VERSION_INT >= AV_VERSION_INT(57, 33, 100)
 				const AVCodec *dec = avcodec_find_decoder(fmt->streams[vstream]->codecpar->codec_id);
 				codec = dec ? avcodec_alloc_context3(dec) : nullptr;
+				codecOwned = codec != nullptr;
 				if (codec && (avcodec_parameters_to_context(codec, fmt->streams[vstream]->codecpar) < 0 ||
 						avcodec_open2(codec, dec, nullptr) < 0)) {
 					avcodec_free_context(&codec);
 				}
+#else
+				codec = fmt->streams[vstream]->codec;
+				AVCodec *dec = codec ? avcodec_find_decoder(codec->codec_id) : nullptr;
+				if (!dec || avcodec_open2(codec, dec, nullptr) < 0) {
+					codec = nullptr;  // owned by fmt, freed on close
+				}
+#endif
 			}
 			NOTICE_LOG(Log::System, "[HOME-VIDEO] decode setup vstream=%d codec=%d %dx%d",
 				vstream, codec ? 1 : 0, codec ? codec->width : 0, codec ? codec->height : 0);
 			if (codec && frame && rgb && pkt) {
 				double start = time_now_d();
 				double firstPts = -1;
+				auto processFrame = [&]() {
+					int w = frame->width, hgt = frame->height;
+					if (w <= 0 || hgt <= 0 || w > 1920 || hgt > 1080) return;
+					if (!sws) {
+						sws = sws_getContext(w, hgt, (AVPixelFormat)frame->format, w, hgt,
+							AV_PIX_FMT_RGBA, SWS_BILINEAR, nullptr, nullptr, nullptr);
+						rgbBuf.resize((size_t)w * hgt * 4);
+						av_image_fill_arrays(rgb->data, rgb->linesize, rgbBuf.data(), AV_PIX_FMT_RGBA, w, hgt, 1);
+					}
+					if (!sws) return;
+					sws_scale(sws, frame->data, frame->linesize, 0, hgt, rgb->data, rgb->linesize);
+					anyFrame = true;
+					int64_t bestPts = av_frame_get_best_effort_timestamp(frame);
+					double pts = bestPts == AV_NOPTS_VALUE ? -1 :
+						bestPts * av_q2d(fmt->streams[vstream]->time_base);
+					if (pts >= 0) {
+						if (firstPts < 0) { firstPts = pts; start = time_now_d(); }
+						double wait = start + (pts - firstPts) - time_now_d();
+						if (wait > 0.001 && !stop)
+							std::this_thread::sleep_for(std::chrono::duration<double>(std::min(wait, 0.05)));
+					}
+					{
+						std::lock_guard<std::mutex> lock(mutex);
+						this->frame.assign(rgbBuf.begin(), rgbBuf.end());
+						frameW = w; frameH = hgt; frameSeq++;
+					}
+				};
 				bool eof = false;
 				while (!stop && !eof) {
 					int rr = av_read_frame(fmt, pkt);
-					if (rr < 0) { eof = true; avcodec_send_packet(codec, nullptr); }
-					else if (pkt->stream_index != vstream) { av_packet_unref(pkt); continue; }
-					else { avcodec_send_packet(codec, pkt); av_packet_unref(pkt); }
+					if (rr < 0) {
+						eof = true;
+#if LIBAVCODEC_VERSION_INT >= AV_VERSION_INT(57, 48, 101)
+						avcodec_send_packet(codec, nullptr);
+						while (avcodec_receive_frame(codec, frame) == 0) processFrame();
+#else
+						AVPacket empty;
+						av_init_packet(&empty);
+						empty.data = nullptr;
+						empty.size = 0;
+						int got = 0;
+						do {
+							got = 0;
+							avcodec_decode_video2(codec, frame, &got, &empty);
+							if (got) processFrame();
+						} while (got && !stop);
+#endif
+						break;
+					}
+					if (pkt->stream_index != vstream) { av_packet_unref(pkt); continue; }
+#if LIBAVCODEC_VERSION_INT >= AV_VERSION_INT(57, 48, 101)
+					avcodec_send_packet(codec, pkt);
+					av_packet_unref(pkt);
 					while (avcodec_receive_frame(codec, frame) == 0) {
-						int w = frame->width, hgt = frame->height;
-						if (w <= 0 || hgt <= 0 || w > 1920 || hgt > 1080) continue;
-						if (!sws) {
-							sws = sws_getContext(w, hgt, (AVPixelFormat)frame->format, w, hgt,
-								AV_PIX_FMT_RGBA, SWS_BILINEAR, nullptr, nullptr, nullptr);
-							rgbBuf.resize((size_t)w * hgt * 4);
-							av_image_fill_arrays(rgb->data, rgb->linesize, rgbBuf.data(), AV_PIX_FMT_RGBA, w, hgt, 1);
-						}
-						if (!sws) continue;
-						sws_scale(sws, frame->data, frame->linesize, 0, hgt, rgb->data, rgb->linesize);
-						anyFrame = true;
-						double pts = frame->best_effort_timestamp == AV_NOPTS_VALUE ? -1 :
-							frame->best_effort_timestamp * av_q2d(fmt->streams[vstream]->time_base);
-						if (pts >= 0) {
-							if (firstPts < 0) { firstPts = pts; start = time_now_d(); }
-							double wait = start + (pts - firstPts) - time_now_d();
-							if (wait > 0.001 && !stop)
-								std::this_thread::sleep_for(std::chrono::duration<double>(std::min(wait, 0.05)));
-						}
-						{
-							std::lock_guard<std::mutex> lock(mutex);
-							this->frame.assign(rgbBuf.begin(), rgbBuf.end());
-							frameW = w; frameH = hgt; frameSeq++;
-						}
+						processFrame();
 						if (stop) break;
 					}
+#else
+					AVPacket tmp = *pkt;
+					while (tmp.size > 0 && !stop) {
+						int got = 0;
+						int consumed = avcodec_decode_video2(codec, frame, &got, &tmp);
+						if (consumed < 0) break;
+						if (got) processFrame();
+						if (consumed == 0) break;
+						tmp.data += consumed;
+						tmp.size -= consumed;
+					}
+					av_packet_unref(pkt);
+#endif
 				}
 			}
 			NOTICE_LOG(Log::System, "[HOME-VIDEO] decode anyFrame=%d", anyFrame ? 1 : 0);
@@ -598,9 +648,9 @@ struct HomeVideo {
 			av_packet_free(&pkt);
 			av_frame_free(&rgb);
 			av_frame_free(&frame);
-			if (codec) avcodec_free_context(&codec);
+			if (codec && codecOwned) avcodec_free_context(&codec);
 			avformat_close_input(&fmt);
-			if (io) { av_freep(&io->buffer); avio_context_free(&io); }
+			if (io) { av_freep(&io->buffer); av_freep(&io); }
 			if (!anyFrame) { MarkFailed(); return; }
 			// Loop: replay from the top.
 		}
