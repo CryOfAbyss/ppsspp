@@ -386,7 +386,7 @@ static UI::View *CreateSettingViewInner(const SettingItem &item, I18NCat pageCat
 	case SettingType::Choice:
 	{
 		UI::Choice *choice = parent->Add(new UI::Choice(text, item.image));
-		choice->SetSmallText(">");
+		choice->SetSmallText(std::string(GetI18NCategory(I18NCat::DIALOG)->T("Open", "Open")) + " >");
 		if (std::function<void(UI::EventParams &)> onChange = ChangeHandler(item)) {
 			choice->OnClick.Add(onChange);
 		}
@@ -408,7 +408,7 @@ static UI::View *CreateSettingViewInner(const SettingItem &item, I18NCat pageCat
 	{
 		// The screen showing the page handles the click.
 		UI::Choice *choice = parent->Add(new UI::Choice(text, item.image));
-		choice->SetSmallText(">");
+		choice->SetSmallText(std::string(GetI18NCategory(I18NCat::DIALOG)->T("Open", "Open")) + " >");
 		return choice;
 	}
 	}
