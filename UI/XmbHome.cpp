@@ -1864,11 +1864,12 @@ bool XmbView::IsPs5Home() const {
 		state_->category == (int)XmbCategory::Games;
 }
 
-// Intro-video background for the PS5 home. PIC1 is never used: the
-// selected game's INTRO/MENU PMF plays muted fullscreen, or the
-// stock Waves background (painted underneath) shows when the game
-// has no intro. Frames arrive from the decoder thread; this only
-// uploads when a new frame landed.
+// Intro-video background for the PS5 home: the selected game's
+// INTRO/MENU PMF plays muted fullscreen. A game with no video
+// falls back to its PIC1 image fullscreen in Terbaru only (user
+// order 2026-12-27, "gambar aja seperti dulu"); in Game it leaves
+// the stock Waves background. Frames arrive from the decoder
+// thread; this only uploads when a new frame landed.
 void XmbView::DrawPic1Background(UIContext &dc, double now) {
 	(void)now;
 	if (!IsPs5Home()) {
@@ -1887,8 +1888,10 @@ void XmbView::DrawPic1Background(UIContext &dc, double now) {
 	std::vector<uint8_t> frame;
 	int fw = 0, fh = 0;
 	uint64_t seq = 0;
+	bool videoFailed = false;
 	{
 		std::lock_guard<std::mutex> lock(video->mutex);
+		videoFailed = video->failed;
 		if (video->frameSeq != videoTexSeq_ && !video->frame.empty()) {
 			frame = video->frame;
 			fw = video->frameW; fh = video->frameH; seq = video->frameSeq;
@@ -1916,7 +1919,31 @@ void XmbView::DrawPic1Background(UIContext &dc, double now) {
 	}
 	Draw::Texture *tex = (Draw::Texture *)videoTex_;
 	if (!tex || videoTexSeq_ == 0) {
-		return;  // Waves default underneath.
+		// No video for this game (worker gave up): Terbaru falls
+		// back to the PIC1 image fullscreen like before; Game
+		// keeps the Waves default underneath.
+		if (cat == (int)XmbCategory::Recent && videoFailed && !desired.ToString().empty()) {
+			std::shared_ptr<GameInfo> ginfo = g_gameInfoCache->GetInfo(
+				dc.GetDrawContext(), desired, GameInfoFlags::PIC1);
+			if (ginfo && ginfo->Ready(GameInfoFlags::PIC1) && ginfo->pic1.texture) {
+				Draw::Texture *pic = ginfo->pic1.texture;
+				float tw = (float)pic->Width(), th = (float)pic->Height();
+				if (tw > 0 && th > 0) {
+					const Bounds screen = dc.GetBounds();
+					float aspect = tw / th;
+					float w = screen.w, h = screen.h;
+					if (aspect > screen.AspectRatio()) w = screen.h * aspect;
+					else h = screen.w / aspect;
+					Bounds b = Bounds::FromCenterWH(screen.centerX(), screen.centerY(), w, h);
+					dc.Draw()->Flush();
+					dc.GetDrawContext()->BindTexture(0, pic);
+					dc.Draw()->DrawTexRect(b, 0.0f, 0.0f, 1.0f, 1.0f, 0xFFD8D8D8);
+					dc.Draw()->Flush();
+					dc.RebindTexture();
+				}
+			}
+		}
+		return;
 	}
 	// Fullscreen cover-crop, edge to edge, slight dim for legibility.
 	const Bounds screen = dc.GetBounds();
