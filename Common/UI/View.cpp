@@ -687,6 +687,22 @@ void Choice::MeasureWithTextPadding(const UIContext &dc, MeasureSpec horiz, cons
 	h = std::max(h, ITEM_HEIGHT);
 }
 
+// PPSSPP Classic card label: long text shrinks its font step by
+// step (uiFont -> uiFontSmall -> uiFontTiny) until it fits the
+// card bounds, instead of wrapping under the value/toggle
+// (user order 2026-12-26: teks panjang ukuran font jadi kecil).
+static void DrawCardTextFit(UIContext &dc, const std::string &text, const Bounds &bounds, uint32_t color, int align) {
+	const FontStyle *fonts[3] = {&dc.GetTheme().uiFont, &dc.GetTheme().uiFontSmall, &dc.GetTheme().uiFontTiny};
+	for (int i = 0; i < 3; i++) {
+		float w = 0.0f, h = 0.0f;
+		dc.MeasureTextRect(*fonts[i], 1.0f, 1.0f, text, bounds.w, &w, &h, FLAG_WRAP_TEXT);
+		if (h <= bounds.h || i == 2) {
+			dc.DrawTextRect(*fonts[i], text, bounds, color, align | FLAG_WRAP_TEXT);
+			return;
+		}
+	}
+}
+
 void Choice::Draw(UIContext &dc) {
 	Style style = dc.GetTheme().itemStyle;
 	if (HasFocus()) style = dc.GetTheme().itemFocusedStyle;
@@ -699,10 +715,10 @@ void Choice::Draw(UIContext &dc) {
 		// the same row), smallText/value bottom-left in ice blue.
 		const Bounds b = ContentBounds();
 		Bounds name(b.x + 18, b.y + 12, b.w - 36, b.h - 52);
-		dc.DrawTextRectSqueeze(dc.GetTheme().uiFont, text_, name, style.fgColor, ALIGN_TOPLEFT | FLAG_WRAP_TEXT);
+		DrawCardTextFit(dc, text_, name, style.fgColor, ALIGN_TOPLEFT);
 		if (!smallText_.empty()) {
 			Bounds val(b.x + 18, b.y2() - 42, b.w - 36, 34);
-			dc.DrawTextRectSqueeze(dc.GetTheme().uiFont, smallText_, val, 0xFFFCD37D, ALIGN_VCENTER | FLAG_WRAP_TEXT);
+			DrawCardTextFit(dc, smallText_, val, 0xFFFCD37D, ALIGN_VCENTER);
 		}
 		DrawHint(dc, style);
 		RestoreMenuShift();
@@ -1110,7 +1126,8 @@ void CheckBox::Draw(UIContext &dc) {
 		const float availWidth = cardMode_ ? bounds_.w - 36 : bounds_.w - paddingX * 2 - switchW - paddingX;
 		if (!text_.empty()) {
 			Bounds textBounds(bounds.x + (cardMode_ ? 18 : paddingX), bounds.y + (cardMode_ ? 12 : 0), availWidth, cardMode_ ? bounds.h - 52 : bounds.h);
-			dc.DrawTextRectSqueeze(dc.GetTheme().uiFont, text_, textBounds, style.fgColor, (cardMode_ ? ALIGN_TOPLEFT : ALIGN_VCENTER) | FLAG_WRAP_TEXT);
+			if (cardMode_) DrawCardTextFit(dc, text_, textBounds, style.fgColor, ALIGN_TOPLEFT);
+			else dc.DrawTextRectSqueeze(dc.GetTheme().uiFont, text_, textBounds, style.fgColor, ALIGN_VCENTER | FLAG_WRAP_TEXT);
 		}
 		Bounds track(cardMode_ ? bounds.x + 18 : bounds.x2() - paddingX - switchW, cardMode_ ? bounds.y2() - 42 + (34 - switchH) * 0.5f : bounds.centerY() - switchH * 0.5f, switchW, switchH);
 		const bool on = Toggled();

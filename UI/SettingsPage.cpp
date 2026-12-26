@@ -454,51 +454,47 @@ static UI::View *CreateSettingView(const SettingItem &item, I18NCat pageCat, UI:
 }
 
 void CreateSettingViews(const SettingsPage &page, UI::ViewGroup *parent, ScreenManager *screenManager, std::vector<UI::View *> *views) {
-	// PPSSPP Classic modern settings, persis preview
-	// Pengaturan-TanpaKetimpa: judul tab pill di atas, header grup
-	// full-width, kartu 2 kolom nama di atas nilai/toggle bawah-kiri,
-	// hint DI LUAR kartu di bawahnya, header berikutnya di bawah
-	// hint. Manual rows (not a fixed-height grid): every row is as
-	// tall as its tallest cell, so a hint can never spill out of a
-	// fixed cell onto the next header, on any tab. Nothing dropped,
-	// census order kept. No per-card animation (user order
-	// 2026-12-26): motion is the stock PPSSPP page slide in
-	// TabHolder, cards are simply there.
-	UI::LinearLayout *row = nullptr;
-	int col = 0;
-	auto flushRow = [&]() { row = nullptr; col = 0; };
+	// PPSSPP Classic modern settings, persis preview: header grup
+	// full-width, kartu grid 2 kolom PENUH (GridLayoutList proven
+	// run #84; manual weighted rows rendered half-width run #93),
+	// nama atas nilai/toggle bawah-kiri, hint SATU di bawah kartu
+	// di dalam sel grid (tidak di dalam kartu, tidak dobel), sel
+	// cukup tinggi (176) supaya hint tidak menimpa header/kartu
+	// berikutnya di tab mana pun. Label panjang font-nya mengecil
+	// otomatis di card draw (View.cpp). Census order kept, nothing
+	// dropped. No per-card animation: stock page slide only.
+	UI::GridLayout *grid = nullptr;
+	auto newGrid = [&]() {
+		const int cellW = std::max(240, (int)g_display.dp_xres / 2 - 30);
+		UI::GridLayoutSettings gs(cellW, 176, 14);
+		gs.fillCells = true;
+		gs.squeezeColumns = true;
+		return parent->Add(new UI::GridLayoutList(gs, new UI::LayoutParams(UI::FILL_PARENT, UI::WRAP_CONTENT)));
+	};
 	for (const SettingItem &item : page.Items()) {
 		if (item.type == SettingType::Header) {
-			flushRow();
 			UI::View *view = parent->Add(new UI::ItemHeader(item.text.Translate(page.DefaultCat()), new UI::LinearLayoutParams(UI::FILL_PARENT, 48, UI::Margins(0, 14, 0, 10))));
 			if (views) views->push_back(view);
+			grid = nullptr;
 			continue;
 		}
 		if (item.type == SettingType::Description) {
-			flushRow();
 			UI::View *view = CreateSettingView(item, page.DefaultCat(), parent, screenManager);
 			if (views) views->push_back(view);
+			grid = nullptr;
 			continue;
 		}
 		if (!item.visible) {
 			if (views) views->push_back(nullptr);
 			continue;
 		}
-		if (!row) {
-			row = parent->Add(new UI::LinearLayout(ORIENT_HORIZONTAL, new UI::LinearLayoutParams(UI::FILL_PARENT, UI::WRAP_CONTENT, UI::Margins(0, 0, 0, 14))));
-			row->SetSpacing(14);
-			col = 0;
-		}
-		// Cell: card on top, hint below it in flow (outside the card).
-		UI::LinearLayout *cell = row->Add(new UI::LinearLayout(ORIENT_VERTICAL, new UI::LinearLayoutParams(0, UI::WRAP_CONTENT, 1.0f, UI::Gravity::G_TOPLEFT, UI::Margins(0))));
+		if (!grid) grid = newGrid();
+		UI::LinearLayout *cell = grid->Add(new UI::LinearLayout(ORIENT_VERTICAL, new UI::GridLayoutParams(UI::Gravity::G_TOPLEFT)));
 		UI::View *view = CreateSettingView(item, page.DefaultCat(), cell, screenManager);
 		if (view) {
-			// Hint lives outside the card now; never draw it inside.
 			if (UI::ClickableItem *clickable = dynamic_cast<UI::ClickableItem *>(view)) {
 				clickable->SetHintText("");
 			}
-			// Fixed card height like the preview; custom views keep
-			// their natural height if taller (never clipped).
 			int cardH = item.type == SettingType::Custom ? UI::WRAP_CONTENT : 112;
 			view->ReplaceLayoutParams(new UI::LinearLayoutParams(UI::FILL_PARENT, cardH, UI::Gravity::G_TOPLEFT, UI::Margins(0)));
 			if (UI::Clickable *clickable = dynamic_cast<UI::Clickable *>(view)) {
@@ -509,12 +505,12 @@ void CreateSettingViews(const SettingsPage &page, UI::ViewGroup *parent, ScreenM
 				UI::TextView *hint = cell->Add(new UI::TextView(item.hint.Translate(page.DefaultCat()), ALIGN_TOPLEFT | FLAG_WRAP_TEXT, true,
 					new UI::LinearLayoutParams(UI::FILL_PARENT, UI::WRAP_CONTENT, UI::Margins(18, 8, 6, 0))));
 				hint->SetTextColor(0xFFA8B3C7);
+				hint->SetTextSize(TextSize::Small);
 			}
 		}
 		if (views) views->push_back(view);
 		if (view && item.restoresDefaults) {
 			static_cast<UI::Choice *>(view)->OnClick.Add(RestoreDefaultsHandler(page));
 		}
-		if (++col >= 2) flushRow();
 	}
 }

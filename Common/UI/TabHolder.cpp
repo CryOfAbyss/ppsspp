@@ -241,8 +241,13 @@ bool TabHolder::SetCurrentTab(int tab, bool skipTween) {
 	} else {
 		const Bounds &cb = contents_->GetBounds();
 		Point2D offset = orient == ORIENT_HORIZONTAL ? Point2D(dir * cb.w, 0.0f) : Point2D(0.0f, dir * cb.h);
-		tabTweens_[currentTab_]->Divert(Point2D(-offset.x, -offset.y));
-		tabs_[currentTab_]->SetVisibility(V_VISIBLE);
+		// Old page GONE immediately (run #93 ghost: sliding both
+		// pages left the old page's text visible behind the new
+		// one, hints doubled). New page slides in over the solid
+		// background, stock direction/duration.
+		tabTweens_[currentTab_]->Reset(Point2D(0.0f, 0.0f));
+		tabTweens_[currentTab_]->Apply(tabs_[currentTab_]);
+		tabs_[currentTab_]->SetVisibility(V_GONE);
 		tabTweens_[tab]->Reset(offset);
 		tabTweens_[tab]->Apply(tabs_[tab]);
 		tabTweens_[tab]->Divert(Point2D(0.0f, 0.0f));

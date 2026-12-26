@@ -64,14 +64,16 @@
 #include "Core/FileSystems/ISOFileSystem.h"
 #include "Core/FileSystems/VirtualDiscFileSystem.h"
 #include "Core/Loaders.h"
-#ifdef USE_FFMPEG
+// Bundled ffmpeg is always linked on Android; do NOT guard on
+// USE_FFMPEG here: that macro is not defined for this TU (proven
+// run #93: decode log strings absent from the .so, intro never
+// decoded, Waves only), while MediaEngine.cpp gets it.
 extern "C" {
 #include "libavcodec/avcodec.h"
 #include "libavformat/avformat.h"
 #include "libavutil/imgutils.h"
 #include "libswscale/swscale.h"
 }
-#endif
 #include "UI/GameSettingsScreen.h"
 #include "UI/XmbHome.h"
 
@@ -503,7 +505,6 @@ struct HomeVideo {
 		}
 		while (!stop) {
 			bool anyFrame = false;
-#ifdef USE_FFMPEG
 			struct MemIO { const uint8_t *data; size_t size; size_t pos; };
 			MemIO mem{data.data() + header, data.size() - header, 0};
 			auto readCb = [](void *opaque, uint8_t *buf, int bufSize) -> int {
@@ -515,8 +516,17 @@ struct HomeVideo {
 				m->pos += n;
 				return (int)n;
 			};
+			auto seekCb = [](void *opaque, int64_t offset, int whence) -> int64_t {
+				MemIO *m = (MemIO *)opaque;
+				if (whence == AVSEEK_SIZE) return (int64_t)m->size;
+				int64_t base = whence == SEEK_SET ? 0 : whence == SEEK_CUR ? (int64_t)m->pos : (int64_t)m->size;
+				int64_t np = base + offset;
+				if (np < 0 || np > (int64_t)m->size) return -1;
+				m->pos = (size_t)np;
+				return np;
+			};
 			uint8_t *ioBuf = (uint8_t *)av_malloc(64 * 1024);
-			AVIOContext *io = ioBuf ? avio_alloc_context(ioBuf, 64 * 1024, 0, &mem, readCb, nullptr, nullptr) : nullptr;
+			AVIOContext *io = ioBuf ? avio_alloc_context(ioBuf, 64 * 1024, 0, &mem, readCb, nullptr, seekCb) : nullptr;
 			AVFormatContext *fmt = io ? avformat_alloc_context() : nullptr;
 			if (fmt) fmt->pb = io;
 			int openRes = fmt ? avformat_open_input(&fmt, nullptr, nullptr, nullptr) : -1;
@@ -591,9 +601,6 @@ struct HomeVideo {
 			if (codec) avcodec_free_context(&codec);
 			avformat_close_input(&fmt);
 			if (io) { av_freep(&io->buffer); avio_context_free(&io); }
-#else
-			(void)header;
-#endif
 			if (!anyFrame) { MarkFailed(); return; }
 			// Loop: replay from the top.
 		}
