@@ -38,6 +38,7 @@ public:
 		AddTab(tag, title, ImageID::invalid(), createCallback, flags);
 	}
 	void CreateViews() override;
+	ScreenRenderFlags render(ScreenRenderMode mode) override;
 
 protected:
 	// Load data and define your tabs here.

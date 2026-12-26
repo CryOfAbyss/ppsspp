@@ -396,7 +396,7 @@ static UI::View *CreateSettingViewInner(const SettingItem &item, I18NCat pageCat
 		return parent->Add(new InfoItem(text, item.rightText));
 	case SettingType::Description:
 	{
-		TextView *description = parent->Add(new TextView(text, FLAG_WRAP_TEXT, false, new LinearLayoutParams(FILL_PARENT, WRAP_CONTENT, Margins(0, 4))));
+		TextView *description = parent->Add(new TextView(text, FLAG_WRAP_TEXT, false, new LinearLayoutParams(FILL_PARENT, WRAP_CONTENT, Margins(0, 6, 0, 10))));
 		description->SetTextSize(TextSize::Small);
 		description->SetPadding(Margins(12));
 		description->SetFrame(false);
@@ -466,14 +466,14 @@ void CreateSettingViews(const SettingsPage &page, UI::ViewGroup *parent, ScreenM
 	int stagger = 0;
 	auto newGrid = [&]() {
 		const int cellW = std::max(240, (int)g_display.dp_xres / 2 - 30);
-		UI::GridLayoutSettings gs(cellW, 112, 14);
+		UI::GridLayoutSettings gs(cellW, 128, 14);
 		gs.fillCells = true;
 		gs.squeezeColumns = true;
 		return parent->Add(new UI::GridLayoutList(gs, new UI::LayoutParams(UI::FILL_PARENT, UI::WRAP_CONTENT)));
 	};
 	for (const SettingItem &item : page.Items()) {
 		if (item.type == SettingType::Header) {
-			UI::View *view = parent->Add(new UI::ItemHeader(item.text.Translate(page.DefaultCat())));
+			UI::View *view = parent->Add(new UI::ItemHeader(item.text.Translate(page.DefaultCat()), new UI::LinearLayoutParams(UI::FILL_PARENT, 48, UI::Margins(0, 14, 0, 6))));
 			if (views) views->push_back(view);
 			grid = nullptr;
 			continue;
@@ -491,10 +491,11 @@ void CreateSettingViews(const SettingsPage &page, UI::ViewGroup *parent, ScreenM
 		if (!grid) grid = newGrid();
 		// Wrapper cell so the entry tween can translate the card without
 		// touching the grid layout params.
-		UI::AnchorLayout *cell = grid->Add(new UI::AnchorLayout(new UI::GridLayoutParams(UI::Gravity::G_TOPLEFT)));
+		// Vertical cell: card fills, hint below in flow, never stacked.
+		UI::LinearLayout *cell = grid->Add(new UI::LinearLayout(UI::ORIENT_VERTICAL, new UI::GridLayoutParams(UI::Gravity::G_TOPLEFT)));
 		UI::View *view = CreateSettingView(item, page.DefaultCat(), cell, screenManager);
 		if (view) {
-			view->ReplaceLayoutParams(new UI::AnchorLayoutParams(UI::FILL_PARENT, UI::FILL_PARENT));
+			view->ReplaceLayoutParams(new UI::LinearLayoutParams(UI::FILL_PARENT, 0, 1.0f));
 			if (UI::Clickable *clickable = dynamic_cast<UI::Clickable *>(view)) {
 				clickable->SetRoundCorners(RoundCorners::All);
 				clickable->SetCardMode(true);

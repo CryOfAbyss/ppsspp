@@ -32,6 +32,9 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include <atomic>
+#include <mutex>
+#include <thread>
 
 #include "Common/Common.h"
 #include "Common/Data/Text/I18n.h"
@@ -56,6 +59,8 @@
 #include "Core/System.h"
 #include "Core/Util/RecentFiles.h"
 #include "UI/GameInfoCache.h"
+#include "Core/FileSystems/VirtualDiscFileSystem.h"
+#include "Core/HW/MediaEngine.h"
 #include "UI/GameSettingsScreen.h"
 #include "UI/XmbHome.h"
 
@@ -350,6 +355,8 @@ XmbView::XmbView(XmbHomeState *state, XmbHomeCallbacks callbacks, ScreenManager 
 }
 
 XmbView::~XmbView() {
+	if (homeVideo_) { delete (HomeVideo *)homeVideo_; homeVideo_ = nullptr; }
+	if (videoTex_) { ((Draw::Texture *)videoTex_)->Release(); videoTex_ = nullptr; }
 	// Mirror GameSettingsScreen's teardown: if settings pages were
 	// hosted here, apply the reporting choice and persist the config.
 	if (state_->settingsTouched) {
@@ -361,6 +368,147 @@ XmbView::~XmbView() {
 		state_->settingsTouched = false;
 	}
 }
+
+
+// ---------------------------------------------------------------------------
+// Home intro-video background (PS5-style). Finds INTRO*.PMF (then
+// MENU*.PMF) inside the selected game's ISO automatically, decodes it
+// muted on a worker thread with the stock MediaEngine (ffmpeg), and
+// hands RGBA frames to the UI thread through a double buffer. The UI
+// thread only uploads a 480x272 texture when a new frame lands, so
+// cover animation stays wall-clock smooth (150 Hz displays included)
+// and decode never blocks input. No PIC1 is ever used here; a game
+// without an intro simply leaves the stock Waves background.
+// ---------------------------------------------------------------------------
+namespace {
+
+struct HomeVideo {
+	std::thread worker;
+	std::atomic<bool> stop{false};
+	std::mutex mutex;
+	std::string gameKey;          // Path string currently loaded/loading.
+	std::vector<uint8_t> frame;   // Latest RGBA frame (UI copies under mutex).
+	int frameW = 0, frameH = 0;
+	uint64_t frameSeq = 0;
+	bool failed = false;          // No intro / decode failed: Waves stays.
+
+	~HomeVideo() { Shutdown(); }
+	void Shutdown() {
+		stop = true;
+		if (worker.joinable()) worker.join();
+	}
+	// Called on the UI thread when the selection changes.
+	void Request(const Path &gamePath) {
+		std::string key = gamePath.ToString();
+		{
+			std::lock_guard<std::mutex> lock(mutex);
+			if (key == gameKey) return;
+			gameKey = key;
+			frame.clear(); frameW = frameH = 0; failed = false;
+		}
+		stop = true;
+		if (worker.joinable()) worker.join();
+		stop = false;
+		if (!key.empty()) {
+			worker = std::thread([this, gamePath]() { Run(gamePath); });
+		}
+	}
+	static std::string Upper(std::string v) {
+		for (char &c : v) c = (char)std::toupper((unsigned char)c);
+		return v;
+	}
+	// Recursive PMF hunt inside the disc, INTRO first, then MENU.
+	static bool FindPmf(VirtualDiscFileSystem &umd, const std::string &dir, int depth,
+			std::string *intro, std::string *menu) {
+		if (depth > 4) return false;
+		for (const PSPFileInfo &info : umd.GetDirListing(dir)) {
+			std::string name = Upper(info.name);
+			std::string full = dir + info.name;
+			if (info.type == FILETYPE_DIRECTORY) {
+				if (name != "." && name != "..") {
+					FindPmf(umd, full + "/", depth + 1, intro, menu);
+				}
+			} else if (name.size() > 4 && name.compare(name.size() - 4, 4, ".PMF") == 0 &&
+					name != "ICON1.PMF") {
+				if (name.rfind("INTRO", 0) == 0 && intro->empty()) *intro = full;
+				else if (name.rfind("MENU", 0) == 0 && menu->empty()) *menu = full;
+			}
+			if (!intro->empty()) return true;
+		}
+		return !intro->empty();
+	}
+	void Run(Path gamePath) {
+#ifdef USE_FFMPEG
+		InitFFmpeg();
+#endif
+		std::vector<uint8_t> data;
+		{
+			SequentialHandleAllocator handles;
+			VirtualDiscFileSystem umd(&handles, gamePath);
+			std::string intro, menu;
+			FindPmf(umd, "/PSP_GAME/", 0, &intro, &menu);
+			std::string pick = !intro.empty() ? intro : menu;
+			if (pick.empty() || stop) { MarkFailed(); return; }
+			PSPFileInfo info = umd.GetFileInfo(pick);
+			if (!info.exists || info.size < 2048 || info.size > 96 * 1024 * 1024) { MarkFailed(); return; }
+			int handle = umd.OpenFile(pick, FILEACCESS_READ);
+			if (handle < 0) { MarkFailed(); return; }
+			data.resize((size_t)info.size);
+			size_t got = umd.ReadFile(handle, data.data(), info.size);
+			umd.CloseFile(handle);
+			data.resize(got);
+			if (got < 2048 || std::memcmp(data.data(), "PSMF", 4) != 0) { MarkFailed(); return; }
+		}
+		// Decode loop with restart-on-end (looping background).
+		while (!stop) {
+			MediaEngine engine;
+			int header = 2048;
+			engine.loadStream(data.data(), header, (int)data.size());
+			engine.addVideoStream(0);
+			engine.setVideoStream(0);
+			// Feed the whole stream; the ring buffer holds it all.
+			size_t fed = header;
+			while (fed < data.size() && !stop) {
+				int chunk = (int)std::min<size_t>(256 * 1024, data.size() - fed);
+				int added = engine.addStreamData(data.data() + fed, chunk);
+				if (added <= 0) break;
+				fed += (size_t)added;
+			}
+			double start = time_now_d();
+			int64_t firstPts = -1;
+			bool anyFrame = false;
+			while (!stop) {
+				if (!engine.stepVideo(GE_CMODE_32BIT_ABGR8888)) break;
+				int w = engine.VideoWidth(), hgt = engine.VideoHeight();
+				u8 *img = (w > 0 && hgt > 0) ? engine.getFrameImage() : nullptr;
+				if (!img) continue;
+				anyFrame = true;
+				// Pace by PTS (90 kHz) against the wall clock: never
+				// slow-motion, never a burst; late frames just show.
+				int64_t pts = engine.getVideoTimeStamp();
+				if (firstPts < 0) { firstPts = pts; start = time_now_d(); }
+				double due = start + (double)(pts - firstPts) / 90000.0;
+				{
+					std::lock_guard<std::mutex> lock(mutex);
+					frame.assign(img, img + (size_t)w * hgt * 4);
+					frameW = w; frameH = hgt; frameSeq++;
+				}
+				double wait = due - time_now_d();
+				if (wait > 0.001) {
+					std::this_thread::sleep_for(std::chrono::duration<double>(std::min(wait, 0.05)));
+				}
+			}
+			if (!anyFrame) { MarkFailed(); return; }
+			// Loop: rebuild the engine and replay from the top.
+		}
+	}
+	void MarkFailed() {
+		std::lock_guard<std::mutex> lock(mutex);
+		failed = true;
+	}
+};
+
+}  // namespace
 
 // ---------------------------------------------------------------------------
 // Layout geometry. Fractions of the content bounds follow the user's own
@@ -1411,13 +1559,16 @@ void XmbView::Draw(UIContext &dc) {
 	// separate BackgroundScreen painted underneath this screen).
 	DrawPic1Background(dc, now);
 	DrawHeader(dc);
-	DrawCategoryBar(dc, now);
-	DrawList(dc, now);
+	if (IsPs5Home()) {
+		DrawPs5Home(dc, now);
+	} else {
+		DrawList(dc, now);
+	}
 	DrawExitDoor(dc);
 
 	// Current folder path, small at bottom-left.
 	const UI::Theme &theme = dc.GetTheme();
-	dc.DrawText(*UI::GetTextStyle(dc, UI::TextSize::Tiny), g_Config.currentDirectory.ToVisualString(),
+	if (!IsPs5Home()) dc.DrawText(*UI::GetTextStyle(dc, UI::TextSize::Tiny), g_Config.currentDirectory.ToVisualString(),
 		bounds_.x + 14.0f, bounds_.y2() - 10.0f, theme.infoStyle.fgColor, ALIGN_BOTTOMLEFT);
 
 	// The settings items column (a real view subtree) draws on top.
@@ -1451,153 +1602,96 @@ void XmbView::SetPic1BgTarget(float to, double now) {
 // the BackgroundScreen paints underneath this screen - which is what
 // shows again whenever no PIC1 is on screen: another category, no
 // game selected, a game without a PIC1, or one still loading.
+bool XmbView::IsPs5Home() const {
+	return state_->category == (int)XmbCategory::Recent ||
+		state_->category == (int)XmbCategory::Games;
+}
+
+// Intro-video background for the PS5 home. PIC1 is never used: the
+// selected game's INTRO/MENU PMF plays muted fullscreen, or the
+// stock Waves background (painted underneath) shows when the game
+// has no intro. Frames arrive from the decoder thread; this only
+// uploads when a new frame landed.
 void XmbView::DrawPic1Background(UIContext &dc, double now) {
-	if (state_->category != (int)XmbCategory::Recent) {
-		// Hard gate, every frame: outside Terbaru the PIC1 state is
-		// reset and nothing is drawn, whatever a transition left
-		// behind. The stock Waves background shows instead.
-		pic1BgPath_.clear();
-		pic1BgFrom_ = pic1BgTo_ = 0.0f;
-		pic1BgAnimStart_ = 0.0;
+	(void)now;
+	if (!IsPs5Home()) {
+		if (homeVideo_) ((HomeVideo *)homeVideo_)->Request(Path());
 		return;
 	}
-	// What should be on screen: the selected game of Terbaru, and
-	// nothing in any other category.
+	int cat = state_->category;
+	int sel = state_->rowSel[cat];
 	Path desired;
-	if (state_->category == (int)XmbCategory::Recent) {
-		int sel = state_->rowSel[(int)XmbCategory::Recent];
-		const std::vector<Row> &recent = rows_[(int)XmbCategory::Recent];
-		if (sel >= 0 && sel < (int)recent.size() && recent[sel].kind == Row::Kind::Game) {
-			desired = recent[sel].gamePath;
+	if (sel >= 0 && sel < (int)rows_[cat].size() && rows_[cat][sel].kind == Row::Kind::Game) {
+		desired = rows_[cat][sel].gamePath;
+	}
+	if (!homeVideo_) homeVideo_ = new HomeVideo();
+	HomeVideo *video = (HomeVideo *)homeVideo_;
+	video->Request(desired);
+	std::vector<uint8_t> frame;
+	int fw = 0, fh = 0;
+	uint64_t seq = 0;
+	{
+		std::lock_guard<std::mutex> lock(video->mutex);
+		if (video->frameSeq != videoTexSeq_ && !video->frame.empty()) {
+			frame = video->frame;
+			fw = video->frameW; fh = video->frameH; seq = video->frameSeq;
 		}
 	}
-
-	// Ask the cache for the desired game's PIC1 every frame while
-	// it is the selection (the DrawGameRow pattern): this queues the
-	// load and creates the texture from the cached data when it
-	// lands. A game with no PIC1 never gets a texture, so its
-	// selection simply keeps the stock background.
-	Draw::Texture *desiredTex = nullptr;
-	if (!desired.empty()) {
-		std::shared_ptr<GameInfo> ginfo = g_gameInfoCache->GetInfo(dc.GetDrawContext(), desired, GameInfoFlags::PIC1);
-		if (ginfo && ginfo->pic1.texture) {
-			desiredTex = ginfo->pic1.texture;
+	if (!frame.empty()) {
+		Draw::Texture *tex = (Draw::Texture *)videoTex_;
+		if (!tex || videoTexW_ != fw || videoTexH_ != fh) {
+			if (tex) tex->Release();
+			Draw::TextureDesc desc{};
+			desc.type = Draw::TextureType::LINEAR2D;
+			desc.format = Draw::DataFormat::R8G8B8A8_UNORM;
+			desc.width = fw; desc.height = fh; desc.depth = 1;
+			desc.mipLevels = 1; desc.generateMips = false;
+			desc.swizzle = Draw::TextureSwizzle::DEFAULT;
+			desc.tag = "HomeIntroVideo";
+			tex = dc.GetDrawContext()->CreateTexture(desc);
+			videoTex_ = tex; videoTexW_ = fw; videoTexH_ = fh;
+		}
+		if (tex) {
+			const uint8_t *data = frame.data();
+			dc.GetDrawContext()->UpdateTextureLevels(tex, &data, nullptr, 1);
+			videoTexSeq_ = seq;
 		}
 	}
-
-	float progress = Pic1BgProgress(now);
-	if (desired != pic1BgPath_) {
-		if (!pic1BgPath_.empty() && progress > 0.0f) {
-			// A PIC1 is on screen that should not be anymore: blur
-			// it back out first; the new game is adopted below once
-			// the old one is gone.
-			if (pic1BgTo_ != 0.0f) {
-				SetPic1BgTarget(0.0f, now);
-				progress = Pic1BgProgress(now);
-			}
-		} else {
-			pic1BgPath_ = desired;
-			progress = Pic1BgProgress(now);
-		}
+	Draw::Texture *tex = (Draw::Texture *)videoTex_;
+	if (!tex || videoTexSeq_ == 0) {
+		return;  // Waves default underneath.
 	}
-	if (!pic1BgPath_.empty() && pic1BgPath_ == desired) {
-		if (desiredTex) {
-			if (pic1BgTo_ != 1.0f) {
-				SetPic1BgTarget(1.0f, now);
-				progress = Pic1BgProgress(now);
-			}
-		} else if (pic1BgTo_ != 0.0f && progress > 0.0f) {
-			// The texture went away mid-display (cache purge):
-			// leave the same way it came in.
-			SetPic1BgTarget(0.0f, now);
-			progress = Pic1BgProgress(now);
-		}
-	}
-	if (pic1BgPath_.empty() || progress <= 0.001f) {
-		return;
-	}
-
-	// The texture of whatever is on screen - during a blur-out that
-	// is the previous game, not the desired one.
-	Draw::Texture *tex = desiredTex;
-	if (pic1BgPath_ != desired) {
-		tex = nullptr;
-		std::shared_ptr<GameInfo> ginfo = g_gameInfoCache->GetInfo(dc.GetDrawContext(), pic1BgPath_, GameInfoFlags::PIC1);
-		if (ginfo && ginfo->pic1.texture) {
-			tex = ginfo->pic1.texture;
-		}
-	}
-	if (!tex) {
-		return;
-	}
-
-	// Fullscreen cover-crop, the stock DrawBackgroundTexture
-	// geometry (UI/Background.cpp): stretch a little when the
-	// aspect is close, crop the rest. Edge to edge.
-	const Bounds screenBounds = dc.GetBounds();
-	float imageW = screenBounds.w;
-	float imageH = screenBounds.h;
-	float imageAspect = (float)tex->Width() / (float)tex->Height();
-	float squash = imageAspect / screenBounds.AspectRatio();
-	if (squash >= 0.6f && squash < 1.7f) {
-		imageAspect = screenBounds.AspectRatio();
-	}
-	if (imageAspect > screenBounds.AspectRatio()) {
-		imageW = screenBounds.h * imageAspect;
-	} else {
-		imageH = screenBounds.w / imageAspect;
-	}
-	Bounds imageBounds = Bounds::FromCenterWH(screenBounds.centerX(), screenBounds.centerY(), imageW, imageH);
-
-	// The blur: a 9-tap offset blur over the cached texture, radius
-	// (1 - progress) * kPic1MaxBlur, alpha = progress; at rest
-	// (progress 1) it collapses to a single sharp pass. The colour
-	// carries the stock dimming - DrawBackgroundTexture multiplies
-	// by 0xC0 - so the rows, the selected name's glow and the rest
-	// of the chrome stay readable over the art. While blurred, the
-	// image is inflated by the radius so the offset taps never
-	// uncover an edge.
-	float blur = (1.0f - progress) * kPic1MaxBlur;
+	// Fullscreen cover-crop, edge to edge, slight dim for legibility.
+	const Bounds screen = dc.GetBounds();
+	float aspect = (float)videoTexW_ / (float)std::max(1, videoTexH_);
+	float w = screen.w, h = screen.h;
+	if (aspect > screen.AspectRatio()) w = screen.h * aspect;
+	else h = screen.w / aspect;
+	Bounds b = Bounds::FromCenterWH(screen.centerX(), screen.centerY(), w, h);
 	dc.Draw()->Flush();
 	dc.GetDrawContext()->BindTexture(0, tex);
-	if (blur < 0.5f) {
-		dc.Draw()->DrawTexRect(imageBounds, 0.0f, 0.0f, 1.0f, 1.0f, ScaleAlpha(0xFFC0C0C0, progress));
-	} else {
-		Bounds tapBounds(imageBounds.x - blur, imageBounds.y - blur, imageBounds.w + blur * 2.0f, imageBounds.h + blur * 2.0f);
-		static const float taps[9][2] = {
-			{ 0.0f, 0.0f }, { 1.0f, 0.0f }, { -1.0f, 0.0f }, { 0.0f, 1.0f }, { 0.0f, -1.0f },
-			{ 0.7f, 0.7f }, { -0.7f, 0.7f }, { 0.7f, -0.7f }, { -0.7f, -0.7f },
-		};
-		uint32_t tapColor = ScaleAlpha(0xFFC0C0C0, progress / 9.0f);
-		for (const auto &tap : taps) {
-			Bounds b = tapBounds;
-			b.x += tap[0] * blur;
-			b.y += tap[1] * blur;
-			dc.Draw()->DrawTexRect(b, 0.0f, 0.0f, 1.0f, 1.0f, tapColor);
-		}
-	}
+	dc.Draw()->DrawTexRect(b, 0.0f, 0.0f, 1.0f, 1.0f, 0xFFD8D8D8);
 	dc.Draw()->Flush();
 	dc.RebindTexture();
 }
 
+// PS5-style top bar, no panels: Terbaru + Game top-left; search,
+// settings gear (opens the modern settings), small PPSSPP icon and
+// clock top-right, in that order.
 void XmbView::DrawHeader(UIContext &dc) {
 	const UI::Theme &theme = dc.GetTheme();
-	const AtlasImage *iconImg = dc.Draw()->GetAtlas()->getImage(ImageID("I_ICON"));
-	const AtlasImage *logoImg = dc.Draw()->GetAtlas()->getImage(ImageID("I_LOGO"));
-	if (iconImg && logoImg) {
-		dc.Draw()->DrawImage(ImageID("I_ICON"), bounds_.x + 4.0f, bounds_.y + 6.0f, 1.0f);
-		dc.Draw()->DrawImage(ImageID("I_LOGO"), bounds_.x + 4.0f + iconImg->w + 8.0f, bounds_.y + 10.0f, 1.0f);
-		// The fork watermark sits under the wordmark, where stock draws
-		// the version (the real version lives in Tentang).
-		dc.Flush();
-		const std::string watermark = "CryOfAbyssTEAM";
-		const FontStyle *style = UI::GetTextStyle(dc, watermark.size() > 10 ? UI::TextSize::Tiny : UI::TextSize::Small);
-		dc.DrawText(*style, watermark, bounds_.x + 4.0f + iconImg->w + 8.0f,
-			bounds_.y + 10.0f + logoImg->h + 8.0f, theme.infoStyle.fgColor);
+	auto mm = GetI18NCategory(I18NCat::MAINMENU);
+	float y = bounds_.y + 34.0f;
+	float x = bounds_.x + 48.0f;
+	const std::string_view tabs[2] = {mm->T("Recent"), mm->T("Games")};
+	for (int i = 0; i < 2; i++) {
+		bool active = state_->category == i;
+		const FontStyle *style = UI::GetTextStyle(dc, UI::TextSize::Normal);
+		dc.DrawText(*style, tabs[i], x, y, active ? 0xFFFFFFFF : ScaleAlpha(theme.infoStyle.fgColor, 0.85f), ALIGN_VCENTER | ALIGN_LEFT);
+		float tw = 0, th = 0; dc.MeasureText(*style, 1.0f, 1.0f, std::string(tabs[i]), &tw, &th);
+		x += tw + 44.0f;
 	}
-
-	// Device clock + date, right-aligned; day and month names follow
-	// the UI language ([MainMenu] entries keyed by the English names).
+	// Clock far right.
 	std::time_t t = std::time(nullptr);
 	std::tm tmv{};
 #ifdef _WIN32
@@ -1607,12 +1701,24 @@ void XmbView::DrawHeader(UIContext &dc) {
 #endif
 	char timeBuf[8];
 	std::snprintf(timeBuf, sizeof(timeBuf), "%02d:%02d", tmv.tm_hour, tmv.tm_min);
-	auto mmClock = GetI18NCategory(I18NCat::MAINMENU);
-	std::string dateStr = StringFromFormat("%s, %d %s %d", mmClock->T(kDayNames[tmv.tm_wday]).data(), tmv.tm_mday, mmClock->T(kMonthNames[tmv.tm_mon]).data(), tmv.tm_year + 1900);
-	dc.DrawText(*UI::GetTextStyle(dc, UI::TextSize::Big), timeBuf, bounds_.x2() - 14.0f, bounds_.y + 12.0f,
-		theme.itemStyle.fgColor, ALIGN_TOPRIGHT);
-	dc.DrawText(*UI::GetTextStyle(dc, UI::TextSize::Small), dateStr, bounds_.x2() - 14.0f, bounds_.y + 56.0f,
-		theme.infoStyle.fgColor, ALIGN_TOPRIGHT);
+	dc.DrawText(*UI::GetTextStyle(dc, UI::TextSize::Normal), timeBuf, bounds_.x2() - 40.0f, y,
+		theme.itemStyle.fgColor, ALIGN_VCENTER | ALIGN_RIGHT);
+	float clockW = 0, clockH = 0; dc.MeasureText(*UI::GetTextStyle(dc, UI::TextSize::Normal), 1.0f, 1.0f, timeBuf, &clockW, &clockH);
+	float iconX = bounds_.x2() - 40.0f - clockW - 36.0f;
+	// Small PPSSPP icon.
+	const AtlasImage *iconImg = dc.Draw()->GetAtlas()->getImage(ImageID("I_ICON"));
+	if (iconImg && iconImg->h > 0) {
+		float scale = 30.0f / iconImg->h;
+		dc.Draw()->DrawImage(ImageID("I_ICON"), iconX, y, scale, 0xFFFFFFFF, ALIGN_CENTER);
+	}
+	iconX -= 52.0f;
+	// Settings gear: Lucide settings glyph (existing category icon).
+	DrawCategoryIcon(dc, (int)XmbCategory::Settings, iconX, y, 0.62f, 0xFFFFFFFF);
+	iconX -= 52.0f;
+	// Search: Lucide magnifier.
+	DrawThickLine(dc, iconX - 8.0f, y - 8.0f, iconX + 6.0f, y + 6.0f, 1.6f, 0xFFFFFFFF);
+	dc.Draw()->DrawRoundRect(Bounds(iconX - 13.0f, y - 13.0f, 22.0f, 22.0f), 11.0f, 0xFFFFFFFF, RoundRectStyle::OutlineMedium);
+	DrawThickLine(dc, iconX + 5.0f, y + 5.0f, iconX + 14.0f, y + 14.0f, 1.8f, 0xFFFFFFFF);
 }
 
 void XmbView::DrawCategoryBar(UIContext &dc, double now) {
@@ -1660,6 +1766,118 @@ void XmbView::DrawCategoryBar(UIContext &dc, double now) {
 			dc.Draw()->DrawRoundRect(Bounds(cx - 3.0f, labelY + 30.0f, 6.0f, 6.0f), 3.0f, dot, RoundRectStyle::Filled);
 		}
 	}
+}
+
+
+// PS5-style home: cover row under the top bar. The selector point is
+// fixed and invisible; covers slide through it and enlarge as they
+// pass, clipped to the row area so an enlarged cover can never cover
+// the top buttons. Tap a cover = select only; Mainkan launches.
+void XmbView::DrawPs5Home(UIContext &dc, double now) {
+	int cat = state_->category;
+	const std::vector<Row> &rows = rows_[cat];
+	int sel = std::clamp(state_->rowSel[cat], 0, std::max(0, (int)rows.size() - 1));
+	// Wall-clock tween of the row position toward the selection:
+	// frame-rate independent, smooth at any refresh rate.
+	float &pos = coverPos_[cat];
+	if (pos < 0.0f) pos = (float)sel;
+	double dt = lastUpdateTime_ > 0.0 ? std::min(now - lastUpdateTime_, 0.05) : 0.016;
+	// NOTE: lastUpdateTime_ is maintained by Update(); use a local
+	// critically-damped approach keyed on real elapsed time.
+	static double lastDraw = 0.0;
+	double drawDt = lastDraw > 0.0 ? std::min(now - lastDraw, 0.05) : 0.016;
+	lastDraw = now;
+	(void)dt;
+	float step = 1.0f - std::pow(0.000001f, (float)drawDt);  // ~fast settle
+	pos += ((float)sel - pos) * std::min(step, 1.0f);
+	if (std::fabs((float)sel - pos) < 0.001f) pos = (float)sel;
+
+	const float marginX = bounds_.x + 48.0f;
+	const float rowTop = bounds_.y + 64.0f;       // below top bar, hard clip
+	const float coverW = 104.0f, coverH = 132.0f, pitch = 122.0f;
+	const float slotCx = marginX + coverW * 0.5f + pitch;  // fixed point
+	dc.PushScissor(Bounds(bounds_.x, rowTop, bounds_.w, coverH * 1.32f + 34.0f));
+	for (size_t i = 0; i < rows.size(); i++) {
+		if (rows[i].kind != Row::Kind::Game) continue;
+		float cx = slotCx + ((float)i - pos) * pitch;
+		if (cx < bounds_.x - pitch || cx > bounds_.x2() + pitch) continue;
+		float dist = std::min(1.0f, std::fabs(cx - slotCx) / pitch);
+		float scale = 1.30f - 0.30f * dist;  // enlarges passing the point
+		float w = coverW * scale, h = coverH * scale;
+		// Bottom-aligned inside the clip: growth goes up only to
+		// rowTop, never over the top buttons.
+		Bounds cover(cx - w * 0.5f, rowTop + coverH * 1.30f - h, w, h);
+		std::shared_ptr<GameInfo> ginfo = g_gameInfoCache->GetInfo(dc.GetDrawContext(), rows[i].gamePath, GameInfoFlags::PARAM_SFO | GameInfoFlags::ICON);
+		bool drew = false;
+		if (ginfo && ginfo->Ready(GameInfoFlags::ICON) && ginfo->icon.texture) {
+			Draw::Texture *texture = ginfo->icon.texture;
+			float tw = (float)texture->Width(), th = (float)texture->Height();
+			if (tw > 0 && th > 0) {
+				float sc = std::max(w / tw, h / th);
+				Bounds tb(cx - tw * sc * 0.5f, cover.y + h * 0.5f - th * sc * 0.5f, tw * sc, th * sc);
+				dc.PushScissor(cover);
+				dc.Draw()->Flush();
+				dc.GetDrawContext()->BindTexture(0, texture);
+				dc.Draw()->DrawTexRect(tb, 0.0f, 0.0f, 1.0f, 1.0f, ScaleAlpha(0xFFFFFFFF, 1.0f - 0.25f * dist));
+				dc.Draw()->Flush();
+				dc.RebindTexture();
+				dc.PopScissor();
+				drew = true;
+			}
+		}
+		if (!drew) {
+			dc.Draw()->DrawRoundRect(cover, 10.0f, ScaleAlpha(0xFF22354F, 1.0f - 0.25f * dist), RoundRectStyle::Filled);
+		}
+	}
+	dc.PopScissor();
+	if (rows.empty() || rows[sel].kind != Row::Kind::Game) {
+		// Non-game rows (loading / storage / download / request):
+		// fall back to the plain list so nothing is ever lost.
+		DrawList(dc, now);
+		return;
+	}
+	const Row &row = rows[sel];
+	std::shared_ptr<GameInfo> ginfo = g_gameInfoCache->GetInfo(dc.GetDrawContext(), row.gamePath, GameInfoFlags::PARAM_SFO | GameInfoFlags::ICON);
+	std::string title = ginfo ? ginfo->GetTitle() : row.gamePath.GetFilename();
+	ReplaceAll(title, "\n", " ");
+	std::string gameID = ginfo ? ginfo->id : "";
+	float titleY = bounds_.y + bounds_.h * 0.62f;
+	dc.DrawText(*UI::GetTextStyle(dc, UI::TextSize::Big), title, marginX, titleY, 0xFFFFFFFF, ALIGN_TOPLEFT);
+	if (!gameID.empty()) {
+		dc.DrawText(*UI::GetTextStyle(dc, UI::TextSize::Small), "[" + gameID + "]", marginX, titleY + 44.0f, ScaleAlpha(0xFFFFFFFF, 0.85f), ALIGN_TOPLEFT);
+	}
+	// Mainkan pill + ... circle, translucent, no panel.
+	float btnY = titleY + 84.0f;
+	Bounds play(marginX, btnY, 190.0f, 50.0f);
+	dc.Draw()->DrawRoundRect(play, 25.0f, 0x73000000, RoundRectStyle::Filled);
+	auto mm = GetI18NCategory(I18NCat::MAINMENU);
+	dc.DrawText(*UI::GetTextStyle(dc, UI::TextSize::Normal), mm->T("Play", "Mainkan"), play.centerX(), play.centerY(), 0xFFFFFFFF, ALIGN_CENTER);
+	Bounds more(play.x2() + 16.0f, btnY, 50.0f, 50.0f);
+	dc.Draw()->DrawRoundRect(more, 25.0f, 0x73000000, RoundRectStyle::Filled);
+	dc.DrawText(*UI::GetTextStyle(dc, UI::TextSize::Normal), "...", more.centerX(), more.centerY(), 0xFFFFFFFF, ALIGN_CENTER);
+	// Name under the selected cover.
+	dc.DrawText(*UI::GetTextStyle(dc, UI::TextSize::Small), title, slotCx - coverW * 0.65f, rowTop + coverH * 1.30f + 8.0f, 0xFFFFFFFF, ALIGN_TOPLEFT);
+}
+
+int XmbView::HitHomeCover(float x, float y) const {
+	int cat = state_->category;
+	const float rowTop = bounds_.y + 64.0f;
+	const float coverW = 104.0f, coverH = 132.0f, pitch = 122.0f;
+	if (y < rowTop || y > rowTop + coverH * 1.30f) return -1;
+	float slotCx = bounds_.x + 48.0f + coverW * 0.5f + pitch;
+	float pos = coverPos_[cat] < 0.0f ? (float)state_->rowSel[cat] : coverPos_[cat];
+	int i = (int)std::lround(pos + (x - slotCx) / pitch);
+	if (i < 0 || i >= (int)rows_[cat].size() || rows_[cat][i].kind != Row::Kind::Game) return -1;
+	return i;
+}
+
+int XmbView::HitHomeButton(float x, float y) const {
+	float marginX = bounds_.x + 48.0f;
+	float btnY = bounds_.y + bounds_.h * 0.62f + 84.0f;
+	if (y < btnY || y > btnY + 50.0f) return 0;
+	if (x >= marginX && x <= marginX + 190.0f) return 1;
+	if (x >= marginX + 206.0f && x <= marginX + 256.0f) return 2;
+	return 0;
 }
 
 void XmbView::DrawList(UIContext &dc, double now) {
@@ -2273,17 +2491,18 @@ bool XmbView::HitExit(float x, float y) const {
 }
 
 int XmbView::HitCategory(float x, float y) const {
-	float cy = BarCenterY();
-	if (y < cy - 54.0f || y > cy + 74.0f) {
+	if (y < bounds_.y || y > bounds_.y + 64.0f) {
 		return -1;
 	}
-	float spacing = IconSpacing();
-	for (int i = 0; i < XMB_CATEGORY_COUNT; i++) {
-		float cx = AnchorX() + (i - 2) * spacing;
-		if (std::fabs(x - cx) < spacing * 0.5f) {
-			return i;
-		}
-	}
+	// Left tabs Terbaru / Game (approx widths, generous targets).
+	if (x < bounds_.x + 170.0f) return (int)XmbCategory::Recent;
+	if (x < bounds_.x + 290.0f) return (int)XmbCategory::Games;
+	// Right icons, right to left: clock (inert), PPSSPP, gear, search.
+	float right = bounds_.x2() - 40.0f;
+	if (x > right - 70.0f) return -1;              // clock
+	if (x > right - 122.0f) return (int)XmbCategory::About;
+	if (x > right - 174.0f) return (int)XmbCategory::Settings;
+	if (x > right - 226.0f) return (int)XmbCategory::Browse;
 	return -1;
 }
 
@@ -2313,9 +2532,58 @@ bool XmbView::Touch(const TouchInput &input) {
 			return true;
 		}
 		int cat = HitCategory(input.x, input.y);
+		if (cat == (int)XmbCategory::Settings) {
+			// Gear = the modern settings (pill tabs + card grid),
+			// never the old in-place drill list.
+			if (callbacks_.openSettingsScreen) {
+				pendingCallback_ = callbacks_.openSettingsScreen;
+			}
+			return true;
+		}
 		if (cat >= 0) {
 			SetCategory(cat);
 			return true;
+		}
+		if (IsPs5Home()) {
+			int btn = HitHomeButton(input.x, input.y);
+			int sel = state_->rowSel[state_->category];
+			if (btn == 1 && sel >= 0 && sel < (int)rows_[state_->category].size() &&
+					rows_[state_->category][sel].kind == Row::Kind::Game) {
+				pendingActivation_ = true;
+				pendingCategory_ = state_->category;
+				pendingRow_ = sel;
+				pendingInfo_ = false;
+				return true;
+			}
+			if (btn == 2 && sel >= 0 && sel < (int)rows_[state_->category].size() &&
+					rows_[state_->category][sel].kind == Row::Kind::Game) {
+				pendingActivation_ = true;
+				pendingCategory_ = state_->category;
+				pendingRow_ = sel;
+				pendingInfo_ = true;
+				return true;
+			}
+			int cover = HitHomeCover(input.x, input.y);
+			if (cover >= 0) {
+				// Tap cover = select only, never launch.
+				pressRow_ = cover;
+				pressCategory_ = state_->category;
+				pressStart_ = now;
+				pressOnInfo_ = false;
+				pressStartY_ = input.y;
+				pressStartScroll_ = coverPos_[state_->category];
+				dragScrolling_ = false;
+				dragVelY_ = 0.0f;
+				dragLastY_ = input.x;
+				dragLastTime_ = now;
+				SetSelection(state_->category, cover);
+				return true;
+			}
+			// Non-game rows fall through to the plain list below.
+			if (sel < (int)rows_[state_->category].size() &&
+					rows_[state_->category][sel].kind == Row::Kind::Game) {
+				return true;
+			}
 		}
 		bool info = false;
 		int row = HitRow(input.x, input.y, &info);
@@ -2343,6 +2611,20 @@ bool XmbView::Touch(const TouchInput &input) {
 	}
 
 	if (input.flags & TouchInputFlags::MOVE) {
+		if (IsPs5Home() && pressRow_ >= 0 && pressCategory_ == state_->category) {
+			float dx = input.x - dragLastY_;
+			if (std::fabs(input.x - pressStartY_) > 0.0f) {}
+			// dragLastY_ holds last X on the home (see DOWN).
+			float startX = pressStartScroll_;
+			(void)startX;
+			coverPos_[state_->category] = std::clamp(
+				coverPos_[state_->category] - dx / 122.0f, 0.0f,
+				(float)std::max(0, (int)rows_[state_->category].size() - 1));
+			dragLastY_ = input.x;
+			if (std::fabs(dx) > 2.0f) dragScrolling_ = true;
+			SetSelection(state_->category, (int)std::lround(coverPos_[state_->category]));
+			return true;
+		}
 		if (pressRow_ >= 0 && pressCategory_ == state_->category) {
 			// Track a smoothed finger velocity for the release fling.
 			double dtm = now - dragLastTime_;
@@ -2386,6 +2668,14 @@ bool XmbView::Touch(const TouchInput &input) {
 				scrollVelocity_[cat] = std::fabs(v) > 30.0f ? v : 0.0f;
 			}
 			bool info = pressOnInfo_ || (now - pressStart_) > 0.5;
+			if (IsPs5Home() && cat <= (int)XmbCategory::Games &&
+					row >= 0 && row < (int)rows_[cat].size() &&
+					rows_[cat][row].kind == Row::Kind::Game && !info) {
+				// Cover tap/drag only selects; Mainkan launches.
+				pressRow_ = -1;
+				dragScrolling_ = false;
+				return true;
+			}
 			if (!wasScroll) {
 				pressReleaseRow_ = row;
 				pressReleaseCategory_ = cat;
@@ -2458,10 +2748,12 @@ bool XmbView::HandleKey(const KeyInput &key) {
 
 	switch (key.keyCode) {
 	case NKCODE_DPAD_LEFT:
-		SetCategory(std::max(0, cat - 1));
+		if (IsPs5Home()) { SetSelection(cat, state_->rowSel[cat] - 1); suppressFollow_[cat] = false; }
+		else SetCategory(std::max(0, cat - 1));
 		return true;
 	case NKCODE_DPAD_RIGHT:
-		SetCategory(std::min(XMB_CATEGORY_COUNT - 1, cat + 1));
+		if (IsPs5Home()) { SetSelection(cat, state_->rowSel[cat] + 1); suppressFollow_[cat] = false; }
+		else SetCategory(std::min(XMB_CATEGORY_COUNT - 1, cat + 1));
 		return true;
 	case NKCODE_DPAD_UP:
 		SetSelection(cat, state_->rowSel[cat] - 1);

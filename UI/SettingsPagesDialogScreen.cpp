@@ -168,7 +168,8 @@ void SettingsPagesDialogScreen::CreateSettingsTabContents(int settingsTab, UI::L
 	ScrollView *scroll = parent->Add(new ScrollView(ORIENT_VERTICAL, new LinearLayoutParams(FILL_PARENT, FILL_PARENT, 1.0f, Gravity::G_TOPLEFT, Margins(12, 0, 12, 12))));
 	// Search results get their own tag, so their scroll position isn't restored onto the page when leaving them.
 	scroll->SetTag(searchText_.empty() ? pageKey : pageKey + "/search");
-	LinearLayout *contents = scroll->Add(new ChoiceGroupList());
+	LinearLayout *contents = scroll->Add(new LinearLayoutList(ORIENT_VERTICAL));
+	contents->SetSpacing(0);
 	FillTabContents(settingsTab, scroll, contents, *page, pageKey);
 }
 
@@ -904,6 +905,11 @@ void SettingsPagesDialogScreen::TabChanged(int tab) {
 		}
 	}
 	SetSearchText("");
+	// PPSSPP Classic: replay card entry animation on EVERY tab switch
+	// (wall-clock tween, smooth at any refresh rate).
+	if (settingsTab >= 0 && searchText_.empty() && !hadSearchField) {
+		RecreateTabContents(settingsTab);
+	}
 	if (hadSearchField && !hadSearchText) {
 		// SetSearchText didn't recreate the views (the text was already
 		// empty), but the other tabs' nav bars still hold the open field.

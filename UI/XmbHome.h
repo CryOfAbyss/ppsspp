@@ -187,7 +187,11 @@ private:
 	float RowPitch(int category) const;
 	Bounds SettingsPanelBounds() const;
 
-	void DrawPic1Background(UIContext &dc, double now);
+	void DrawPic1Background(UIContext &dc, double now);  // Now: intro-video bg.
+	void DrawPs5Home(UIContext &dc, double now);
+	bool IsPs5Home() const;
+	int HitHomeCover(float x, float y) const;
+	int HitHomeButton(float x, float y) const;  // 1 Mainkan, 2 ..., 0 none
 	float Pic1BgProgress(double now) const;
 	void SetPic1BgTarget(float to, double now);
 	void DrawHeader(UIContext &dc);
@@ -247,6 +251,15 @@ private:
 	// The official Sociabuzz logo texture (support_ui asset pack)
 	// behind the Support Kami row icon, loaded lazily on first draw.
 	std::unique_ptr<ManagedTexture> supportLogoTex_;
+	// PS5 home: animated cover position (in row units, wall-clock
+	// tweened toward the selection) + intro-video decoder state.
+	float coverPos_[2] = {-1.0f, -1.0f};
+	double coverAnimStart_ = 0.0;
+	float coverAnimFrom_ = 0.0f;
+	void *homeVideo_ = nullptr;  // HomeVideo (defined in the .cpp).
+	void *videoTex_ = nullptr;   // Draw::Texture*, owned here.
+	uint64_t videoTexSeq_ = 0;
+	int videoTexW_ = 0, videoTexH_ = 0;
 
 	// Press-and-hold detection (tap = activate, hold = game info),
 	// shared by touch and keys.

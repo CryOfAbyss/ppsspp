@@ -51,6 +51,16 @@ void UITabbedBaseDialogScreen::AddTab(const char *tag, std::string_view title, I
 	});
 }
 
+ScreenRenderFlags UITabbedBaseDialogScreen::render(ScreenRenderMode mode) {
+	// Solid navy backdrop: game PIC/artwork never shows through the
+	// modern settings (in-game or from home).
+	UIContext *dc = screenManager()->getUIContext();
+	dc->Begin();
+	dc->FillRect(UI::Drawable(0xFF331B0C), dc->GetBounds());
+	dc->Flush();
+	return UIBaseDialogScreen::render(mode);
+}
+
 void UITabbedBaseDialogScreen::CreateViews() {
 	PreCreateViews();
 
