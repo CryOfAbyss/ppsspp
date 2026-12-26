@@ -320,7 +320,16 @@ void MultiTouchButton::Draw(UIContext &dc) {
 	const bool dpadArt = artPath_ && !std::strncmp(artPath_, "orig_ui/DPAD_", 13);
 	if (artPath_ && (dpadArt || (angle_ == 0.0f && bgAngle_ == 0.0f))) {
 		const AtlasImage *image = dc.Draw()->GetAtlas()->getImage(bgImg_);
-		if (image && artTex_.Draw(dc, artPath_, bounds_.centerX(), bounds_.centerY(), image->w * scale, image->h * scale, color)) {
+		// PPSSPP Classic fork: the stock D-pad arm is ONE atlas image
+		// rotated to the four directions, so up/down arms occupy the
+		// swapped rect (h x w) of left/right (w x h) - all four arms
+		// exactly the same size. The pre-rotated PNG art must be
+		// drawn into that same swapped rect for up/down, otherwise
+		// those arms render smaller than left/right (owner report).
+		const bool verticalArm = dpadArt && (std::strstr(artPath_, "DPAD_UP") || std::strstr(artPath_, "DPAD_DOWN"));
+		const float artW = image ? (verticalArm ? image->h : image->w) * scale : 0.0f;
+		const float artH = image ? (verticalArm ? image->w : image->h) * scale : 0.0f;
+		if (image && artTex_.Draw(dc, artPath_, bounds_.centerX(), bounds_.centerY(), artW, artH, color)) {
 			return;
 		}
 	}
@@ -737,7 +746,12 @@ void PSPDpad::Draw(UIContext &dc) {
 			"orig_ui/DPAD_RIGHT.png", "orig_ui/DPAD_DOWN.png",
 			"orig_ui/DPAD_LEFT.png", "orig_ui/DPAD_UP.png",
 		};
-		if (armImageW_ > 0.0f && armArt_[i].Draw(dc, armArtPaths[i], x, y, armImageW_ * imgScale, armImageH_ * imgScale, color)) {
+		// Up/down arms (i odd) occupy the rotated atlas rect, so
+		// their art rect swaps w/h - same arm size in all four
+		// directions, exactly like the stock rotated image.
+		const float armArtW = (i % 2 == 1 ? armImageH_ : armImageW_) * imgScale;
+		const float armArtH = (i % 2 == 1 ? armImageW_ : armImageH_) * imgScale;
+		if (armImageW_ > 0.0f && armArt_[i].Draw(dc, armArtPaths[i], x, y, armArtW, armArtH, color)) {
 			continue;
 		}
 		dc.Draw()->DrawImageRotated(arrowIndex_, x, y, imgScale, angle + PI, colorBg, false);
