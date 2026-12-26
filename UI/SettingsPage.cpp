@@ -505,7 +505,7 @@ void CreateSettingViews(const SettingsPage &page, UI::ViewGroup *parent, ScreenM
 				UI::TextView *hint = cell->Add(new UI::TextView(item.hint.Translate(page.DefaultCat()), ALIGN_TOPLEFT | FLAG_WRAP_TEXT, true,
 					new UI::LinearLayoutParams(UI::FILL_PARENT, UI::WRAP_CONTENT, UI::Margins(18, 8, 6, 0))));
 				hint->SetTextColor(0xFFA8B3C7);
-				hint->SetTextSize(TextSize::Small);
+				hint->SetTextSize(UI::TextSize::Small);
 			}
 		}
 		if (views) views->push_back(view);
