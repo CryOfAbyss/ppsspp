@@ -1083,7 +1083,7 @@ void XmbView::RebuildSearchResults() {
 	// "latar" search: Hapus latar UI (back to default) first, then
 	// Animasi latar, then Transparan - the order the user expects.
 	auto latarRank = [](const Match &m) {
-		std::string e = m.item.text.English();
+		std::string e(m.item.text.English());
 		if (e.rfind("Clear UI background", 0) == 0 || e.rfind("Set UI background", 0) == 0) return 0;
 		if (e == "UI background animation") return 1;
 		if (e == "Transparent UI background") return 2;
