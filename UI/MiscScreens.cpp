@@ -364,15 +364,19 @@ void NewLanguageScreen::CreatePopupContents(UI::ViewGroup *parent) {
 	gs.fillCells = true;
 	gs.squeezeColumns = true;
 	GridLayout *grid = scroll->Add(new GridLayoutList(gs, new LayoutParams(FILL_PARENT, WRAP_CONTENT)));
-	std::vector<StickyChoice *> cards;
 	for (int i = 0; i < (int)titles_.size(); i++) {
 		StickyChoice *card = grid->Add(new StickyChoice((i == selectedLang_ ? "\u2713 " : "") + titles_[i], "", new GridLayoutParams(Gravity::G_TOPLEFT)));
 		card->SetRoundCorners(RoundCorners::All);
 		if (i == selectedLang_) card->Press();
-		card->OnClick.Add([this, i, cards](EventParams &) mutable {
+		card->OnClick.Add([this, i, grid](EventParams &) {
 			selectedLang_ = i;
+			for (int j = 0; j < grid->GetNumSubviews(); j++) {
+				if (StickyChoice *other = dynamic_cast<StickyChoice *>(grid->GetViewByIndex(j))) {
+					other->SetText((j == i ? "\u2713 " : "") + titles_[j]);
+					if (j == i) other->Press(); else other->Release();
+				}
+			}
 		});
-		cards.push_back(card);
 	}
 }
 

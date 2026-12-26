@@ -495,9 +495,9 @@ void CreateSettingViews(const SettingsPage &page, UI::ViewGroup *parent, ScreenM
 		if (view) {
 			view->ReplaceLayoutParams(new UI::AnchorLayoutParams(UI::FILL_PARENT, UI::FILL_PARENT));
 			if (UI::Clickable *clickable = dynamic_cast<UI::Clickable *>(view)) {
-				clickable->SetRoundCorners(UI::RoundCorners::All);
+				clickable->SetRoundCorners(RoundCorners::All);
 			}
-			UI::AnchorTranslateTween *tween = new UI::AnchorTranslateTween(UI::Point2D(42.0f, 28.0f), UI::Point2D(0.0f, 0.0f), 0.34f, bezierEaseOut);
+			UI::AnchorTranslateTween *tween = new UI::AnchorTranslateTween(Point2D(42.0f, 28.0f), Point2D(0.0f, 0.0f), 0.34f, bezierEaseOut);
 			tween->Delay(std::min(stagger, 14) * 0.028f);
 			view->AddTween(tween);
 			stagger++;
