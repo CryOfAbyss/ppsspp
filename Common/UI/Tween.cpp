@@ -1,3 +1,5 @@
+#include <algorithm>
+
 #include "Common/Data/Color/RGBAUtil.h"
 #include "Common/UI/Tween.h"
 #include "Common/UI/View.h"
@@ -95,6 +97,19 @@ Visibility VisibilityTween::Current(float p) {
 void AnchorTranslateTween::DoApply(View *view, float pos) {
 	Point2D cur = Current(pos);
 
+	// A view inside a LinearLayout (e.g. a settings card in its cell)
+	// must keep its LinearLayoutParams: replacing them with anchor
+	// params destroyed the weight/height mid-animation and the card
+	// jumped/overlapped its hint. Translate via margins instead,
+	// preserving every other field. Margins are int8_t; entry offsets
+	// are small, and the clamp keeps that true for any caller.
+	if (auto prevLin = view->GetLayoutParams()->As<LinearLayoutParams>()) {
+		auto lp = new LinearLayoutParams(*prevLin);
+		lp->margins.left = (int8_t)std::clamp(cur.x, -120.0f, 120.0f);
+		lp->margins.top = (int8_t)std::clamp(cur.y, -120.0f, 120.0f);
+		view->ReplaceLayoutParams(lp);
+		return;
+	}
 	auto prev = view->GetLayoutParams()->As<AnchorLayoutParams>();
 	auto lp = new AnchorLayoutParams(prev ? *prev : AnchorLayoutParams(FILL_PARENT, FILL_PARENT));
 	lp->left = cur.x;

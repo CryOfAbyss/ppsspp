@@ -61,6 +61,7 @@
 #include "UI/GameInfoCache.h"
 #include "Core/FileSystems/VirtualDiscFileSystem.h"
 #include "Core/HW/MediaEngine.h"
+#include "GPU/ge_constants.h"  // GE_CMODE_32BIT_ABGR8888 for stepVideo.
 #include "UI/GameSettingsScreen.h"
 #include "UI/XmbHome.h"
 
@@ -354,20 +355,6 @@ XmbView::XmbView(XmbHomeState *state, XmbHomeCallbacks callbacks, ScreenManager 
 	}
 }
 
-XmbView::~XmbView() {
-	if (homeVideo_) { delete (HomeVideo *)homeVideo_; homeVideo_ = nullptr; }
-	if (videoTex_) { ((Draw::Texture *)videoTex_)->Release(); videoTex_ = nullptr; }
-	// Mirror GameSettingsScreen's teardown: if settings pages were
-	// hosted here, apply the reporting choice and persist the config.
-	if (state_->settingsTouched) {
-		if (systemStateRead_) {
-			Reporting::Enable(systemState_.enableReports, "report.ppsspp.org");
-			Reporting::UpdateConfig();
-		}
-		g_Config.Save("XmbView destructor");
-		state_->settingsTouched = false;
-	}
-}
 
 
 // ---------------------------------------------------------------------------
@@ -509,6 +496,22 @@ struct HomeVideo {
 };
 
 }  // namespace
+
+// Defined after HomeVideo so the delete sees the complete type.
+XmbView::~XmbView() {
+	if (homeVideo_) { delete (HomeVideo *)homeVideo_; homeVideo_ = nullptr; }
+	if (videoTex_) { ((Draw::Texture *)videoTex_)->Release(); videoTex_ = nullptr; }
+	// Mirror GameSettingsScreen's teardown: if settings pages were
+	// hosted here, apply the reporting choice and persist the config.
+	if (state_->settingsTouched) {
+		if (systemStateRead_) {
+			Reporting::Enable(systemState_.enableReports, "report.ppsspp.org");
+			Reporting::UpdateConfig();
+		}
+		g_Config.Save("XmbView destructor");
+		state_->settingsTouched = false;
+	}
+}
 
 // ---------------------------------------------------------------------------
 // Layout geometry. Fractions of the content bounds follow the user's own
@@ -1781,16 +1784,21 @@ void XmbView::DrawPs5Home(UIContext &dc, double now) {
 	// frame-rate independent, smooth at any refresh rate.
 	float &pos = coverPos_[cat];
 	if (pos < 0.0f) pos = (float)sel;
-	double dt = lastUpdateTime_ > 0.0 ? std::min(now - lastUpdateTime_, 0.05) : 0.016;
-	// NOTE: lastUpdateTime_ is maintained by Update(); use a local
-	// critically-damped approach keyed on real elapsed time.
-	static double lastDraw = 0.0;
-	double drawDt = lastDraw > 0.0 ? std::min(now - lastDraw, 0.05) : 0.016;
-	lastDraw = now;
-	(void)dt;
-	float step = 1.0f - std::pow(0.000001f, (float)drawDt);  // ~fast settle
-	pos += ((float)sel - pos) * std::min(step, 1.0f);
-	if (std::fabs((float)sel - pos) < 0.001f) pos = (float)sel;
+	// Wall-clock exponential settle, frame-rate independent. The last
+	// draw time lives in coverAnimStart_ (per view, not static, so a
+	// recreated screen or category switch cannot inherit a stale
+	// timestamp) and dt is capped at 1/30 s so returning from another
+	// screen never jumps half the distance in one frame. While the
+	// finger is dragging the row it owns pos outright: easing toward
+	// the rounded selection mid-drag fought the finger (jitter).
+	double drawDt = coverAnimStart_ > 0.0 ? std::min(now - coverAnimStart_, 1.0 / 30.0) : 0.016;
+	coverAnimStart_ = now;
+	bool dragging = pressRow_ >= 0 && pressCategory_ == cat && dragScrolling_;
+	if (!dragging) {
+		float step = 1.0f - std::exp(-14.0f * (float)drawDt);
+		pos += ((float)sel - pos) * step;
+		if (std::fabs((float)sel - pos) < 0.001f) pos = (float)sel;
+	}
 
 	const float marginX = bounds_.x + 48.0f;
 	const float rowTop = bounds_.y + 64.0f;       // below top bar, hard clip

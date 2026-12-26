@@ -495,7 +495,9 @@ void CreateSettingViews(const SettingsPage &page, UI::ViewGroup *parent, ScreenM
 		UI::LinearLayout *cell = grid->Add(new UI::LinearLayout(UI::ORIENT_VERTICAL, new UI::GridLayoutParams(UI::Gravity::G_TOPLEFT)));
 		UI::View *view = CreateSettingView(item, page.DefaultCat(), cell, screenManager);
 		if (view) {
-			view->ReplaceLayoutParams(new UI::LinearLayoutParams(UI::FILL_PARENT, 0, 1.0f));
+			// Margins(0) so HasMargins() is true: the entry tween
+			// translates via margins and must preserve weight/height.
+			view->ReplaceLayoutParams(new UI::LinearLayoutParams(UI::FILL_PARENT, 0, 1.0f, UI::Gravity::G_TOPLEFT, UI::Margins(0)));
 			if (UI::Clickable *clickable = dynamic_cast<UI::Clickable *>(view)) {
 				clickable->SetRoundCorners(RoundCorners::All);
 				clickable->SetCardMode(true);

@@ -254,8 +254,7 @@ private:
 	// PS5 home: animated cover position (in row units, wall-clock
 	// tweened toward the selection) + intro-video decoder state.
 	float coverPos_[2] = {-1.0f, -1.0f};
-	double coverAnimStart_ = 0.0;
-	float coverAnimFrom_ = 0.0f;
+	double coverAnimStart_ = 0.0;  // Last DrawPs5Home time (dt source).
 	void *homeVideo_ = nullptr;  // HomeVideo (defined in the .cpp).
 	void *videoTex_ = nullptr;   // Draw::Texture*, owned here.
 	uint64_t videoTexSeq_ = 0;
