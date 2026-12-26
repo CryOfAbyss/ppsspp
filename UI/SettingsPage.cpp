@@ -25,8 +25,6 @@
 #include "Common/UI/PopupScreens.h"
 #include "Common/UI/Root.h"
 #include "Common/UI/ScreenManager.h"
-#include "Common/UI/Tween.h"
-#include "Common/Math/curves.h"
 #include "Common/System/Display.h"
 #include "Core/Config.h"
 #include "Core/ConfigSettings.h"
@@ -463,11 +461,11 @@ void CreateSettingViews(const SettingsPage &page, UI::ViewGroup *parent, ScreenM
 	// hint. Manual rows (not a fixed-height grid): every row is as
 	// tall as its tallest cell, so a hint can never spill out of a
 	// fixed cell onto the next header, on any tab. Nothing dropped,
-	// census order kept. Entry tween is wall-clock (time_now_d),
-	// smooth at any refresh rate.
+	// census order kept. No per-card animation (user order
+	// 2026-12-26): motion is the stock PPSSPP page slide in
+	// TabHolder, cards are simply there.
 	UI::LinearLayout *row = nullptr;
 	int col = 0;
-	int stagger = 0;
 	auto flushRow = [&]() { row = nullptr; col = 0; };
 	for (const SettingItem &item : page.Items()) {
 		if (item.type == SettingType::Header) {
@@ -507,10 +505,6 @@ void CreateSettingViews(const SettingsPage &page, UI::ViewGroup *parent, ScreenM
 				clickable->SetRoundCorners(RoundCorners::All);
 				clickable->SetCardMode(true);
 			}
-			UI::AnchorTranslateTween *tween = new UI::AnchorTranslateTween(Point2D(42.0f, 28.0f), Point2D(0.0f, 0.0f), 0.34f, bezierEaseOut);
-			tween->Delay(std::min(stagger, 14) * 0.028f);
-			view->AddTween(tween);
-			stagger++;
 			if (!item.hint.empty() && dynamic_cast<UI::ClickableItem *>(view)) {
 				UI::TextView *hint = cell->Add(new UI::TextView(item.hint.Translate(page.DefaultCat()), ALIGN_TOPLEFT | FLAG_WRAP_TEXT, true,
 					new UI::LinearLayoutParams(UI::FILL_PARENT, UI::WRAP_CONTENT, UI::Margins(18, 8, 6, 0))));

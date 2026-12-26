@@ -905,11 +905,9 @@ void SettingsPagesDialogScreen::TabChanged(int tab) {
 		}
 	}
 	SetSearchText("");
-	// PPSSPP Classic: replay card entry animation on EVERY tab switch
-	// (wall-clock tween, smooth at any refresh rate).
-	if (settingsTab >= 0 && searchText_.empty() && !hadSearchField) {
-		RecreateTabContents(settingsTab);
-	}
+	// No recreate-for-animation here (user order 2026-12-26): tab
+	// motion is the stock PPSSPP page slide in TabHolder. Rebuilding
+	// the incoming page mid-slide was the glitch.
 	if (hadSearchField && !hadSearchText) {
 		// SetSearchText didn't recreate the views (the text was already
 		// empty), but the other tabs' nav bars still hold the open field.

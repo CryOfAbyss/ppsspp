@@ -223,16 +223,31 @@ bool TabHolder::SetCurrentTab(int tab, bool skipTween) {
 	setupTween(tabs_[currentTab_], tabTweens_[currentTab_]);
 	setupTween(tabs_[tab], tabTweens_[tab]);
 
-	// PPSSPP Classic: the old page is cleared immediately - pages never
-	// overlap. The new page's cards stagger in (wall-clock tween in
-	// SettingsPage), which is the smooth motion; no page slide.
-	(void)skipTween; (void)orient; (void)dir;
+	// Stock PPSSPP page slide (user order 2026-12-26: animasi
+	// pengaturan seperti dulu, bukan stagger kartu): the old page
+	// slides out, the new page slides in from the direction of
+	// travel, 0.32s bezierEaseInOut, wall-clock tween. Contents are
+	// clipped by contents_, so pages never spill over the tab strip.
 	for (int i = 0; i < (int)tabs_.size(); i++) {
-		if (tabs_[i] && i != tab) tabs_[i]->SetVisibility(V_GONE);
+		if (tabs_[i] && i != tab && i != currentTab_) tabs_[i]->SetVisibility(V_GONE);
 	}
-	tabTweens_[tab]->Reset(Point2D(0.0f, 0.0f));
-	tabTweens_[tab]->Apply(tabs_[tab]);
-	tabs_[tab]->SetVisibility(V_VISIBLE);
+	if (skipTween) {
+		tabTweens_[currentTab_]->Reset(Point2D(0.0f, 0.0f));
+		tabTweens_[currentTab_]->Apply(tabs_[currentTab_]);
+		tabs_[currentTab_]->SetVisibility(V_GONE);
+		tabTweens_[tab]->Reset(Point2D(0.0f, 0.0f));
+		tabTweens_[tab]->Apply(tabs_[tab]);
+		tabs_[tab]->SetVisibility(V_VISIBLE);
+	} else {
+		const Bounds &cb = contents_->GetBounds();
+		Point2D offset = orient == ORIENT_HORIZONTAL ? Point2D(dir * cb.w, 0.0f) : Point2D(0.0f, dir * cb.h);
+		tabTweens_[currentTab_]->Divert(Point2D(-offset.x, -offset.y));
+		tabs_[currentTab_]->SetVisibility(V_VISIBLE);
+		tabTweens_[tab]->Reset(offset);
+		tabTweens_[tab]->Apply(tabs_[tab]);
+		tabTweens_[tab]->Divert(Point2D(0.0f, 0.0f));
+		tabs_[tab]->SetVisibility(V_VISIBLE);
+	}
 
 	currentTab_ = tab;
 	tabStrip_->SetSelection(tab, false);
