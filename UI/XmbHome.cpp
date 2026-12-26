@@ -38,6 +38,7 @@
 
 #include "Common/Common.h"
 #include "Common/Data/Text/I18n.h"
+#include "Common/File/AndroidContentURI.h"  // AndroidJNIThreadContext
 #include "Common/File/FileUtil.h"
 #include "Common/GPU/thin3d.h"
 #include "Common/Log.h"
@@ -425,6 +426,10 @@ struct HomeVideo {
 		return !intro->empty();
 	}
 	void Run(Path gamePath) {
+		// The ISO usually lives behind a SAF content:// URI: opening
+		// it bottoms out in JNI, which asserts (FC) on a thread that
+		// was never attached. Attach for the whole worker lifetime.
+		AndroidJNIThreadContext jniContext;
 #ifdef USE_FFMPEG
 		InitFFmpeg();
 #endif
@@ -1719,9 +1724,11 @@ void XmbView::DrawHeader(UIContext &dc) {
 	DrawCategoryIcon(dc, (int)XmbCategory::Settings, iconX, y, 0.62f, 0xFFFFFFFF);
 	iconX -= 52.0f;
 	// Search: Lucide magnifier.
-	DrawThickLine(dc, iconX - 8.0f, y - 8.0f, iconX + 6.0f, y + 6.0f, 1.6f, 0xFFFFFFFF);
-	dc.Draw()->DrawRoundRect(Bounds(iconX - 13.0f, y - 13.0f, 22.0f, 22.0f), 11.0f, 0xFFFFFFFF, RoundRectStyle::OutlineMedium);
-	DrawThickLine(dc, iconX + 5.0f, y + 5.0f, iconX + 14.0f, y + 14.0f, 1.8f, 0xFFFFFFFF);
+	// Lucide "search": circle (cx 11, cy 11, r 8) + handle line
+	// (21,21)-(16.65,16.65), scaled to a 28dp box. No slash
+	// through the circle.
+	dc.Draw()->DrawRoundRect(Bounds(iconX - 12.0f, y - 12.0f, 19.0f, 19.0f), 9.5f, 0xFFFFFFFF, RoundRectStyle::OutlineMedium);
+	DrawThickLine(dc, iconX + 5.0f, y + 5.0f, iconX + 13.0f, y + 13.0f, 2.2f, 0xFFFFFFFF);
 }
 
 void XmbView::DrawCategoryBar(UIContext &dc, double now) {
@@ -1802,7 +1809,7 @@ void XmbView::DrawPs5Home(UIContext &dc, double now) {
 
 	const float marginX = bounds_.x + 48.0f;
 	const float rowTop = bounds_.y + 64.0f;       // below top bar, hard clip
-	const float coverW = 104.0f, coverH = 132.0f, pitch = 122.0f;
+	const float coverW = 126.0f, coverH = 70.0f, pitch = 144.0f;  // ICON0 original 144x80 aspect
 	const float slotCx = marginX + coverW * 0.5f + pitch;  // fixed point
 	dc.PushScissor(Bounds(bounds_.x, rowTop, bounds_.w, coverH * 1.32f + 34.0f));
 	for (size_t i = 0; i < rows.size(); i++) {
@@ -1821,7 +1828,7 @@ void XmbView::DrawPs5Home(UIContext &dc, double now) {
 			Draw::Texture *texture = ginfo->icon.texture;
 			float tw = (float)texture->Width(), th = (float)texture->Height();
 			if (tw > 0 && th > 0) {
-				float sc = std::max(w / tw, h / th);
+				float sc = std::min(w / tw, h / th);  // fit whole original cover, no crop/stretch
 				Bounds tb(cx - tw * sc * 0.5f, cover.y + h * 0.5f - th * sc * 0.5f, tw * sc, th * sc);
 				dc.PushScissor(cover);
 				dc.Draw()->Flush();
@@ -1870,7 +1877,7 @@ void XmbView::DrawPs5Home(UIContext &dc, double now) {
 int XmbView::HitHomeCover(float x, float y) const {
 	int cat = state_->category;
 	const float rowTop = bounds_.y + 64.0f;
-	const float coverW = 104.0f, coverH = 132.0f, pitch = 122.0f;
+	const float coverW = 126.0f, coverH = 70.0f, pitch = 144.0f;
 	if (y < rowTop || y > rowTop + coverH * 1.30f) return -1;
 	float slotCx = bounds_.x + 48.0f + coverW * 0.5f + pitch;
 	float pos = coverPos_[cat] < 0.0f ? (float)state_->rowSel[cat] : coverPos_[cat];
