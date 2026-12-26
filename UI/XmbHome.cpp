@@ -1080,7 +1080,20 @@ void XmbView::RebuildSearchResults() {
 		}
 		return out;
 	};
+	// "latar" search: Hapus latar UI (back to default) first, then
+	// Animasi latar, then Transparan - the order the user expects.
+	auto latarRank = [](const Match &m) {
+		std::string e = m.item.text.English();
+		if (e.rfind("Clear UI background", 0) == 0 || e.rfind("Set UI background", 0) == 0) return 0;
+		if (e == "UI background animation") return 1;
+		if (e == "Transparent UI background") return 2;
+		return 3;
+	};
 	std::stable_sort(matches.begin(), matches.end(), [&](const Match &a, const Match &b) {
+		int ra = latarRank(a), rb = latarRank(b);
+		if (ra != rb) {
+			return ra < rb;
+		}
 		if (a.prefix != b.prefix) {
 			return a.prefix;
 		}
@@ -1618,25 +1631,19 @@ void XmbView::DrawCategoryBar(UIContext &dc, double now) {
 	for (int i = 0; i < XMB_CATEGORY_COUNT; i++) {
 		float cx = AnchorX() + (i - 2) * spacing;
 		float dist = std::min(std::fabs((float)i - animCat), 1.0f);
-		float scale = 1.34f - 0.42f * dist;
+		float scale = 1.0f - 0.22f * dist;
 		uint32_t color = BlendColor(theme.itemStyle.fgColor, theme.infoStyle.fgColor, dist * 0.85f);
 		// Icons sit in the spec accent when selected, dimming toward
 		// muted with distance; labels keep the off-white -> muted ramp.
 		uint32_t iconColor = BlendColor(kIceColor, theme.infoStyle.fgColor, dist * 0.85f);
 		if (dist < 0.5f) {
-			// Active category card (approved preview): rounded
-			// outline in ice blue over a translucent navy fill,
-			// around icon + label. Fades with the slide distance.
-			float cardW = 150.0f, cardH = 104.0f;
-			uint32_t fill = ScaleAlpha(0xFF4A2916, 0.85f * (1.0f - dist * 2.0f));
-			uint32_t outline = ScaleAlpha(kIceColor, 1.0f - dist * 2.0f);
-			dc.Draw()->DrawRoundRect(Bounds(cx - cardW * 0.5f, cy - 44.0f, cardW, cardH), 18.0f, fill, RoundRectStyle::Filled);
-			dc.Draw()->DrawRoundRect(Bounds(cx - cardW * 0.5f, cy - 44.0f, cardW, cardH), 18.0f, outline, RoundRectStyle::OutlineMedium);
+			// Active category: NO panel/card (user order) - ice
+			// icon + label + small dot under the label only.
 			color = BlendColor(kIceColor, color, dist * 2.0f);
 		}
 		DrawCategoryIcon(dc, i, cx, cy, scale, iconColor);
 		const FontStyle *style = UI::GetTextStyle(dc, dist < 0.5f ? UI::TextSize::Normal : UI::TextSize::Small);
-		float labelY = cy + 30.0f * scale + 14.0f;
+		float labelY = cy + 26.0f * scale + 10.0f;
 		float glow = std::clamp(1.0f - dist, 0.0f, 1.0f);
 		if (glow > 0.01f) {
 			// Selected category label: the same tight white glyph
@@ -1648,6 +1655,10 @@ void XmbView::DrawCategoryBar(UIContext &dc, double now) {
 			}
 		}
 		dc.DrawText(*style, labels[i], cx, labelY, color, ALIGN_TOP | ALIGN_HCENTER);
+		if (dist < 0.5f) {
+			uint32_t dot = ScaleAlpha(kIceColor, 1.0f - dist * 2.0f);
+			dc.Draw()->DrawRoundRect(Bounds(cx - 3.0f, labelY + 30.0f, 6.0f, 6.0f), 3.0f, dot, RoundRectStyle::Filled);
+		}
 	}
 }
 

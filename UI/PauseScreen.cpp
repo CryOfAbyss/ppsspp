@@ -320,9 +320,9 @@ SaveSlotView::SaveSlotView(std::string_view saveStatePrefix, int slot, UI::Layou
 	LinearLayout *buttons = new LinearLayout(ORIENT_HORIZONTAL, new LinearLayoutParams(WRAP_CONTENT, WRAP_CONTENT));
 	buttons->SetSpacing(10.0f);
 
-	lines->Add(buttons);
+	// buttons row added after name/date below (preview order)
 
-	saveStateButton_ = buttons->Add(new Button(pa->T("Save State"), new LinearLayoutParams(0.0, Gravity::G_VCENTER)));
+	saveStateButton_ = buttons->Add(new Button(pa->T("Save State"), new LinearLayoutParams(170.0f, 44.0f, 0.0f, Gravity::G_VCENTER)));
 	saveStateButton_->OnClick.Handle(this, &SaveSlotView::OnSaveState);
 	saveStateButton_->SetRoundCorners();
 	fv->OnClick.Add([this](UI::EventParams &e) {
@@ -338,7 +338,7 @@ SaveSlotView::SaveSlotView(std::string_view saveStatePrefix, int slot, UI::Layou
 
 	if (SaveState::HasSaveInSlot(saveStatePrefix_, slot_)) {
 		if (!Achievements::HardcoreModeActive()) {
-			loadStateButton_ = buttons->Add(new Button(pa->T("Load State"), new LinearLayoutParams(0.0, Gravity::G_VCENTER)));
+			loadStateButton_ = buttons->Add(new Button(pa->T("Load State"), new LinearLayoutParams(170.0f, 44.0f, 0.0f, Gravity::G_VCENTER)));
 			loadStateButton_->OnClick.Handle(this, &SaveSlotView::OnLoadState);
 			loadStateButton_->SetRoundCorners();
 			loadStateButton_->SetEnabled(!savePending);
@@ -366,6 +366,7 @@ SaveSlotView::SaveSlotView(std::string_view saveStatePrefix, int slot, UI::Layou
 	} else {
 		fv->SetFilename(Path());
 	}
+	lines->Add(buttons);
 
 	if (savePending) {
 		buttons->Add(new Spinner(nullptr, 0, new LinearLayoutParams(32.0f, 32.0f, 0.0f, Gravity::G_VCENTER)));
@@ -373,10 +374,13 @@ SaveSlotView::SaveSlotView(std::string_view saveStatePrefix, int slot, UI::Layou
 }
 
 void SaveSlotView::Draw(UIContext &dc) {
-	if (g_Config.iCurrentStateSlot == slot_) {
-		dc.FillRoundRect(UI::Drawable(0x70000000), GetBounds(), dc.GetTheme().choiceRoundRadius);
-		dc.FillRoundRect(UI::Drawable(0x70FFFFFF), GetBounds(), dc.GetTheme().choiceRoundRadius);
-	}
+	// Modern card per slot (approved preview): translucent navy
+	// fill, ice outline on the selected slot, dim outline else.
+	const bool selected = g_Config.iCurrentStateSlot == slot_;
+	Bounds b = GetBounds();
+	b.x += 2.0f; b.y += 2.0f; b.w -= 4.0f; b.h -= 4.0f;
+	dc.Draw()->DrawRoundRect(b, 14.0f, selected ? 0xE64A2916 : 0xB02E1A0E, RoundRectStyle::Filled);
+	dc.Draw()->DrawRoundRect(b, 14.0f, selected ? 0xFFFCD37D : 0xFF6C462E, selected ? RoundRectStyle::OutlineMedium : RoundRectStyle::OutlineThin);
 	UI::LinearLayout::Draw(dc);
 }
 
@@ -484,10 +488,10 @@ void GamePauseScreen::CreateSavestateControls(UI::LinearLayout *leftColumnItems,
 
 	using namespace UI;
 
-	leftColumnItems->SetSpacing(0.0);
+	leftColumnItems->SetSpacing(8.0f);
 	for (int i = 0; i < g_Config.iSaveStateSlotCount; i++) {
 		SaveSlotView *slot = leftColumnItems->Add(new SaveSlotView(saveStatePrefix_, i, new LinearLayoutParams(FILL_PARENT, WRAP_CONTENT, Gravity::G_HCENTER, Margins(0))));
-		slot->SetPadding(Margins(6));
+		slot->SetPadding(Margins(10, 8, 10, 8));
 		slot->OnStateLoaded.Handle(this, &GamePauseScreen::OnState);
 		slot->OnStateSaved.Handle(this, &GamePauseScreen::OnState);
 		slot->OnLoadRequested.Add([this](UI::EventParams &e) {
@@ -625,6 +629,10 @@ void GamePauseScreen::CreateViews() {
 
 	LinearLayout *saveDataScrollItems = new LinearLayoutList(ORIENT_VERTICAL, new LayoutParams(FILL_PARENT, WRAP_CONTENT));
 	saveStateScroll->Add(saveDataScrollItems);
+	if (!portrait) {
+		TextView *saveHeader = saveDataScrollItems->Add(new TextView("SAVESTATE", new LinearLayoutParams(Margins(8, 2, 0, 6))));
+		saveHeader->SetSmall(true);
+	}
 
 	saveDataScrollItems->SetSpacing(5.0f);
 	if (Achievements::IsActive()) {
@@ -757,7 +765,7 @@ void GamePauseScreen::CreateViews() {
 		middleColumn = new LinearLayout(ORIENT_VERTICAL, new LinearLayoutParams(ITEM_HEIGHT, FILL_PARENT, Margins(0, 10, 0, 15)));
 		root_->Add(middleColumn);
 
-		ViewGroup *buttonColumnScroll = new ScrollView(ORIENT_VERTICAL, new LinearLayoutParams(320, FILL_PARENT, actionMenuMargins));
+		ViewGroup *buttonColumnScroll = new ScrollView(ORIENT_VERTICAL, new LinearLayoutParams(370, FILL_PARENT, actionMenuMargins));
 		buttonColumn = new LinearLayout(ORIENT_VERTICAL, new LinearLayoutParams(WRAP_CONTENT, WRAP_CONTENT));
 		buttonColumnScroll->Add(buttonColumn);
 		root_->Add(buttonColumnScroll);
@@ -765,9 +773,14 @@ void GamePauseScreen::CreateViews() {
 
 	ChoiceGroupList *rightColumnItems = new ChoiceGroupList();
 	rightColumnItems->SetPadding(Margins(portrait ? 12 : 0, 0, 12, 12));
-	rightColumnItems->SetSpacing(12.0f);
+	rightColumnItems->SetSpacing(8.0f);
 
 	buttonColumn->Add(rightColumnItems);
+	if (!portrait) {
+		TextView *menuHeader = new TextView("MENU", new LinearLayoutParams(Margins(8, 2, 0, 2)));
+		menuHeader->SetSmall(true);
+		rightColumnItems->Add(menuHeader);
+	}
 
 	ChoiceGroup *topGroup = rightColumnItems->Add(new ChoiceGroup());
 	topGroup->SetMenuTextEnabled(true);
