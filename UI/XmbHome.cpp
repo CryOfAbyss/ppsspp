@@ -33,6 +33,7 @@
 #include <string_view>
 #include <vector>
 #include <atomic>
+#include <memory>
 #include <mutex>
 #include <thread>
 
@@ -60,7 +61,9 @@
 #include "Core/System.h"
 #include "Core/Util/RecentFiles.h"
 #include "UI/GameInfoCache.h"
+#include "Core/FileSystems/ISOFileSystem.h"
 #include "Core/FileSystems/VirtualDiscFileSystem.h"
+#include "Core/Loaders.h"
 #include "Core/HW/MediaEngine.h"
 #include "GPU/ge_constants.h"  // GE_CMODE_32BIT_ABGR8888 for stepVideo.
 #include "UI/GameSettingsScreen.h"
@@ -406,7 +409,7 @@ struct HomeVideo {
 		return v;
 	}
 	// Recursive PMF hunt inside the disc, INTRO first, then MENU.
-	static bool FindPmf(VirtualDiscFileSystem &umd, const std::string &dir, int depth,
+	static bool FindPmf(IFileSystem &umd, const std::string &dir, int depth,
 			std::string *intro, std::string *menu) {
 		if (depth > 4) return false;
 		for (const PSPFileInfo &info : umd.GetDirListing(dir)) {
@@ -435,20 +438,52 @@ struct HomeVideo {
 #endif
 		std::vector<uint8_t> data;
 		{
+			// ISO/CSO games must go through ISOFileSystem over a
+			// BlockDevice (the stock GameInfoCache pattern).
+			// VirtualDiscFileSystem treats its base path as an
+			// extracted-disc DIRECTORY, so listing an ISO file
+			// through it always came back empty and no intro was
+			// ever found. Extracted folders keep the virtual disc.
 			SequentialHandleAllocator handles;
-			VirtualDiscFileSystem umd(&handles, gamePath);
+			std::unique_ptr<FileLoader> loader(ConstructFileLoader(gamePath));
+			std::string bdError;
+			std::shared_ptr<BlockDevice> bd;
+			if (loader) bd.reset(ConstructBlockDevice(loader.get(), &bdError));
+			std::unique_ptr<IFileSystem> umd;
+			if (bd) {
+				umd = std::make_unique<ISOFileSystem>(&handles, bd);
+			} else {
+				umd = std::make_unique<VirtualDiscFileSystem>(&handles, gamePath);
+			}
+			NOTICE_LOG(Log::System, "[HOME-VIDEO] game='%s' loader=%d blockDevice=%d bdError='%s'",
+				gamePath.ToVisualString().c_str(), loader ? 1 : 0, bd ? 1 : 0, bdError.c_str());
 			std::string intro, menu;
-			FindPmf(umd, "/PSP_GAME/", 0, &intro, &menu);
+			FindPmf(*umd, "/PSP_GAME/", 0, &intro, &menu);
+			if (intro.empty() && menu.empty()) {
+				// Some discs keep videos outside PSP_GAME.
+				FindPmf(*umd, "/", 0, &intro, &menu);
+			}
 			std::string pick = !intro.empty() ? intro : menu;
+			NOTICE_LOG(Log::System, "[HOME-VIDEO] intro='%s' menu='%s' pick='%s'",
+				intro.c_str(), menu.c_str(), pick.c_str());
 			if (pick.empty() || stop) { MarkFailed(); return; }
-			PSPFileInfo info = umd.GetFileInfo(pick);
+			PSPFileInfo info = umd->GetFileInfo(pick);
+			NOTICE_LOG(Log::System, "[HOME-VIDEO] pick exists=%d size=%lld",
+				info.exists ? 1 : 0, (long long)info.size);
 			if (!info.exists || info.size < 2048 || info.size > 96 * 1024 * 1024) { MarkFailed(); return; }
-			int handle = umd.OpenFile(pick, FILEACCESS_READ);
+			int handle = umd->OpenFile(pick, FILEACCESS_READ);
 			if (handle < 0) { MarkFailed(); return; }
 			data.resize((size_t)info.size);
-			size_t got = umd.ReadFile(handle, data.data(), info.size);
-			umd.CloseFile(handle);
+			size_t got = 0;
+			while (got < data.size() && !stop) {
+				size_t chunk = umd->ReadFile(handle, data.data() + got, (s64)(data.size() - got));
+				if (chunk == 0) break;
+				got += chunk;
+			}
+			umd->CloseFile(handle);
 			data.resize(got);
+			NOTICE_LOG(Log::System, "[HOME-VIDEO] read %zu/%lld magic=%.4s",
+				got, (long long)info.size, got >= 4 ? (const char *)data.data() : "????");
 			if (got < 2048 || std::memcmp(data.data(), "PSMF", 4) != 0) { MarkFailed(); return; }
 		}
 		// Decode loop with restart-on-end (looping background).
@@ -490,6 +525,7 @@ struct HomeVideo {
 					std::this_thread::sleep_for(std::chrono::duration<double>(std::min(wait, 0.05)));
 				}
 			}
+			NOTICE_LOG(Log::System, "[HOME-VIDEO] decode anyFrame=%d fed=%zu/%zu", anyFrame ? 1 : 0, fed, data.size());
 			if (!anyFrame) { MarkFailed(); return; }
 			// Loop: rebuild the engine and replay from the top.
 		}

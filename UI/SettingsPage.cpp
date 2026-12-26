@@ -456,48 +456,53 @@ static UI::View *CreateSettingView(const SettingItem &item, I18NCat pageCat, UI:
 }
 
 void CreateSettingViews(const SettingsPage &page, UI::ViewGroup *parent, ScreenManager *screenManager, std::vector<UI::View *> *views) {
-	// PPSSPP Classic modern settings: every real item (census order, nothing
-	// dropped) is a card in a 2-column grid; headers stay full-width group
-	// titles, descriptions full-width between grids. Cards enter with a
-	// staggered rise/slide. The tween is driven by wall-clock time
-	// (time_now_d), not per-frame steps, so it stays smooth at any refresh
-	// rate; layout is built once, only the anchor offset animates.
-	UI::GridLayout *grid = nullptr;
+	// PPSSPP Classic modern settings, persis preview
+	// Pengaturan-TanpaKetimpa: judul tab pill di atas, header grup
+	// full-width, kartu 2 kolom nama di atas nilai/toggle bawah-kiri,
+	// hint DI LUAR kartu di bawahnya, header berikutnya di bawah
+	// hint. Manual rows (not a fixed-height grid): every row is as
+	// tall as its tallest cell, so a hint can never spill out of a
+	// fixed cell onto the next header, on any tab. Nothing dropped,
+	// census order kept. Entry tween is wall-clock (time_now_d),
+	// smooth at any refresh rate.
+	UI::LinearLayout *row = nullptr;
+	int col = 0;
 	int stagger = 0;
-	auto newGrid = [&]() {
-		const int cellW = std::max(240, (int)g_display.dp_xres / 2 - 30);
-		UI::GridLayoutSettings gs(cellW, 128, 14);
-		gs.fillCells = true;
-		gs.squeezeColumns = true;
-		return parent->Add(new UI::GridLayoutList(gs, new UI::LayoutParams(UI::FILL_PARENT, UI::WRAP_CONTENT)));
-	};
+	auto flushRow = [&]() { row = nullptr; col = 0; };
 	for (const SettingItem &item : page.Items()) {
 		if (item.type == SettingType::Header) {
-			UI::View *view = parent->Add(new UI::ItemHeader(item.text.Translate(page.DefaultCat()), new UI::LinearLayoutParams(UI::FILL_PARENT, 48, UI::Margins(0, 14, 0, 6))));
+			flushRow();
+			UI::View *view = parent->Add(new UI::ItemHeader(item.text.Translate(page.DefaultCat()), new UI::LinearLayoutParams(UI::FILL_PARENT, 48, UI::Margins(0, 14, 0, 10))));
 			if (views) views->push_back(view);
-			grid = nullptr;
 			continue;
 		}
 		if (item.type == SettingType::Description) {
+			flushRow();
 			UI::View *view = CreateSettingView(item, page.DefaultCat(), parent, screenManager);
 			if (views) views->push_back(view);
-			grid = nullptr;
 			continue;
 		}
 		if (!item.visible) {
 			if (views) views->push_back(nullptr);
 			continue;
 		}
-		if (!grid) grid = newGrid();
-		// Wrapper cell so the entry tween can translate the card without
-		// touching the grid layout params.
-		// Vertical cell: card fills, hint below in flow, never stacked.
-		UI::LinearLayout *cell = grid->Add(new UI::LinearLayout(ORIENT_VERTICAL, new UI::GridLayoutParams(UI::Gravity::G_TOPLEFT)));
+		if (!row) {
+			row = parent->Add(new UI::LinearLayout(ORIENT_HORIZONTAL, new UI::LinearLayoutParams(UI::FILL_PARENT, UI::WRAP_CONTENT, UI::Margins(0, 0, 0, 14))));
+			row->SetSpacing(14);
+			col = 0;
+		}
+		// Cell: card on top, hint below it in flow (outside the card).
+		UI::LinearLayout *cell = row->Add(new UI::LinearLayout(ORIENT_VERTICAL, new UI::LinearLayoutParams(0, UI::WRAP_CONTENT, 1.0f, UI::Gravity::G_TOPLEFT, UI::Margins(0))));
 		UI::View *view = CreateSettingView(item, page.DefaultCat(), cell, screenManager);
 		if (view) {
-			// Margins(0) so HasMargins() is true: the entry tween
-			// translates via margins and must preserve weight/height.
-			view->ReplaceLayoutParams(new UI::LinearLayoutParams(UI::FILL_PARENT, 0, 1.0f, UI::Gravity::G_TOPLEFT, UI::Margins(0)));
+			// Hint lives outside the card now; never draw it inside.
+			if (UI::ClickableItem *clickable = dynamic_cast<UI::ClickableItem *>(view)) {
+				clickable->SetHintText("");
+			}
+			// Fixed card height like the preview; custom views keep
+			// their natural height if taller (never clipped).
+			int cardH = item.type == SettingType::Custom ? UI::WRAP_CONTENT : 112;
+			view->ReplaceLayoutParams(new UI::LinearLayoutParams(UI::FILL_PARENT, cardH, UI::Gravity::G_TOPLEFT, UI::Margins(0)));
 			if (UI::Clickable *clickable = dynamic_cast<UI::Clickable *>(view)) {
 				clickable->SetRoundCorners(RoundCorners::All);
 				clickable->SetCardMode(true);
@@ -506,10 +511,16 @@ void CreateSettingViews(const SettingsPage &page, UI::ViewGroup *parent, ScreenM
 			tween->Delay(std::min(stagger, 14) * 0.028f);
 			view->AddTween(tween);
 			stagger++;
+			if (!item.hint.empty() && dynamic_cast<UI::ClickableItem *>(view)) {
+				UI::TextView *hint = cell->Add(new UI::TextView(item.hint.Translate(page.DefaultCat()), ALIGN_TOPLEFT | FLAG_WRAP_TEXT, true,
+					new UI::LinearLayoutParams(UI::FILL_PARENT, UI::WRAP_CONTENT, UI::Margins(18, 8, 6, 0))));
+				hint->SetTextColor(0xFFA8B3C7);
+			}
 		}
 		if (views) views->push_back(view);
 		if (view && item.restoresDefaults) {
 			static_cast<UI::Choice *>(view)->OnClick.Add(RestoreDefaultsHandler(page));
 		}
+		if (++col >= 2) flushRow();
 	}
 }
