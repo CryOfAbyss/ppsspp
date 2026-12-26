@@ -1847,7 +1847,7 @@ void XmbView::DrawPs5Home(UIContext &dc, double now) {
 	const float rowTop = bounds_.y + 64.0f;       // below top bar, hard clip
 	const float coverW = 126.0f, coverH = 70.0f, pitch = 144.0f;  // ICON0 original 144x80 aspect
 	const float slotCx = marginX + coverW * 0.5f + pitch;  // fixed point
-	dc.PushScissor(Bounds(bounds_.x, rowTop, bounds_.w, coverH * 1.32f + 34.0f));
+	dc.PushScissor(Bounds(bounds_.x, rowTop, bounds_.w, coverH * 1.32f));
 	for (size_t i = 0; i < rows.size(); i++) {
 		if (rows[i].kind != Row::Kind::Game) continue;
 		float cx = slotCx + ((float)i - pos) * pitch;
@@ -1869,7 +1869,7 @@ void XmbView::DrawPs5Home(UIContext &dc, double now) {
 				dc.PushScissor(cover);
 				dc.Draw()->Flush();
 				dc.GetDrawContext()->BindTexture(0, texture);
-				dc.Draw()->DrawTexRect(tb, 0.0f, 0.0f, 1.0f, 1.0f, ScaleAlpha(0xFFFFFFFF, 1.0f - 0.25f * dist));
+				dc.Draw()->DrawTexRect(tb, 0.0f, 0.0f, 1.0f, 1.0f, 0xFFFFFFFF);
 				dc.Draw()->Flush();
 				dc.RebindTexture();
 				dc.PopScissor();
@@ -1877,7 +1877,14 @@ void XmbView::DrawPs5Home(UIContext &dc, double now) {
 			}
 		}
 		if (!drew) {
-			dc.Draw()->DrawRoundRect(cover, 10.0f, ScaleAlpha(0xFF22354F, 1.0f - 0.25f * dist), RoundRectStyle::Filled);
+			dc.Draw()->DrawRoundRect(cover, 10.0f, 0xFF22354F, RoundRectStyle::Filled);
+		}
+		// Unselected covers fade a little toward black; the cover at
+		// the selector point (dist 0) stays fully bright. Black
+		// overlay, not alpha, so the video/Waves behind cannot wash
+		// the cover out. Fades smoothly as covers slide through.
+		if (dist > 0.0f) {
+			dc.Draw()->DrawRoundRect(cover, 10.0f, ScaleAlpha(0xFF000000, 0.43f * dist), RoundRectStyle::Filled);
 		}
 	}
 	dc.PopScissor();
@@ -1906,8 +1913,7 @@ void XmbView::DrawPs5Home(UIContext &dc, double now) {
 	Bounds more(play.x2() + 16.0f, btnY, 50.0f, 50.0f);
 	dc.Draw()->DrawRoundRect(more, 25.0f, 0x73000000, RoundRectStyle::Filled);
 	dc.DrawText(*UI::GetTextStyle(dc, UI::TextSize::Normal), "...", more.centerX(), more.centerY(), 0xFFFFFFFF, ALIGN_CENTER);
-	// Name under the selected cover.
-	dc.DrawText(*UI::GetTextStyle(dc, UI::TextSize::Small), title, slotCx - coverW * 0.65f, rowTop + coverH * 1.30f + 8.0f, 0xFFFFFFFF, ALIGN_TOPLEFT);
+	// No name under the cover: the title already sits above Mainkan.
 }
 
 int XmbView::HitHomeCover(float x, float y) const {
