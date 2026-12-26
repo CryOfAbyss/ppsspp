@@ -64,8 +64,14 @@
 #include "Core/FileSystems/ISOFileSystem.h"
 #include "Core/FileSystems/VirtualDiscFileSystem.h"
 #include "Core/Loaders.h"
-#include "Core/HW/MediaEngine.h"
-#include "GPU/ge_constants.h"  // GE_CMODE_32BIT_ABGR8888 for stepVideo.
+#ifdef USE_FFMPEG
+extern "C" {
+#include "libavcodec/avcodec.h"
+#include "libavformat/avformat.h"
+#include "libavutil/imgutils.h"
+#include "libswscale/swscale.h"
+}
+#endif
 #include "UI/GameSettingsScreen.h"
 #include "UI/XmbHome.h"
 
@@ -433,9 +439,6 @@ struct HomeVideo {
 		// it bottoms out in JNI, which asserts (FC) on a thread that
 		// was never attached. Attach for the whole worker lifetime.
 		AndroidJNIThreadContext jniContext;
-#ifdef USE_FFMPEG
-		InitFFmpeg();
-#endif
 		std::vector<uint8_t> data;
 		{
 			// ISO/CSO games must go through ISOFileSystem over a
@@ -487,47 +490,112 @@ struct HomeVideo {
 			if (got < 2048 || std::memcmp(data.data(), "PSMF", 4) != 0) { MarkFailed(); return; }
 		}
 		// Decode loop with restart-on-end (looping background).
+		// Direct ffmpeg over the in-memory stream (skipping the
+		// 2048-byte PSMF header, offset at +8): MediaEngine's
+		// openContext failure path double-frees its IO context in
+		// closeContext, which FC'd the app when a PMF would not
+		// open (FlatOut INTROIPA, run #92). Here every failure
+		// path frees exactly once and falls back to Waves.
+		int header = 2048;
+		if (data.size() > 12) {
+			int off = (int)((data[8] << 24) | (data[9] << 16) | (data[10] << 8) | data[11]);
+			if (off >= 0 && off < (int)data.size()) header = off;
+		}
 		while (!stop) {
-			MediaEngine engine;
-			int header = 2048;
-			engine.loadStream(data.data(), header, (int)data.size());
-			engine.addVideoStream(0);
-			engine.setVideoStream(0);
-			// Feed the whole stream; the ring buffer holds it all.
-			size_t fed = header;
-			while (fed < data.size() && !stop) {
-				int chunk = (int)std::min<size_t>(256 * 1024, data.size() - fed);
-				int added = engine.addStreamData(data.data() + fed, chunk);
-				if (added <= 0) break;
-				fed += (size_t)added;
-			}
-			double start = time_now_d();
-			int64_t firstPts = -1;
 			bool anyFrame = false;
-			while (!stop) {
-				if (!engine.stepVideo(GE_CMODE_32BIT_ABGR8888)) break;
-				int w = engine.VideoWidth(), hgt = engine.VideoHeight();
-				u8 *img = (w > 0 && hgt > 0) ? engine.getFrameImage() : nullptr;
-				if (!img) continue;
-				anyFrame = true;
-				// Pace by PTS (90 kHz) against the wall clock: never
-				// slow-motion, never a burst; late frames just show.
-				int64_t pts = engine.getVideoTimeStamp();
-				if (firstPts < 0) { firstPts = pts; start = time_now_d(); }
-				double due = start + (double)(pts - firstPts) / 90000.0;
-				{
-					std::lock_guard<std::mutex> lock(mutex);
-					frame.assign(img, img + (size_t)w * hgt * 4);
-					frameW = w; frameH = hgt; frameSeq++;
-				}
-				double wait = due - time_now_d();
-				if (wait > 0.001) {
-					std::this_thread::sleep_for(std::chrono::duration<double>(std::min(wait, 0.05)));
+#ifdef USE_FFMPEG
+			struct MemIO { const uint8_t *data; size_t size; size_t pos; };
+			MemIO mem{data.data() + header, data.size() - header, 0};
+			auto readCb = [](void *opaque, uint8_t *buf, int bufSize) -> int {
+				MemIO *m = (MemIO *)opaque;
+				size_t left = m->size - m->pos;
+				if (left == 0) return AVERROR_EOF;
+				size_t n = std::min<size_t>(left, (size_t)bufSize);
+				std::memcpy(buf, m->data + m->pos, n);
+				m->pos += n;
+				return (int)n;
+			};
+			uint8_t *ioBuf = (uint8_t *)av_malloc(64 * 1024);
+			AVIOContext *io = ioBuf ? avio_alloc_context(ioBuf, 64 * 1024, 0, &mem, readCb, nullptr, nullptr) : nullptr;
+			AVFormatContext *fmt = io ? avformat_alloc_context() : nullptr;
+			if (fmt) fmt->pb = io;
+			int openRes = fmt ? avformat_open_input(&fmt, nullptr, nullptr, nullptr) : -1;
+			if (openRes != 0) {
+				NOTICE_LOG(Log::System, "[HOME-VIDEO] avformat_open_input failed %d, Waves fallback", openRes);
+				if (io) { av_freep(&io->buffer); avio_context_free(&io); }
+				MarkFailed(); return;
+			}
+			AVCodecContext *codec = nullptr;
+			SwsContext *sws = nullptr;
+			AVFrame *frame = av_frame_alloc();
+			AVFrame *rgb = av_frame_alloc();
+			AVPacket *pkt = av_packet_alloc();
+			std::vector<uint8_t> rgbBuf;
+			int vstream = -1;
+			if (avformat_find_stream_info(fmt, nullptr) >= 0) {
+				vstream = av_find_best_stream(fmt, AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);
+			}
+			if (vstream >= 0) {
+				const AVCodec *dec = avcodec_find_decoder(fmt->streams[vstream]->codecpar->codec_id);
+				codec = dec ? avcodec_alloc_context3(dec) : nullptr;
+				if (codec && (avcodec_parameters_to_context(codec, fmt->streams[vstream]->codecpar) < 0 ||
+						avcodec_open2(codec, dec, nullptr) < 0)) {
+					avcodec_free_context(&codec);
 				}
 			}
-			NOTICE_LOG(Log::System, "[HOME-VIDEO] decode anyFrame=%d fed=%zu/%zu", anyFrame ? 1 : 0, fed, data.size());
+			NOTICE_LOG(Log::System, "[HOME-VIDEO] decode setup vstream=%d codec=%d %dx%d",
+				vstream, codec ? 1 : 0, codec ? codec->width : 0, codec ? codec->height : 0);
+			if (codec && frame && rgb && pkt) {
+				double start = time_now_d();
+				double firstPts = -1;
+				bool eof = false;
+				while (!stop && !eof) {
+					int rr = av_read_frame(fmt, pkt);
+					if (rr < 0) { eof = true; avcodec_send_packet(codec, nullptr); }
+					else if (pkt->stream_index != vstream) { av_packet_unref(pkt); continue; }
+					else { avcodec_send_packet(codec, pkt); av_packet_unref(pkt); }
+					while (avcodec_receive_frame(codec, frame) == 0) {
+						int w = frame->width, hgt = frame->height;
+						if (w <= 0 || hgt <= 0 || w > 1920 || hgt > 1080) continue;
+						if (!sws) {
+							sws = sws_getContext(w, hgt, (AVPixelFormat)frame->format, w, hgt,
+								AV_PIX_FMT_RGBA, SWS_BILINEAR, nullptr, nullptr, nullptr);
+							rgbBuf.resize((size_t)w * hgt * 4);
+							av_image_fill_arrays(rgb->data, rgb->linesize, rgbBuf.data(), AV_PIX_FMT_RGBA, w, hgt, 1);
+						}
+						if (!sws) continue;
+						sws_scale(sws, frame->data, frame->linesize, 0, hgt, rgb->data, rgb->linesize);
+						anyFrame = true;
+						double pts = frame->best_effort_timestamp == AV_NOPTS_VALUE ? -1 :
+							frame->best_effort_timestamp * av_q2d(fmt->streams[vstream]->time_base);
+						if (pts >= 0) {
+							if (firstPts < 0) { firstPts = pts; start = time_now_d(); }
+							double wait = start + (pts - firstPts) - time_now_d();
+							if (wait > 0.001 && !stop)
+								std::this_thread::sleep_for(std::chrono::duration<double>(std::min(wait, 0.05)));
+						}
+						{
+							std::lock_guard<std::mutex> lock(mutex);
+							this->frame.assign(rgbBuf.begin(), rgbBuf.end());
+							frameW = w; frameH = hgt; frameSeq++;
+						}
+						if (stop) break;
+					}
+				}
+			}
+			NOTICE_LOG(Log::System, "[HOME-VIDEO] decode anyFrame=%d", anyFrame ? 1 : 0);
+			if (sws) sws_freeContext(sws);
+			av_packet_free(&pkt);
+			av_frame_free(&rgb);
+			av_frame_free(&frame);
+			if (codec) avcodec_free_context(&codec);
+			avformat_close_input(&fmt);
+			if (io) { av_freep(&io->buffer); avio_context_free(&io); }
+#else
+			(void)header;
+#endif
 			if (!anyFrame) { MarkFailed(); return; }
-			// Loop: rebuild the engine and replay from the top.
+			// Loop: replay from the top.
 		}
 	}
 	void MarkFailed() {
