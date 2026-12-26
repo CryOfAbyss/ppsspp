@@ -312,7 +312,7 @@ SaveSlotView::SaveSlotView(std::string_view saveStatePrefix, int slot, UI::Layou
 	auto pa = GetI18NCategory(I18NCat::PAUSE);
 	auto sy = GetI18NCategory(I18NCat::SYSTEM);
 
-	LinearLayout *lines = new LinearLayout(ORIENT_VERTICAL, new LinearLayoutParams(WRAP_CONTENT, WRAP_CONTENT));
+	LinearLayout *lines = new LinearLayout(ORIENT_VERTICAL, new LinearLayoutParams(WRAP_CONTENT, WRAP_CONTENT, Margins(14, 0, 0, 0)));
 	lines->SetSpacing(2.0f);
 
 	Add(lines);
@@ -322,9 +322,10 @@ SaveSlotView::SaveSlotView(std::string_view saveStatePrefix, int slot, UI::Layou
 
 	// buttons row added after name/date below (preview order)
 
-	saveStateButton_ = buttons->Add(new Button(pa->T("Save State"), new LinearLayoutParams(170.0f, 44.0f, 0.0f, Gravity::G_VCENTER)));
+	saveStateButton_ = buttons->Add(new Button(pa->T("Save State"), new LinearLayoutParams(205.0f, 44.0f, 0.0f, Gravity::G_VCENTER)));
 	saveStateButton_->OnClick.Handle(this, &SaveSlotView::OnSaveState);
 	saveStateButton_->SetRoundCorners();
+	saveStateButton_->SetScale(0.85f);
 	fv->OnClick.Add([this](UI::EventParams &e) {
 		e.v = this;
 		OnScreenshotClicked.Trigger(e);
@@ -338,9 +339,10 @@ SaveSlotView::SaveSlotView(std::string_view saveStatePrefix, int slot, UI::Layou
 
 	if (SaveState::HasSaveInSlot(saveStatePrefix_, slot_)) {
 		if (!Achievements::HardcoreModeActive()) {
-			loadStateButton_ = buttons->Add(new Button(pa->T("Load State"), new LinearLayoutParams(170.0f, 44.0f, 0.0f, Gravity::G_VCENTER)));
+			loadStateButton_ = buttons->Add(new Button(pa->T("Load State"), new LinearLayoutParams(205.0f, 44.0f, 0.0f, Gravity::G_VCENTER)));
 			loadStateButton_->OnClick.Handle(this, &SaveSlotView::OnLoadState);
 			loadStateButton_->SetRoundCorners();
+			loadStateButton_->SetScale(0.85f);
 			loadStateButton_->SetEnabled(!savePending);
 		}
 
@@ -359,7 +361,7 @@ SaveSlotView::SaveSlotView(std::string_view saveStatePrefix, int slot, UI::Layou
 		}
 
 		if (!dateStr.empty()) {
-			TextView *dateView = new TextView(dateStr, new LinearLayoutParams(0.0, Gravity::G_VCENTER, Margins(12, 4, 0, 0)));
+			TextView *dateView = new TextView(dateStr, new LinearLayoutParams(0.0, Gravity::G_VCENTER, Margins(0, 4, 0, 0)));
 			dateView->SetSmall(true);
 			lines->Add(dateView)->SetShadow(true);
 		}
@@ -382,6 +384,13 @@ void SaveSlotView::Draw(UIContext &dc) {
 	dc.Draw()->DrawRoundRect(b, 14.0f, selected ? 0xE64A2916 : 0xB02E1A0E, RoundRectStyle::Filled);
 	dc.Draw()->DrawRoundRect(b, 14.0f, selected ? 0xFFFCD37D : 0xFF6C462E, selected ? RoundRectStyle::OutlineMedium : RoundRectStyle::OutlineThin);
 	UI::LinearLayout::Draw(dc);
+	// Visible ice pill outline around Simpan/Muat (preview).
+	for (UI::Button *btn : {saveStateButton_, loadStateButton_}) {
+		if (btn) {
+			Bounds bb = btn->GetBounds();
+			dc.Draw()->DrawRoundRect(bb, 12.0f, 0xFFFCD37D, RoundRectStyle::OutlineThin);
+		}
+	}
 }
 
 void SaveSlotView::OnLoadState(UI::EventParams &e) {
