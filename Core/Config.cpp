@@ -1467,7 +1467,7 @@ static constexpr ConfigSetting controlSettings[] = {
 	// the touch layout data: it is one global value, edited from the
 	// touch layout editor regardless of the selected layout profile.
 	// No Show key - the button shows whenever touch controls do.
-	ConfigSetting("LayoutSwitchKeyX", "LayoutSwitchKeyY", "LayoutSwitchKeyScale", nullptr, SETTING(g_Config, touchLayoutSwitchKey), ConfigTouchPos{ -1.0f, -1.0f, 0.92f, true }, CfgFlag::DEFAULT),
+	ConfigSetting("LayoutSwitchKeyX", "LayoutSwitchKeyY", "LayoutSwitchKeyScale", "LayoutSwitchKeyShow", SETTING(g_Config, touchLayoutSwitchKey), ConfigTouchPos{ -1.0f, -1.0f, 0.92f, true }, CfgFlag::DEFAULT),
 	ConfigSetting("TouchStockResetVersion", SETTING(g_Config, iTouchStockResetVersion), 0, CfgFlag::PER_GAME),
 
 	// ConfigSetting("KeyMapping", SETTING(g_Config, iMappingMap), 0),

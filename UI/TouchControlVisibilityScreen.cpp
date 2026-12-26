@@ -115,6 +115,12 @@ void TouchControlVisibilityScreen::CreateDialogViews(UI::ViewGroup *parent) {
 	}});
 	toggles_.push_back({ "Fast-forward", &touch.touchFastForwardKey.show, ImageID::invalid(), nullptr});
 	toggles_.push_back({ "Pause", &touch.touchPauseKey.show, ImageID("I_HAMBURGER"), nullptr});
+	// PPSSPP Classic fork: the (UI) layout-switch button gets its
+	// own visibility toggle here, like every other touch button.
+	// One global flag: it hides/shows the UI button in the stock
+	// dual layout and in every special overlay (RACE/MENU) alike.
+	// The layout editor still shows it so it can be moved/resized.
+	toggles_.push_back({ "UI", &g_Config.touchLayoutSwitchKey.show, ImageID::invalid(), nullptr });
 
 	for (int i = 0; i < TouchControlConfig::CUSTOM_BUTTON_COUNT; i++) {
 		char temp[256];

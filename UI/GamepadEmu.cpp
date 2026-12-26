@@ -1435,7 +1435,7 @@ public:
 		pad1_ = Add(new GamepadEmuView(config1, xres, yres, pause, controlMapper, new LayoutParams(FILL_PARENT, FILL_PARENT)));
 		pad2_ = Add(new GamepadEmuView(config2, xres, yres, pause, controlMapper, new LayoutParams(FILL_PARENT, FILL_PARENT)));
 		ApplyActiveLayout();
-		if (g_Config.bShowTouchControls) {
+		if (g_Config.bShowTouchControls && g_Config.touchLayoutSwitchKey.show) {
 			// Position/scale are the one global persisted value
 			// (movable/resizable in the touch layout editor); the
 			// default filled by InitLayoutSwitchPos is beside the

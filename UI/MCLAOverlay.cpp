@@ -162,6 +162,12 @@ void MCLAButton::ProcessStickTouch(float x, float y, bool down) {
 }
 
 bool MCLAButton::Touch(const TouchInput &input) {
+	// PPSSPP Classic fork: (UI) button hidden via Touch Control
+	// Visibility - invisible AND untouchable in game; the layout
+	// editor (editMode_) still shows and moves it.
+	if (!editMode_ && def_ && def_->role == MCLARole::LayoutToggle && !g_Config.touchLayoutSwitchKey.show) {
+		return false;
+	}
 	// PPSSPP Classic fork: in the layout editor the buttons are inert;
 	// the editor screen hit-tests and drags them itself.
 	if (editMode_) {
@@ -292,6 +298,9 @@ void MCLAButton::GetContentDimensions(const UIContext &dc, float &w, float &h) c
 }
 
 void MCLAButton::Draw(UIContext &dc) {
+	if (!editMode_ && def_ && def_->role == MCLARole::LayoutToggle && !g_Config.touchLayoutSwitchKey.show) {
+		return;
+	}
 	float opacity;
 	if (editMode_) {
 		// PPSSPP Classic fork: in the layout editor the game is not
