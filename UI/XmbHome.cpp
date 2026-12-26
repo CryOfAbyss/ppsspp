@@ -454,7 +454,12 @@ struct HomeVideo {
 	// names win, then menu/title/movie, else the largest PMF
 	// (many games name theirs e.g. OPENING.PMF / MOVIE01.PMF).
 	static int PmfScore(const std::string &name) {
-		if (name == "ICON1.PMF") return -1;
+		// ICON1.PMF (the XMB animated icon, PSP_GAME/ICON1.PMF or
+		// SYSDIR) is the last-resort background for games with no
+		// real intro/menu PMF: score 1 loses to every named PMF,
+		// but still beats Waves. Fullscreen cover-crop already
+		// upscales its small frame edge to edge.
+		if (name == "ICON1.PMF") return 1;
 		if (name.find("INTRO") != std::string::npos) return 100;
 		if (name.find("OPENING") != std::string::npos) return 95;
 		if (name.find("ATTRACT") != std::string::npos) return 90;
@@ -467,16 +472,18 @@ struct HomeVideo {
 		return 10;
 	}
 	static void FindPmf(IFileSystem &umd, const std::string &dir, int depth,
-			std::string *best, int *bestScore, int64_t *bestSize) {
-		if (depth > 6) return;
+			std::string *best, int *bestScore, int64_t *bestSize,
+			std::string *icon1 = nullptr) {
+		if (depth > 10) return;
 		for (const PSPFileInfo &info : umd.GetDirListing(dir)) {
 			std::string name = Upper(info.name);
 			std::string full = dir + info.name;
 			if (info.type == FILETYPE_DIRECTORY) {
 				if (name != "." && name != "..")
-					FindPmf(umd, full + "/", depth + 1, best, bestScore, bestSize);
+					FindPmf(umd, full + "/", depth + 1, best, bestScore, bestSize, icon1);
 			} else if (name.size() > 4 && name.compare(name.size() - 4, 4, ".PMF") == 0) {
 				int score = PmfScore(name);
+				if (name == "ICON1.PMF" && icon1 && icon1->empty()) *icon1 = full;
 				if (score > *bestScore || (score == *bestScore && score > 0 && info.size > *bestSize)) {
 					*best = full; *bestScore = score; *bestSize = info.size;
 				}
@@ -514,7 +521,14 @@ struct HomeVideo {
 			NOTICE_LOG(Log::System, "[HOME-VIDEO] game='%s' loader=%d blockDevice=%d bdError='%s'",
 				gamePath.ToVisualString().c_str(), loader ? 1 : 0, bd ? 1 : 0, bdError.c_str());
 			std::string pick; int pickScore = -1; int64_t pickSize = 0;
-			FindPmf(*umd, "/", 0, &pick, &pickScore, &pickSize);
+			std::string icon1;
+			FindPmf(*umd, "/", 0, &pick, &pickScore, &pickSize, &icon1);
+			// No big/named PMF (only a tiny generic clip): the
+			// animated ICON1 is the better background.
+			if (!icon1.empty() && pick != icon1 &&
+					(pick.empty() || (pickScore <= 10 && pickSize < 2 * 1024 * 1024))) {
+				pick = icon1; pickScore = 1;
+			}
 			NOTICE_LOG(Log::System, "[HOME-VIDEO] pick='%s' score=%d", pick.c_str(), pickScore);
 			if (pick.empty() || !Alive(gen)) { if (Alive(gen)) MarkFailed(); return; }
 			PSPFileInfo info = umd->GetFileInfo(pick);
