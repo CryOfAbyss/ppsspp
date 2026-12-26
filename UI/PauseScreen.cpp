@@ -614,10 +614,6 @@ void GamePauseScreen::CreateViews() {
 	root_ = new LinearLayout(ORIENT_VERTICAL);
 	ViewGroup *content = root_;
 	if (!portrait) {
-		TextView *jeda = root_->Add(new TextView(pa->T("Pause", "Jeda"), new LinearLayoutParams(Margins(20, 8, 0, 2))));
-		jeda->SetBig(true);
-		// thin divider line under header (preview v5)
-		root_->Add(new Spacer(2.0f));
 		content = root_->Add(new LinearLayout(ORIENT_HORIZONTAL, new LinearLayoutParams(FILL_PARENT, FILL_PARENT, 1.0f)));
 	}
 
