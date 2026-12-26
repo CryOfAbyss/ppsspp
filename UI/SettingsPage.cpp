@@ -470,10 +470,10 @@ void CreateSettingViews(const SettingsPage &page, UI::ViewGroup *parent, ScreenM
 		// Small font in a cellW-24 box: ~8dp/char measured on
 		// device (62 chars in ~525dp). Estimate conservatively
 		// (extra line for word wrap) - a little gap beats overlap.
-		int charsPerLine = std::max(20, (cellW - 24) / 8);
+		int charsPerLine = std::max(20, (cellW - 24) / 7);
 		int lines = (int)((hint.size() + charsPerLine - 1) / charsPerLine);
 		if ((int)hint.size() > charsPerLine) lines++;
-		return 8 + lines * 23 + 6;
+		return 8 + lines * 19 + 8;
 	};
 	std::vector<const SettingItem *> pair;
 	auto emitPair = [&]() {
@@ -483,7 +483,7 @@ void CreateSettingViews(const SettingsPage &page, UI::ViewGroup *parent, ScreenM
 			rowH = std::max(rowH, 112 + hintHeight(*item));
 			if (item->type == SettingType::Custom) rowH = std::max(rowH, 176);
 		}
-		UI::GridLayoutSettings gs(cellW, rowH, 14);
+		UI::GridLayoutSettings gs(cellW, rowH + 12, 18);
 		gs.fillCells = true;
 		gs.squeezeColumns = true;
 		UI::GridLayout *grid = parent->Add(new UI::GridLayoutList(gs, new UI::LayoutParams(UI::FILL_PARENT, UI::WRAP_CONTENT)));
@@ -500,7 +500,7 @@ void CreateSettingViews(const SettingsPage &page, UI::ViewGroup *parent, ScreenM
 				// natural ~64 and label overlapped value, run #96).
 				bool clickable = dynamic_cast<UI::Clickable *>(view) != nullptr;
 				int cardH = clickable ? 112 : UI::WRAP_CONTENT;
-				view->ReplaceLayoutParams(new UI::LinearLayoutParams(UI::FILL_PARENT, cardH, UI::Gravity::G_TOPLEFT, UI::Margins(0)));
+				view->ReplaceLayoutParams(new UI::LinearLayoutParams(UI::FILL_PARENT, cardH, UI::Gravity::G_TOPLEFT, UI::Margins(6, 6, 6, 0)));
 				if (UI::Clickable *clickableView = dynamic_cast<UI::Clickable *>(view)) {
 					clickableView->SetRoundCorners(RoundCorners::All);
 					clickableView->SetCardMode(true);
@@ -509,7 +509,7 @@ void CreateSettingViews(const SettingsPage &page, UI::ViewGroup *parent, ScreenM
 					UI::TextView *hint = cell->Add(new UI::TextView(item.hint.Translate(page.DefaultCat()), ALIGN_TOPLEFT | FLAG_WRAP_TEXT, true,
 						new UI::LinearLayoutParams(UI::FILL_PARENT, UI::WRAP_CONTENT, UI::Margins(18, 8, 6, 0))));
 					hint->SetTextColor(0xFFA8B3C7);
-					hint->SetTextSize(UI::TextSize::Small);
+					hint->SetTextSize(UI::TextSize::Tiny);
 				}
 			}
 			if (views) views->push_back(view);

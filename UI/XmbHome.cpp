@@ -35,6 +35,8 @@
 #include <atomic>
 #include <memory>
 #include <mutex>
+#include <condition_variable>
+#include <utility>
 #include <thread>
 
 #include "Common/Common.h"
@@ -385,64 +387,112 @@ namespace {
 struct HomeVideo {
 	std::thread worker;
 	std::atomic<bool> stop{false};
+	std::atomic<uint64_t> generation{0};
 	std::mutex mutex;
-	std::string gameKey;          // Path string currently loaded/loading.
-	std::vector<uint8_t> frame;   // Latest RGBA frame (UI copies under mutex).
+	std::condition_variable cv;
+	std::string gameKey;
+	Path pendingPath;
+	bool hasPending = false;
+	std::vector<uint8_t> frame;
 	int frameW = 0, frameH = 0;
 	uint64_t frameSeq = 0;
-	bool failed = false;          // No intro / decode failed: Waves stays.
+	bool failed = false;
+	// PMF bytes cache (last 3 games): swiping back is instant.
+	std::vector<std::pair<std::string, std::vector<uint8_t>>> cache;
 
+	HomeVideo() { worker = std::thread([this]() { WorkerLoop(); }); }
 	~HomeVideo() { Shutdown(); }
 	void Shutdown() {
-		stop = true;
+		stop = true; generation++;
+		cv.notify_all();
 		if (worker.joinable()) worker.join();
 	}
-	// Called on the UI thread when the selection changes.
-	void Request(const Path &gamePath) {
+	bool Alive(uint64_t gen) const { return !stop && generation.load() == gen; }
+	// UI thread: never joins/blocks. Latest selection wins; the
+	// worker abandons stale loads/decodes at the next checkpoint.
+	// Returns true when the selection changed (UI drops old texture).
+	bool Request(const Path &gamePath) {
 		std::string key = gamePath.ToString();
 		{
 			std::lock_guard<std::mutex> lock(mutex);
-			if (key == gameKey) return;
+			if (key == gameKey) return false;
 			gameKey = key;
+			pendingPath = gamePath;
+			hasPending = true;
 			frame.clear(); frameW = frameH = 0; failed = false;
 		}
-		stop = true;
-		if (worker.joinable()) worker.join();
-		stop = false;
-		if (!key.empty()) {
-			worker = std::thread([this, gamePath]() { Run(gamePath); });
+		generation++;
+		cv.notify_all();
+		return true;
+	}
+	void WorkerLoop() {
+		AndroidJNIThreadContext jniContext;
+		while (Alive(gen)) {
+			Path path; uint64_t gen;
+			{
+				std::unique_lock<std::mutex> lock(mutex);
+				cv.wait(lock, [&]() { return stop.load() || hasPending; });
+				if (stop) return;
+				// Short settle: fast swipes skip intermediate games,
+				// but 70ms never feels left behind.
+				uint64_t g0 = generation.load();
+				cv.wait_for(lock, std::chrono::milliseconds(70),
+					[&]() { return stop.load() || generation.load() != g0; });
+				if (stop) return;
+				path = pendingPath; hasPending = false;
+				gen = generation.load();
+			}
+			if (path.ToString().empty()) continue;
+			Run(path, gen);
 		}
 	}
 	static std::string Upper(std::string v) {
 		for (char &c : v) c = (char)std::toupper((unsigned char)c);
 		return v;
 	}
-	// Recursive PMF hunt inside the disc, INTRO first, then MENU.
-	static bool FindPmf(IFileSystem &umd, const std::string &dir, int depth,
-			std::string *intro, std::string *menu) {
-		if (depth > 4) return false;
+	// Broad PMF hunt: score every PMF in the disc. Intro-like
+	// names win, then menu/title/movie, else the largest PMF
+	// (many games name theirs e.g. OPENING.PMF / MOVIE01.PMF).
+	static int PmfScore(const std::string &name) {
+		if (name == "ICON1.PMF") return -1;
+		if (name.find("INTRO") != std::string::npos) return 100;
+		if (name.find("OPENING") != std::string::npos) return 95;
+		if (name.find("ATTRACT") != std::string::npos) return 90;
+		if (name.find("MENU") != std::string::npos) return 80;
+		if (name.find("TITLE") != std::string::npos) return 75;
+		if (name.find("DEMO") != std::string::npos) return 70;
+		if (name.find("MOVIE") != std::string::npos) return 60;
+		if (name.find("VIDEO") != std::string::npos) return 55;
+		if (name.rfind("OP", 0) == 0) return 50;
+		return 10;
+	}
+	static void FindPmf(IFileSystem &umd, const std::string &dir, int depth,
+			std::string *best, int *bestScore, int64_t *bestSize) {
+		if (depth > 6) return;
 		for (const PSPFileInfo &info : umd.GetDirListing(dir)) {
 			std::string name = Upper(info.name);
 			std::string full = dir + info.name;
 			if (info.type == FILETYPE_DIRECTORY) {
-				if (name != "." && name != "..") {
-					FindPmf(umd, full + "/", depth + 1, intro, menu);
+				if (name != "." && name != "..")
+					FindPmf(umd, full + "/", depth + 1, best, bestScore, bestSize);
+			} else if (name.size() > 4 && name.compare(name.size() - 4, 4, ".PMF") == 0) {
+				int score = PmfScore(name);
+				if (score > *bestScore || (score == *bestScore && score > 0 && info.size > *bestSize)) {
+					*best = full; *bestScore = score; *bestSize = info.size;
 				}
-			} else if (name.size() > 4 && name.compare(name.size() - 4, 4, ".PMF") == 0 &&
-					name != "ICON1.PMF") {
-				if (name.rfind("INTRO", 0) == 0 && intro->empty()) *intro = full;
-				else if (name.rfind("MENU", 0) == 0 && menu->empty()) *menu = full;
 			}
-			if (!intro->empty()) return true;
 		}
-		return !intro->empty();
 	}
-	void Run(Path gamePath) {
+	void Run(Path gamePath, uint64_t gen) {
 		// The ISO usually lives behind a SAF content:// URI: opening
 		// it bottoms out in JNI, which asserts (FC) on a thread that
 		// was never attached. Attach for the whole worker lifetime.
-		AndroidJNIThreadContext jniContext;
 		std::vector<uint8_t> data;
+		{
+			std::lock_guard<std::mutex> lock(mutex);
+			for (auto &kv : cache) if (kv.first == gamePath.ToString()) data = kv.second;
+		}
+		if (data.empty()) {
 		{
 			// ISO/CSO games must go through ISOFileSystem over a
 			// BlockDevice (the stock GameInfoCache pattern).
@@ -463,16 +513,10 @@ struct HomeVideo {
 			}
 			NOTICE_LOG(Log::System, "[HOME-VIDEO] game='%s' loader=%d blockDevice=%d bdError='%s'",
 				gamePath.ToVisualString().c_str(), loader ? 1 : 0, bd ? 1 : 0, bdError.c_str());
-			std::string intro, menu;
-			FindPmf(*umd, "/PSP_GAME/", 0, &intro, &menu);
-			if (intro.empty() && menu.empty()) {
-				// Some discs keep videos outside PSP_GAME.
-				FindPmf(*umd, "/", 0, &intro, &menu);
-			}
-			std::string pick = !intro.empty() ? intro : menu;
-			NOTICE_LOG(Log::System, "[HOME-VIDEO] intro='%s' menu='%s' pick='%s'",
-				intro.c_str(), menu.c_str(), pick.c_str());
-			if (pick.empty() || stop) { MarkFailed(); return; }
+			std::string pick; int pickScore = -1; int64_t pickSize = 0;
+			FindPmf(*umd, "/", 0, &pick, &pickScore, &pickSize);
+			NOTICE_LOG(Log::System, "[HOME-VIDEO] pick='%s' score=%d", pick.c_str(), pickScore);
+			if (pick.empty() || !Alive(gen)) { if (Alive(gen)) MarkFailed(); return; }
 			PSPFileInfo info = umd->GetFileInfo(pick);
 			NOTICE_LOG(Log::System, "[HOME-VIDEO] pick exists=%d size=%lld",
 				info.exists ? 1 : 0, (long long)info.size);
@@ -481,7 +525,7 @@ struct HomeVideo {
 			if (handle < 0) { MarkFailed(); return; }
 			data.resize((size_t)info.size);
 			size_t got = 0;
-			while (got < data.size() && !stop) {
+			while (got < data.size() && Alive(gen)) {
 				size_t chunk = umd->ReadFile(handle, data.data() + got, (s64)(data.size() - got));
 				if (chunk == 0) break;
 				got += chunk;
@@ -492,6 +536,15 @@ struct HomeVideo {
 				got, (long long)info.size, got >= 4 ? (const char *)data.data() : "????");
 			if (got < 2048 || std::memcmp(data.data(), "PSMF", 4) != 0) { MarkFailed(); return; }
 		}
+			if (!data.empty()) {
+				std::lock_guard<std::mutex> lock(mutex);
+				cache.erase(std::remove_if(cache.begin(), cache.end(),
+					[&](const std::pair<std::string, std::vector<uint8_t>> &kv) { return kv.first == gamePath.ToString(); }), cache.end());
+				cache.push_back({gamePath.ToString(), data});
+				while (cache.size() > 3) cache.erase(cache.begin());
+			}
+		}
+		if (!Alive(gen)) return;
 		// Decode loop with restart-on-end (looping background).
 		// Direct ffmpeg over the in-memory stream (skipping the
 		// 2048-byte PSMF header, offset at +8): MediaEngine's
@@ -514,7 +567,7 @@ struct HomeVideo {
 			int off = (int)((data[8] << 24) | (data[9] << 16) | (data[10] << 8) | data[11]);
 			if (off >= 0 && off < (int)data.size()) header = off;
 		}
-		while (!stop) {
+		while (Alive(gen)) {
 			bool anyFrame = false;
 			struct MemIO { const uint8_t *data; size_t size; size_t pos; };
 			MemIO mem{data.data() + header, data.size() - header, 0};
@@ -602,10 +655,17 @@ struct HomeVideo {
 						bestPts * av_q2d(fmt->streams[vstream]->time_base);
 					if (pts >= 0) {
 						if (firstPts < 0) { firstPts = pts; start = time_now_d(); }
+						// Real PTS pacing: sleep the FULL wait (the
+						// old 50ms cap published frames early and
+						// the video ran sped up), in small chunks
+						// so a selection change cancels instantly.
 						double wait = start + (pts - firstPts) - time_now_d();
-						if (wait > 0.001 && !stop)
-							std::this_thread::sleep_for(std::chrono::duration<double>(std::min(wait, 0.05)));
+						while (wait > 0.001 && Alive(gen)) {
+							std::this_thread::sleep_for(std::chrono::duration<double>(std::min(wait, 0.01)));
+							wait = start + (pts - firstPts) - time_now_d();
+						}
 					}
+					if (!Alive(gen)) return;
 					{
 						std::lock_guard<std::mutex> lock(mutex);
 						this->frame.assign(rgbBuf.begin(), rgbBuf.end());
@@ -613,7 +673,7 @@ struct HomeVideo {
 					}
 				};
 				bool eof = false;
-				while (!stop && !eof) {
+				while (Alive(gen) && !eof) {
 					int rr = av_read_frame(fmt, pkt);
 					if (rr < 0) {
 						eof = true;
@@ -630,7 +690,7 @@ struct HomeVideo {
 							got = 0;
 							avcodec_decode_video2(codec, frame, &got, &empty);
 							if (got) processFrame();
-						} while (got && !stop);
+						} while (got && Alive(gen));
 #endif
 						break;
 					}
@@ -640,11 +700,11 @@ struct HomeVideo {
 					av_packet_unref(pkt);
 					while (avcodec_receive_frame(codec, frame) == 0) {
 						processFrame();
-						if (stop) break;
+						if (!Alive(gen)) break;
 					}
 #else
 					AVPacket tmp = *pkt;
-					while (tmp.size > 0 && !stop) {
+					while (tmp.size > 0 && Alive(gen)) {
 						int got = 0;
 						int consumed = avcodec_decode_video2(codec, frame, &got, &tmp);
 						if (consumed < 0) break;
@@ -1809,7 +1869,7 @@ void XmbView::DrawPic1Background(UIContext &dc, double now) {
 	}
 	if (!homeVideo_) homeVideo_ = new HomeVideo();
 	HomeVideo *video = (HomeVideo *)homeVideo_;
-	video->Request(desired);
+	if (video->Request(desired)) videoTexSeq_ = 0;  // drop previous game's frame at once
 	std::vector<uint8_t> frame;
 	int fw = 0, fh = 0;
 	uint64_t seq = 0;
