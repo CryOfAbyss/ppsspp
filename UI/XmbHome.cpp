@@ -70,6 +70,7 @@ constexpr float kCoverH = 67.0f;
 constexpr float kTextRowH = 56.0f;  // Pengaturan pages list pitch (single-line text rows).
 constexpr float kListRaise = 28.0f;  // How far the lists followed the bar up to the header line (user: "sedikit").
 constexpr uint32_t kAccentColor = 0xFFE3B48F;  // Spec accent #8FB4E3 (ABGR storage), selected category icons.
+constexpr uint32_t kIceColor = 0xFFFCD37D;  // Ice blue #7DD3FC (ABGR storage), Lucide category/exit accent.
 // The fork's own release version, shown on the Tentang "Versi" row.
 // Keep in sync with versionName in android/build.gradle.kts - bump
 // both together (one line each) per release.
@@ -262,6 +263,10 @@ XmbView::XmbView(XmbHomeState *state, XmbHomeCallbacks callbacks, ScreenManager 
 		{ "Audio", I18NCat::AUDIO, RowIcon::Speaker, [](SettingsPage *p) { BuildAudioSettings(p); } },
 		{ "Controls", I18NCat::CONTROLS, RowIcon::Gamepad, [](SettingsPage *p) { BuildControlsSettings(p); } },
 		{ "System", I18NCat::SYSTEM, RowIcon::Chip, [this](SettingsPage *p) { BuildSystemSettings(p, &systemState_); } },
+		// PPSSPP Classic fork: General (Umum) in the pages list too - it
+		// holds User interface > UI background animation (Animasi latar
+		// belakang UI), which was unreachable from the XMB before.
+		{ "General", I18NCat::SYSTEM, RowIcon::Home, [this](SettingsPage *p) { BuildGeneralSettings(p, &systemState_); } },
 		{ "Language", I18NCat::SYSTEM, RowIcon::Globe, [](SettingsPage *p) { BuildLanguageSettings(p); } },
 		{ "Networking", I18NCat::NETWORKING, RowIcon::Wifi, [](SettingsPage *p) { BuildNetworkingSettings(p); } },
 		{ "Multiplayer Setup", I18NCat::NETWORKING, RowIcon::Multiplayer, [](SettingsPage *p) { BuildMultiplayerSettings(p); } },
@@ -696,6 +701,14 @@ void XmbView::SetCategory(int category) {
 		drillAnimFrom_ = drillAnimTo_ = 0.0f;
 		drillAnimStart_ = 0.0;
 	}
+	if (category != (int)XmbCategory::Recent) {
+		// PIC1 is Terbaru-only: clear its state outright on leaving,
+		// no blur-out tail that can linger over Game/Pengaturan
+		// (device report: bright PIC1 stuck across categories).
+		pic1BgPath_.clear();
+		pic1BgFrom_ = pic1BgTo_ = 0.0f;
+		pic1BgAnimStart_ = 0.0;
+	}
 	suppressFollow_[category] = false;
 	state_->category = category;
 	rowsDirty_ = true;
@@ -992,8 +1005,8 @@ void XmbView::RebuildSearchResults() {
 	}
 
 	// The searchable set: the same stock page builders the settings
-	// screen's tabs use - the XMB's seven pages, plus General and
-	// Tools, which have no row in the XMB's pages list and used to be
+	// screen's tabs use - the XMB's pages, plus Tools, which has no
+	// row in the XMB's pages list and used to be
 	// reachable only through the full settings screen Cari must no
 	// longer open. VR is skipped, like the stock screen skips it on
 	// non-VR devices.
@@ -1005,7 +1018,6 @@ void XmbView::RebuildSearchResults() {
 	for (const SettingsPageDef &def : pageDefs_) {
 		defs.push_back(SearchPageDef{ def.pageCat, def.build });
 	}
-	defs.push_back(SearchPageDef{ I18NCat::SYSTEM, [this](SettingsPage *p) { BuildGeneralSettings(p, &systemState_); } });
 	defs.push_back(SearchPageDef{ I18NCat::MAINSETTINGS, [](SettingsPage *p) { BuildToolsSettings(p); } });
 
 	struct Match {
@@ -1015,41 +1027,48 @@ void XmbView::RebuildSearchResults() {
 		I18NCat pageCat = I18NCat::NONE;
 	};
 	std::vector<Match> matches;
-	for (const SearchPageDef &def : defs) {
-		SettingsPage model(def.cat, this);
-		def.build(&model);
-		// A matching section header shows its whole section, like
-		// the stock search.
+	// Recurse into Link subpages (depth-limited): rows like UI
+	// background animation live under General > User interface, and
+	// a top-level-only scan never found them ("animasi"/"latar"
+	// returned nothing on device).
+	std::function<void(SettingsPage &, I18NCat, int)> collect = [&](SettingsPage &model, I18NCat cat, int depth) {
 		bool sectionMatches = false;
 		for (const SettingItem &item : model.Items()) {
 			if (item.type == SettingType::Header) {
-				sectionMatches = SearchTextMatches(item.text, def.cat, query);
+				sectionMatches = SearchTextMatches(item.text, cat, query);
 				continue;
 			}
 			if (item.type == SettingType::Description || !item.visible) {
 				continue;
 			}
-			// RestoreDefaults is left out: its click handler restores
-			// the whole page it was collected from, which a lone
-			// result row cannot honestly promise.
 			if (item.restoresDefaults) {
 				continue;
 			}
-			bool isMatch = sectionMatches || SearchTextMatches(item.text, def.cat, query) ||
-				(!item.hint.empty() && SearchTextMatches(item.hint, def.cat, query));
+			if (item.linkBuild && depth < 2) {
+				SettingsPage sub(item.linkCat != I18NCat::NONE ? item.linkCat : cat, this);
+				item.linkBuild(&sub);
+				collect(sub, item.linkCat != I18NCat::NONE ? item.linkCat : cat, depth + 1);
+			}
+			bool isMatch = sectionMatches || SearchTextMatches(item.text, cat, query) ||
+				(!item.hint.empty() && SearchTextMatches(item.hint, cat, query));
 			if (!isMatch) {
 				continue;
 			}
 			Match match;
-			match.name = !item.searchLabel.empty() ? item.searchLabel : std::string(item.text.Translate(def.cat));
+			match.name = !item.searchLabel.empty() ? item.searchLabel : std::string(item.text.Translate(cat));
 			if (match.name.empty()) {
 				continue;
 			}
 			match.prefix = startsWithNoCase(match.name, query) || startsWithNoCase(item.text.English(), query);
 			match.item = item;
-			match.pageCat = def.cat;
+			match.pageCat = cat;
 			matches.push_back(std::move(match));
 		}
+	};
+	for (const SearchPageDef &def : defs) {
+		SettingsPage model(def.cat, this);
+		def.build(&model);
+		collect(model, def.cat, 0);
 	}
 
 	// Prefix matches first ("sesuai huruf pertama dulu"), then the
@@ -1420,6 +1439,15 @@ void XmbView::SetPic1BgTarget(float to, double now) {
 // shows again whenever no PIC1 is on screen: another category, no
 // game selected, a game without a PIC1, or one still loading.
 void XmbView::DrawPic1Background(UIContext &dc, double now) {
+	if (state_->category != (int)XmbCategory::Recent) {
+		// Hard gate, every frame: outside Terbaru the PIC1 state is
+		// reset and nothing is drawn, whatever a transition left
+		// behind. The stock Waves background shows instead.
+		pic1BgPath_.clear();
+		pic1BgFrom_ = pic1BgTo_ = 0.0f;
+		pic1BgAnimStart_ = 0.0;
+		return;
+	}
 	// What should be on screen: the selected game of Terbaru, and
 	// nothing in any other category.
 	Path desired;
@@ -1594,7 +1622,18 @@ void XmbView::DrawCategoryBar(UIContext &dc, double now) {
 		uint32_t color = BlendColor(theme.itemStyle.fgColor, theme.infoStyle.fgColor, dist * 0.85f);
 		// Icons sit in the spec accent when selected, dimming toward
 		// muted with distance; labels keep the off-white -> muted ramp.
-		uint32_t iconColor = BlendColor(kAccentColor, theme.infoStyle.fgColor, dist * 0.85f);
+		uint32_t iconColor = BlendColor(kIceColor, theme.infoStyle.fgColor, dist * 0.85f);
+		if (dist < 0.5f) {
+			// Active category card (approved preview): rounded
+			// outline in ice blue over a translucent navy fill,
+			// around icon + label. Fades with the slide distance.
+			float cardW = 150.0f, cardH = 104.0f;
+			uint32_t fill = ScaleAlpha(0xFF4A2916, 0.85f * (1.0f - dist * 2.0f));
+			uint32_t outline = ScaleAlpha(kIceColor, 1.0f - dist * 2.0f);
+			dc.Draw()->DrawRoundRect(Bounds(cx - cardW * 0.5f, cy - 44.0f, cardW, cardH), 18.0f, fill, RoundRectStyle::Filled);
+			dc.Draw()->DrawRoundRect(Bounds(cx - cardW * 0.5f, cy - 44.0f, cardW, cardH), 18.0f, outline, RoundRectStyle::OutlineMedium);
+			color = BlendColor(kIceColor, color, dist * 2.0f);
+		}
 		DrawCategoryIcon(dc, i, cx, cy, scale, iconColor);
 		const FontStyle *style = UI::GetTextStyle(dc, dist < 0.5f ? UI::TextSize::Normal : UI::TextSize::Small);
 		float labelY = cy + 30.0f * scale + 14.0f;
@@ -2084,75 +2123,94 @@ void XmbView::DrawExitDoor(UIContext &dc) {
 	// (REQ 11): drawn dimmed so the state is visible. At the top
 	// level - any category list, the pages list included - it is
 	// fully lit and one tap quits, as before.
-	uint32_t color = IsDrilled() ? ScaleAlpha(theme.infoStyle.fgColor, 0.5f) : theme.itemStyle.fgColor;
+	bool dimmed = IsDrilled();
+	uint32_t bracket = dimmed ? ScaleAlpha(theme.infoStyle.fgColor, 0.5f) : theme.infoStyle.fgColor;
+	uint32_t arrow = dimmed ? ScaleAlpha(kIceColor, 0.5f) : kIceColor;
 	float cx = bounds_.x2() - 44.0f;
 	float cy = bounds_.y2() - 46.0f;
-	// Door: an outlined rectangle, arrow pointing out through its right.
-	dc.Draw()->DrawRoundRect(Bounds(cx - 15.0f, cy - 17.0f, 24.0f, 34.0f), 2.0f, color, RoundRectStyle::OutlineMedium);
-	dc.Draw()->DrawImageStretch(ImageID("I_SOLIDWHITE"), Bounds(cx - 4.0f, cy - 2.5f, 22.0f, 5.0f), color);
-	// Arrow head: a chevron at the shaft's end.
-	DrawThickLine(dc, cx + 10.0f, cy - 8.0f, cx + 19.0f, cy, 2.6f, color);
-	DrawThickLine(dc, cx + 19.0f, cy, cx + 10.0f, cy + 8.0f, 2.6f, color);
+	// Lucide log-out: silver door bracket on the left, ice-blue
+	// arrow leaving through its opening to the right.
+	DrawThickLine(dc, cx + 6.0f, cy - 17.0f, cx - 15.0f, cy - 17.0f, 1.7f, bracket);
+	DrawThickLine(dc, cx - 15.0f, cy - 17.0f, cx - 15.0f, cy + 17.0f, 1.7f, bracket);
+	DrawThickLine(dc, cx - 15.0f, cy + 17.0f, cx + 6.0f, cy + 17.0f, 1.7f, bracket);
+	DrawThickLine(dc, cx - 6.0f, cy, cx + 19.0f, cy, 2.0f, arrow);
+	DrawThickLine(dc, cx + 10.0f, cy - 9.0f, cx + 19.0f, cy, 2.0f, arrow);
+	DrawThickLine(dc, cx + 19.0f, cy, cx + 10.0f, cy + 9.0f, 2.0f, arrow);
 }
 
 void XmbView::DrawCategoryIcon(UIContext &dc, int category, float cx, float cy, float scale, uint32_t color) {
 	auto *draw = dc.Draw();
 	float s = 30.0f * scale;  // half-extent of the glyph box
+	float lw = 1.9f * scale;  // Lucide outline stroke (half-thickness)
+	auto line = [&](float x1, float y1, float x2, float y2) {
+		DrawThickLine(dc, cx + x1, cy + y1, cx + x2, cy + y2, lw, color);
+	};
+	auto ring = [&](float r) {
+		draw->DrawRoundRect(Bounds(cx - r, cy - r, r * 2.0f, r * 2.0f), r, color, RoundRectStyle::OutlineMedium);
+	};
+	auto dot = [&](float x, float y, float r) {
+		draw->DrawRoundRect(Bounds(cx + x - r, cy + y - r, r * 2.0f, r * 2.0f), r, color, RoundRectStyle::Filled);
+	};
+	// Lucide professional outline set, drawn procedurally:
+	// history / gamepad-2 / folder / settings / info.
 	switch ((XmbCategory)category) {
 	case XmbCategory::Recent: {
-		// Clock: ring + two hands.
-		float r = s * 0.78f;
-		draw->DrawRoundRect(Bounds(cx - r, cy - r, r * 2.0f, r * 2.0f), r, color, RoundRectStyle::OutlineMedium);
-		draw->DrawImageStretch(ImageID("I_SOLIDWHITE"), Bounds(cx - 1.6f, cy - r * 0.55f, 3.2f, r * 0.55f), color);
-		// Second hand as a thin horizontal bar rotated by using a wide rect.
-		draw->DrawImageStretch(ImageID("I_SOLIDWHITE"), Bounds(cx, cy - 1.6f, r * 0.45f, 3.2f), color);
+		// history: open arc + arrowhead top-left + clock hands.
+		float r = s * 0.80f;
+		for (int k = 0; k < 28; k++) {
+			float a0 = 2.35f + (float)k / 28.0f * 5.05f;
+			float a1 = 2.35f + (float)(k + 1) / 28.0f * 5.05f;
+			line(std::cos(a0) * r, std::sin(a0) * r, std::cos(a1) * r, std::sin(a1) * r);
+		}
+		line(-r * 1.02f, -r * 0.72f, -r * 1.02f, -r * 1.18f);
+		line(-r * 1.02f, -r * 1.18f, -r * 0.56f, -r * 1.18f);
+		line(0.0f, 0.0f, 0.0f, -r * 0.55f);
+		line(0.0f, 0.0f, r * 0.42f, r * 0.18f);
 		break;
 	}
 	case XmbCategory::Games: {
-		// Gamepad: rounded outline, D-pad cross on the left, two buttons right.
-		draw->DrawRoundRect(Bounds(cx - s, cy - s * 0.62f, s * 2.0f, s * 1.24f), s * 0.5f, color, RoundRectStyle::OutlineMedium);
-		draw->DrawImageStretch(ImageID("I_SOLIDWHITE"), Bounds(cx - s * 0.66f, cy - 2.4f, s * 0.44f, 4.8f), color);
-		draw->DrawImageStretch(ImageID("I_SOLIDWHITE"), Bounds(cx - s * 0.55f, cy - s * 0.20f, 4.8f, s * 0.40f), color);
-		draw->DrawRoundRect(Bounds(cx + s * 0.38f, cy - s * 0.36f, 9.0f, 9.0f), 4.5f, color, RoundRectStyle::Filled);
-		draw->DrawRoundRect(Bounds(cx + s * 0.60f, cy - s * 0.08f, 9.0f, 9.0f), 4.5f, color, RoundRectStyle::Filled);
+		// gamepad-2: pill body, D-pad plus left, three buttons right.
+		draw->DrawRoundRect(Bounds(cx - s * 1.05f, cy - s * 0.55f, s * 2.10f, s * 1.10f), s * 0.55f, color, RoundRectStyle::OutlineMedium);
+		line(-s * 0.72f, 0.0f, -s * 0.34f, 0.0f);
+		line(-s * 0.53f, -s * 0.19f, -s * 0.53f, s * 0.19f);
+		dot(s * 0.52f, -s * 0.22f, 3.4f * scale);
+		dot(s * 0.76f, s * 0.02f, 3.4f * scale);
+		dot(s * 0.28f, s * 0.02f, 3.4f * scale);
 		break;
 	}
 	case XmbCategory::Browse: {
-		// Folder: tab + outlined body.
-		draw->DrawImageStretch(ImageID("I_SOLIDWHITE"), Bounds(cx - s * 0.95f, cy - s * 0.80f, s * 0.80f, s * 0.26f), color);
-		draw->DrawRoundRect(Bounds(cx - s * 0.95f, cy - s * 0.56f, s * 1.90f, s * 1.16f), 4.0f, color, RoundRectStyle::OutlineMedium);
+		// folder: tabbed outline.
+		line(-s * 0.95f, s * 0.62f, -s * 0.95f, -s * 0.55f);
+		line(-s * 0.95f, -s * 0.55f, -s * 0.28f, -s * 0.55f);
+		line(-s * 0.28f, -s * 0.55f, -s * 0.02f, -s * 0.28f);
+		line(-s * 0.02f, -s * 0.28f, s * 0.95f, -s * 0.28f);
+		line(s * 0.95f, -s * 0.28f, s * 0.95f, s * 0.62f);
+		line(s * 0.95f, s * 0.62f, -s * 0.95f, s * 0.62f);
 		break;
 	}
 	case XmbCategory::Settings: {
-		// Gear: thick ring + 8 teeth (short bars at 45-degree steps) + hub.
-		float r = s * 0.52f;
-		draw->DrawRoundRect(Bounds(cx - r, cy - r, r * 2.0f, r * 2.0f), r, color, RoundRectStyle::OutlineThick);
-		for (int k = 0; k < 8; k++) {
-			float ang = (float)k * 0.7853981f;
-			float ca = std::cos(ang), sa = std::sin(ang);
-			float mx = cx + ca * s * 0.80f, my = cy + sa * s * 0.80f;
-			float half = s * 0.13f;
-			// Axis-aligned approximation: teeth on the axes are bars,
-			// diagonal teeth are small squares. Reads as a gear at UI size.
-			if (k % 2 == 0) {
-				if (std::fabs(ca) > 0.5f) {
-					draw->DrawImageStretch(ImageID("I_SOLIDWHITE"), Bounds(mx - s * 0.17f, my - half * 0.6f, s * 0.34f, half * 1.2f), color);
-				} else {
-					draw->DrawImageStretch(ImageID("I_SOLIDWHITE"), Bounds(mx - half * 0.6f, my - s * 0.17f, half * 1.2f, s * 0.34f), color);
-				}
-			} else {
-				draw->DrawRoundRect(Bounds(mx - half, my - half, half * 2.0f, half * 2.0f), half * 0.4f, color, RoundRectStyle::Filled);
+		// settings: 8-tooth gear outline + hub ring.
+		float rOut = s * 0.88f, rIn = s * 0.70f;
+		float prevX = 0.0f, prevY = 0.0f;
+		for (int k = 0; k <= 32; k++) {
+			float ang = (float)(k % 32) / 32.0f * 6.2831853f;
+			float rr = (k % 4 == 1 || k % 4 == 2) ? rOut : rIn;
+			float x = std::cos(ang) * rr, y = std::sin(ang) * rr;
+			if (k > 0) {
+				line(prevX, prevY, x, y);
 			}
+			prevX = x;
+			prevY = y;
 		}
-		draw->DrawRoundRect(Bounds(cx - s * 0.16f, cy - s * 0.16f, s * 0.32f, s * 0.32f), s * 0.16f, color, RoundRectStyle::Filled);
+		ring(s * 0.34f);
 		break;
 	}
 	case XmbCategory::About: {
-		// Info: ring + dot + bar (same glyph as the row badges, bigger).
-		float r = s * 0.78f;
-		draw->DrawRoundRect(Bounds(cx - r, cy - r, r * 2.0f, r * 2.0f), r, color, RoundRectStyle::OutlineMedium);
-		draw->DrawRoundRect(Bounds(cx - 3.0f, cy - r * 0.52f, 6.0f, 6.0f), 3.0f, color, RoundRectStyle::Filled);
-		draw->DrawImageStretch(ImageID("I_SOLIDWHITE"), Bounds(cx - 2.2f, cy - r * 0.14f, 4.4f, r * 0.55f), color);
+		// info: ring + dot + stem.
+		float r = s * 0.80f;
+		ring(r);
+		dot(0.0f, -r * 0.42f, 3.2f * scale);
+		line(0.0f, -r * 0.10f, 0.0f, r * 0.48f);
 		break;
 	}
 	}
