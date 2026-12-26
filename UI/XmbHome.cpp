@@ -427,7 +427,7 @@ struct HomeVideo {
 	}
 	void WorkerLoop() {
 		AndroidJNIThreadContext jniContext;
-		while (Alive(gen)) {
+		while (!stop) {
 			Path path; uint64_t gen;
 			{
 				std::unique_lock<std::mutex> lock(mutex);
@@ -597,7 +597,7 @@ struct HomeVideo {
 			if (openRes != 0) {
 				NOTICE_LOG(Log::System, "[HOME-VIDEO] avformat_open_input failed %d, Waves fallback", openRes);
 				if (io) { av_freep(&io->buffer); av_freep(&io); }
-				MarkFailed(); return;
+				if (Alive(gen)) MarkFailed(); return;
 			}
 			AVCodecContext *codec = nullptr;
 			SwsContext *sws = nullptr;
@@ -725,7 +725,7 @@ struct HomeVideo {
 			if (codec && codecOwned) avcodec_free_context(&codec);
 			avformat_close_input(&fmt);
 			if (io) { av_freep(&io->buffer); av_freep(&io); }
-			if (!anyFrame) { MarkFailed(); return; }
+			if (!anyFrame) { if (Alive(gen)) MarkFailed(); return; }
 			// Loop: replay from the top.
 		}
 	}
