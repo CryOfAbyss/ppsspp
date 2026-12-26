@@ -292,7 +292,7 @@ private:
 // Preview v5 menu panel: translucent navy rounded panel.
 class PausePanelLayout : public UI::LinearLayout {
 public:
-	PausePanelLayout(UI::Orientation orient, UI::LayoutParams *lp) : UI::LinearLayout(orient, lp) {}
+	PausePanelLayout(Orientation orient, UI::LayoutParams *lp) : UI::LinearLayout(orient, lp) {}
 	void Draw(UIContext &dc) override {
 		Bounds b = GetBounds();
 		dc.Draw()->DrawRoundRect(b, 18.0f, 0xB02E1A0E, RoundRectStyle::Filled);
