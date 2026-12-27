@@ -725,20 +725,18 @@ JU2Button *JU2OverlayView::AddButton(UI::AnchorLayout *group, JU2LayoutGroup lay
 	}
 	float defaultCx = def.x, defaultCy = def.y;
 	JU2DefaultCenter(layoutGroup, def, xres_, yres_, defaultCx, defaultCy);
-	// PPSSPP Classic fork: gear/UI defaults are unified across RACE and
-	// MENU (centre / centre+64dp, y=36) so switching layouts never
-	// shows the UI button doubled or overlapping the gear. A stored
-	// override still sitting at the old fraction default snaps to the
-	// unified spot; a deliberately moved button keeps its place.
-	const bool snapToDefault = hasOverride && (def.role == JU2Role::FastForward || !std::strcmp(def.key, "JU2 start") || !std::strcmp(def.key, "JU2 menu start") || ((def.role == JU2Role::Gear || def.role == JU2Role::LayoutToggle) && std::abs(ov.x - def.x) < 0.03f && std::abs(ov.y - def.y) < 0.03f));
-	const float cx = (hasOverride && !snapToDefault) ? ov.x : defaultCx;
-	const float cy = (hasOverride && !snapToDefault) ? ov.y : defaultCy;
+	// PPSSPP Classic fork: a stored override always wins now that
+	// the Layout 2 editor can move/resize every racing button
+	// (including gear/UI/fast-forward/start); the old snap-to-default
+	// migration would silently undo those editor moves in-game.
+	const float cx = hasOverride ? ov.x : defaultCx;
+	const float cy = hasOverride ? ov.y : defaultCy;
 
 	// Mirrors the buttonLayoutParams lambda in GamepadEmuView's ctor:
 	// positions are fractions of the layout size, centered on the point.
 	auto *params = new AnchorLayoutParams(cx * xres_, cy * yres_, NONE, NONE, Centering::Both);
 	auto *button = CreateJU2Button(def, controlMapper_, params);
-	if (hasOverride && !snapToDefault) {
+	if (hasOverride) {
 		button->SetSizeScale(ov.scale);
 	}
 

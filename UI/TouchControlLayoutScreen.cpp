@@ -16,6 +16,8 @@
 // https://github.com/hrydgard/ppsspp and http://www.ppsspp.org/.
 
 #include <algorithm>
+#include <deque>
+#include <functional>
 #include <memory>
 #include <vector>
 
@@ -37,6 +39,9 @@
 #include "GPU/Common/PresentationCommon.h"
 #include "UI/GamepadEmu.h"
 #include "UI/GOWOverlay.h"  // IsGodOfWarGame()
+#include "UI/MCLAOverlay.h"  // IsMCLARemixGame() + racing Layout 2 editor
+#include "UI/JU2Overlay.h"  // IsJuiced2Game()
+#include "UI/JEOverlay.h"  // IsJuicedEliminatorGame()
 #include "UI/TouchControlLayoutScreen.h"
 #include "UI/TouchControlVisibilityScreen.h"
 
@@ -50,6 +55,18 @@ static bool IsFFType0GameForEditor() {
 	if (!g_paramSFO.IsValid()) return false;
 	const std::string id = g_paramSFO.GetValueString("DISC_ID");
 	return id == "NPJH50443" || id == "NPJH50444" || id == "ULJM05900" || id == "ULJM05901";
+}
+
+// PPSSPP Classic fork: which racing special UI (if any) the booted
+// game uses as its Layout 2 pad. 0 = none, 1 = MCLA, 2 = Juiced 2,
+// 3 = Juiced Eliminator. Same detection as EmuScreen's pad choice,
+// so the editor previews exactly the pad the game will show (on
+// 32-bit ARM MCLA detection is off in-game and here alike).
+static int RacingGameKind() {
+	if (IsMCLARemixGame()) return 1;
+	if (IsJuiced2Game()) return 2;
+	if (IsJuicedEliminatorGame()) return 3;
+	return 0;
 }
 
 static u32 GetButtonColor() {
@@ -173,6 +190,58 @@ public:
 
 private:
 	ConfigTouchPos &target_;
+};
+
+// PPSSPP Classic fork: one racing Layout 2 button (MCLA / Juiced 2 /
+// Juiced Eliminator) as an editor control. It wraps the game's real
+// overlay button in edit mode, so the preview is drawn by the exact
+// same code and art as in-game; this wrapper only adds the editor's
+// drag/resize machinery (via DragDropButton) and writes the result
+// back to the overlay's own layout store on SavePosition, which is
+// what the in-game overlay reads. The scratch ConfigTouchPos carries
+// centre fractions + size scale, seeded from the stored override or
+// the def-table default, so merely opening the editor stores nothing.
+template<typename Button>
+class RacingDragDropButton : public DragDropButton {
+public:
+	RacingDragDropButton(ConfigTouchPos &scratch, const char *key, const Bounds &screenBounds,
+			Button *button, float defW, float defH,
+			std::function<void(float, float, float)> save)
+		: DragDropButton(scratch, key, ImageID::invalid(), ImageID::invalid(), screenBounds),
+			button_(button), defW_(defW), defH_(defH), save_(std::move(save)) {
+		button_->SetEditMode(true);
+	}
+	~RacingDragDropButton() override {
+		delete button_;
+	}
+
+	void GetContentDimensions(const UIContext &dc, float &w, float &h) const override {
+		(void)dc;
+		w = defW_ * theScale_;
+		h = defH_ * theScale_;
+	}
+
+	void Draw(UIContext &dc) override {
+		// Same rendering scale-down as the other editor buttons: the
+		// preview area is the screen shrunk by layoutAreaScale, so
+		// the button is drawn that much smaller around its centre.
+		const float w = defW_ * theScale_ * layoutAreaScale;
+		const float h = defH_ * theScale_ * layoutAreaScale;
+		button_->SetSizeScale(theScale_ * layoutAreaScale);
+		button_->SetBounds(Bounds(bounds_.centerX() - w * 0.5f, bounds_.centerY() - h * 0.5f, w, h));
+		button_->Draw(dc);
+	}
+
+	void SavePosition() override {
+		DragDropButton::SavePosition();
+		save_(x_, y_, theScale_);
+	}
+
+private:
+	Button *button_;
+	float defW_;
+	float defH_;
+	std::function<void(float, float, float)> save_;
 };
 
 class PSPActionButtons : public DragDropButton {
@@ -416,8 +485,8 @@ static TouchControlConfig &TouchConfigForSlot(int slot, DeviceOrientation orient
 
 class ControlLayoutView : public UI::AnchorLayout {
 public:
-	ControlLayoutView(DeviceOrientation orientation, int layoutSlot, UI::LayoutParams *layoutParams)
-		: UI::AnchorLayout(layoutParams), deviceOrientation_(orientation), layoutSlot_(layoutSlot) {
+	ControlLayoutView(DeviceOrientation orientation, int layoutSlot, UI::LayoutParams *layoutParams, int racingGroup = 0)
+		: UI::AnchorLayout(layoutParams), deviceOrientation_(orientation), layoutSlot_(layoutSlot), racingGroup_(racingGroup) {
 		SetClip(true);
 	}
 
@@ -481,6 +550,65 @@ private:
 
 	DeviceOrientation deviceOrientation_;
 	int layoutSlot_;
+	// PPSSPP Classic fork: racing Layout 2 editor - which overlay
+	// button group is being edited (0 = Race, 1 = Menu).
+	int racingGroup_ = 0;
+	// Scratch positions backing the racing controls. A deque so the
+	// references DragDropButton holds stay valid as controls are added.
+	std::deque<ConfigTouchPos> racingScratch_;
+
+	// PPSSPP Classic fork: build the racing Layout 2 editor controls
+	// for one overlay (MCLA/JU2/JE share the same def/override/store
+	// shape). Every def button of the selected group becomes a
+	// draggable/resizable control showing the real in-game art,
+	// seeded from its stored override or its in-game default centre;
+	// saving writes the override back and persists the store file,
+	// so the next in-game pad creation applies it. Hidden buttons
+	// stay visible at edit-hidden alpha and keep their hidden flag.
+	template<typename Def, typename Group, typename Override, typename Button>
+	void CreateRacingViews(Group group,
+			const Def *(*getDefs)(Group, int &),
+			void (*defaultCenter)(Group, const Def &, float, float, float &, float &),
+			bool (*getOverride)(Group, const char *, Override &),
+			void (*setOverride)(Group, const char *, const Override &),
+			void (*saveStore)(),
+			Button *(*createButton)(const Def &, ControlMapper *, UI::LayoutParams *)) {
+		const Bounds &bounds = GetBounds();
+		// DefaultCenter derives some centres from stock pixel spots;
+		// give it the un-shrunk screen size so the fractions it
+		// returns match the in-game fractions.
+		const float fullW = bounds.w / layoutAreaScale;
+		const float fullH = bounds.h / layoutAreaScale;
+		int count = 0;
+		const Def *defs = getDefs(group, count);
+		for (int i = 0; i < count; i++) {
+			const Def &def = defs[i];
+			Override ov;
+			const bool hasOverride = getOverride(group, def.key, ov);
+			float cx = def.x, cy = def.y;
+			defaultCenter(group, def, fullW, fullH, cx, cy);
+			racingScratch_.push_back(ConfigTouchPos());
+			ConfigTouchPos &scratch = racingScratch_.back();
+			scratch.x = hasOverride ? ov.x : cx;
+			scratch.y = hasOverride ? ov.y : cy;
+			scratch.scale = hasOverride ? ov.scale : 1.0f;
+			scratch.show = true;
+			const bool hidden = hasOverride ? ov.hidden : def.hiddenByDefault;
+			Button *button = createButton(def, nullptr, new UI::LayoutParams(UI::FILL_PARENT, UI::FILL_PARENT));
+			button->SetEditHidden(hidden);
+			auto *control = new RacingDragDropButton<Button>(scratch, def.key, bounds, button, def.w, def.h,
+				[group, &def, hidden, setOverride, saveStore](float x, float y, float scale) {
+					Override out;
+					out.x = x;
+					out.y = y;
+					out.scale = scale;
+					out.hidden = hidden;
+					setOverride(group, def.key, out);
+					saveStore();
+				});
+			controls_.push_back(control);
+		}
+	}
 };
 
 static Point2D ClampTo(const Point2D &p, const Bounds &b) {
@@ -634,6 +762,32 @@ void ControlLayoutView::CreateViews() {
 	// Layout 1 (and every other game) previews exactly as before.
 	const bool gowLayout2 = layoutSlot_ == 2 && IsGodOfWarGame();
 	const bool ffLayout2 = layoutSlot_ == 2 && IsFFType0GameForEditor();
+
+	// PPSSPP Classic fork: Layout 2 of the racing games IS the
+	// per-game special overlay (MCLA / Juiced 2 / Juiced
+	// Eliminator), so its editor must show that UI - every button
+	// draggable/resizable, saved to the overlay's layout store -
+	// not the stock pad. Layout 1 stays the stock default pad, and
+	// the pause (gear) button is the overlay's own, exactly as
+	// in-game. One group at a time (Race/Menu strip in the screen).
+	const int racingKind = layoutSlot_ == 2 ? RacingGameKind() : 0;
+	if (racingKind != 0) {
+		if (racingKind == 1) {
+			CreateRacingViews(racingGroup_ == 1 ? MCLALayoutGroup::Menu : MCLALayoutGroup::Race,
+				&GetMCLAButtonDefs, &MCLADefaultCenter, &MCLAGetOverride, &MCLASetOverride, &MCLASaveLayoutStore, &CreateMCLAButton);
+		} else if (racingKind == 2) {
+			CreateRacingViews(racingGroup_ == 1 ? JU2LayoutGroup::Menu : JU2LayoutGroup::Race,
+				&GetJU2ButtonDefs, &JU2DefaultCenter, &JU2GetOverride, &JU2SetOverride, &JU2SaveLayoutStore, &CreateJU2Button);
+		} else {
+			CreateRacingViews(racingGroup_ == 1 ? JELayoutGroup::Menu : JELayoutGroup::Race,
+				&GetJEButtonDefs, &JEDefaultCenter, &JEGetOverride, &JESetOverride, &JESaveLayoutStore, &CreateJEButton);
+		}
+		for (size_t i = 0; i < controls_.size(); i++) {
+			Add(controls_[i]);
+		}
+		Add(new SnapGrid(0, bounds.w, 0, bounds.h, 0x3FFFFFFF));
+		return;
+	}
 
 	if (touch.bShowTouchCircle || touch.bShowTouchCross || touch.bShowTouchTriangle || touch.bShowTouchSquare) {
 		PSPActionButtons *actionButtons = new PSPActionButtons(touch.touchActionButtonCenter, "Action buttons", touch.fActionButtonSpacing, bounds);
@@ -966,6 +1120,25 @@ void TouchControlLayoutScreen::OnReset(UI::EventParams &e) {
 		}
 		INFO_LOG(Log::G3D, "Resetting touch control layout to default.");
 
+		// PPSSPP Classic fork: racing Layout 2 reset clears the
+		// overlay's stored overrides for the group being edited
+		// (back to the in-game defaults), not the stock profile.
+		const int racingKind = layoutSlot_ == 2 ? RacingGameKind() : 0;
+		if (racingKind != 0) {
+			if (racingKind == 1) {
+				MCLAClearGroupOverrides(racingGroup_ == 1 ? MCLALayoutGroup::Menu : MCLALayoutGroup::Race);
+				MCLASaveLayoutStore();
+			} else if (racingKind == 2) {
+				JU2ClearGroupOverrides(racingGroup_ == 1 ? JU2LayoutGroup::Menu : JU2LayoutGroup::Race);
+				JU2SaveLayoutStore();
+			} else {
+				JEClearGroupOverrides(racingGroup_ == 1 ? JELayoutGroup::Menu : JELayoutGroup::Race);
+				JESaveLayoutStore();
+			}
+			RecreateViews();
+			return;
+		}
+
 		const Bounds &bounds = GetLayoutBounds(*screenManager()->getUIContext());
 		const DeviceOrientation orientation = GetDeviceOrientation();
 		TouchControlConfig &touch = TouchConfigForSlot(layoutSlot_, orientation);
@@ -1059,6 +1232,26 @@ void TouchControlLayoutScreen::CreateViews() {
 
 	leftColumn->Add(layoutStrip_);
 
+	// PPSSPP Classic fork: racing Layout 2 has two overlay groups
+	// (Race / Menu, flipped in-game by the UI button); pick which
+	// one the editor shows. Only in those games on Layout 2 -
+	// Layout 1 is the stock default pad and has no such groups.
+	if (layoutSlot_ == 2 && RacingGameKind() != 0) {
+		auto *racingStrip = new ChoiceStrip(ORIENT_VERTICAL);
+		racingStrip->AddChoice("Race");
+		racingStrip->AddChoice("Menu");
+		racingStrip->SetSelection(racingGroup_, false);
+		racingStrip->OnChoice.Add([this, racingStrip](UI::EventParams &e) {
+			int group = racingStrip->GetSelection();
+			if (group != racingGroup_) {
+				racingGroup_ = group;
+				RecreateViews();
+			}
+		});
+		racingStrip->SetRoundCorners();
+		leftColumn->Add(racingStrip);
+	}
+
 	mode_ = new ChoiceStrip(ORIENT_VERTICAL);
 	mode_->AddChoice(di->T("Move"), ImageID("I_MOVE"));
 	mode_->AddChoice(di->T("Resize"), ImageID("I_RESIZE"));
@@ -1092,5 +1285,5 @@ void TouchControlLayoutScreen::CreateViews() {
 	rightColumn->Add(new TextView(co->T(DeviceOrientationToString(orientation))))->SetTextSize(TextSize::Small);
 	rightColumn->Add(new Spacer(new LinearLayoutParams(1.0)));
 	float previewHeight = bounds.h * layoutAreaScale;
-	layoutView_ = rightColumn->Add(new ControlLayoutView(GetDeviceOrientation(), layoutSlot_, new LinearLayoutParams(FILL_PARENT, previewHeight)));
+	layoutView_ = rightColumn->Add(new ControlLayoutView(GetDeviceOrientation(), layoutSlot_, new LinearLayoutParams(FILL_PARENT, previewHeight), racingGroup_));
 }

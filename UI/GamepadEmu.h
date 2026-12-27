@@ -154,9 +154,21 @@ public:
 	}
 	bool Touch(const TouchInput &input) override;
 	bool IsDownVisually() const override;
+	// PPSSPP Classic fork: drives the staged combo delivery below.
+	void Update() override;
 
 private:
 	int pspButtonBit_;
+	// PPSSPP Classic fork: staged combo delivery (Layout 2 GoW/FF
+	// combos, e.g. L+Circle). The game must see L already held before
+	// the second button lands, and the second button released before
+	// L, so a combo press is sequenced over frames in Update():
+	// stage 1 = L down, lead-in running; stage 2 = both down;
+	// stage 3 = second button up, L still down, release stagger
+	// running. 0 = idle. Mapping itself is unchanged.
+	int comboStage_ = 0;
+	int comboFrames_ = 0;
+	bool comboReleased_ = false;
 };
 
 class PSPDpad : public GamepadComponent {

@@ -394,25 +394,101 @@ static void AdjustComboVisualSuppress(uint32_t bits, int delta) {
 	}
 }
 
+// PPSSPP Classic fork: staged combo delivery. L goes down first,
+// the second button follows a few frames later (Update), stays down
+// while held, and on release the second button goes up first and L
+// follows a few frames after that - the order the game checks for
+// (GoW L+Circle/Square/Triangle, FF Type-0 L+R). A tap shorter than
+// the lead-in still delivers the second button for a minimum span,
+// so it registers as a real press. Only the timing changes; the
+// button mapping is exactly the combo's bits, as before.
+static constexpr int COMBO_LEAD_IN_FRAMES = 3;
+static constexpr int COMBO_MIN_HOLD_FRAMES = 5;
+static constexpr int COMBO_RELEASE_FRAMES = 3;
+
+static uint32_t ComboFirstBit(uint32_t bits) {
+	// L is the modifier in every Layout 2 combo; fall back to the
+	// lowest set bit for any future combo without L.
+	if (bits & CTRL_LTRIGGER) {
+		return CTRL_LTRIGGER;
+	}
+	return bits & (~bits + 1u);
+}
+
 bool PSPButton::Touch(const TouchInput &input) {
 	bool lastDown = pointerDownMask_ != 0;
 	bool retval = MultiTouchButton::Touch(input);
 	bool down = pointerDownMask_ != 0;
+	const bool combo = IsComboButton(pspButtonBit_);
+	if (combo && (input.flags & TouchInputFlags::RELEASE_ALL)) {
+		// Layout switch / focus loss: never leave a staged combo
+		// half-held (Update may not run while this pad is hidden).
+		if (comboStage_ != 0) {
+			__CtrlUpdateButtons(0, pspButtonBit_);
+			AdjustComboVisualSuppress(pspButtonBit_, -1);
+			comboStage_ = 0;
+			comboFrames_ = 0;
+			comboReleased_ = false;
+		}
+		return retval;
+	}
 	if (down && !lastDown) {
 		if (g_Config.bHapticFeedback) {
 			System_Vibrate(HAPTIC_VIRTUAL_KEY);
 		}
-		if (IsComboButton(pspButtonBit_)) {
-			AdjustComboVisualSuppress(pspButtonBit_, 1);
+		if (combo) {
+			if (comboStage_ == 0) {
+				AdjustComboVisualSuppress(pspButtonBit_, 1);
+				__CtrlUpdateButtons(ComboFirstBit(pspButtonBit_), 0);
+				comboStage_ = 1;
+				comboFrames_ = 0;
+			} else if (comboStage_ == 3) {
+				// Re-pressed during the release stagger: L is still
+				// down, so the second button lands right away.
+				__CtrlUpdateButtons(pspButtonBit_ & ~ComboFirstBit(pspButtonBit_), 0);
+				comboStage_ = 2;
+				comboFrames_ = COMBO_MIN_HOLD_FRAMES;
+			}
+			comboReleased_ = false;
+		} else {
+			__CtrlUpdateButtons(pspButtonBit_, 0);
 		}
-		__CtrlUpdateButtons(pspButtonBit_, 0);
 	} else if (lastDown && !down) {
-		if (IsComboButton(pspButtonBit_)) {
-			AdjustComboVisualSuppress(pspButtonBit_, -1);
+		if (combo) {
+			// Update() finishes the sequence (second button up
+			// first, then L) once the minimum hold has elapsed.
+			comboReleased_ = true;
+		} else {
+			__CtrlUpdateButtons(0, pspButtonBit_);
 		}
-		__CtrlUpdateButtons(0, pspButtonBit_);
 	}
 	return retval;
+}
+
+void PSPButton::Update() {
+	MultiTouchButton::Update();
+	if (comboStage_ == 1) {
+		if (++comboFrames_ >= COMBO_LEAD_IN_FRAMES) {
+			__CtrlUpdateButtons(pspButtonBit_ & ~ComboFirstBit(pspButtonBit_), 0);
+			comboStage_ = 2;
+			comboFrames_ = 0;
+		}
+	} else if (comboStage_ == 2) {
+		comboFrames_++;
+		if (comboReleased_ && comboFrames_ >= COMBO_MIN_HOLD_FRAMES) {
+			__CtrlUpdateButtons(0, pspButtonBit_ & ~ComboFirstBit(pspButtonBit_));
+			comboStage_ = 3;
+			comboFrames_ = 0;
+		}
+	} else if (comboStage_ == 3) {
+		if (++comboFrames_ >= COMBO_RELEASE_FRAMES) {
+			__CtrlUpdateButtons(0, ComboFirstBit(pspButtonBit_));
+			AdjustComboVisualSuppress(pspButtonBit_, -1);
+			comboStage_ = 0;
+			comboFrames_ = 0;
+			comboReleased_ = false;
+		}
+	}
 }
 
 bool CustomButton::IsDownVisually() const {
@@ -510,7 +586,7 @@ bool PSPButton::IsDownVisually() const {
 		// Only this combo animates: touched itself, or (physical
 		// pad) every one of its bits down together. Sharing one
 		// bit (L) with the pressed combo is not enough.
-		return pointerDownMask_ != 0 || (visual & (uint32_t)pspButtonBit_) == (uint32_t)pspButtonBit_;
+		return pointerDownMask_ != 0 || comboStage_ != 0 || (visual & (uint32_t)pspButtonBit_) == (uint32_t)pspButtonBit_;
 	}
 	if (pointerDownMask_ == 0) {
 		// A touched combo holding this bit must not animate the
