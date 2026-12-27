@@ -636,6 +636,7 @@ struct MCLAStore {
 	bool menuStockV3 = false;
 	bool bottomRowV2 = false;
 	bool origSizeV1 = false;
+	bool rapihLayout2V1 = false;
 	int editorGridSize = 32;
 };
 
@@ -672,12 +673,14 @@ void MCLAEnsureStoreLoaded() {
 	int menuStockV3 = 0;
 	int bottomRowV2 = 0;
 	int origSizeV1 = 0;
+	int rapihLayout2V1 = 0;
 	if (const Section *editor = ini.GetSection("Editor")) {
 		editor->Get("SnapToGrid", &g_mclaStore.editorSnap);
 		editor->Get("GridSize", &g_mclaStore.editorGridSize);
 		editor->Get("MenuStockV3", &menuStockV3);
 		editor->Get("BottomRowV2", &bottomRowV2);
 		editor->Get("OrigSizeV1", &origSizeV1);
+		editor->Get("RapihLayout2V1", &rapihLayout2V1);
 	}
 	const bool menuSectionPresent = ini.GetSection("MENU") != nullptr;
 	// One-time migration (2026-12-25): MENU defaults became the stock
@@ -754,7 +757,27 @@ void MCLAEnsureStoreLoaded() {
 			entry.second.scale = 1.0f;
 		}
 	}
-	if (migrateMenu || migrateBottomRow || migrateOrigSize || menuSectionPresent) {
+	// One-time migration (2026-12-27): Layout 2 defaults are the
+	// neat preview arrangement (positions/sizes in g_raceButtons +
+	// MCLADefaultCenter, badge art enlarged to match), but overrides
+	// saved in mcla_layout.ini under the older layouts keep winning
+	// over those defaults on the phone, so the neat arrangement
+	// never shows. Drop every stored RACE override once - position,
+	// scale and hidden together, because a kept entry would still
+	// win over the computed default centre (bottom row / gear) -
+	// so every Layout 2 button returns exactly to its default.
+	// This store is MCLA Layout 2 only: Layout 1 (stock pad config)
+	// and every other game's layout store are untouched, and the
+	// deleted MENU group is left as-is. The RapihLayout2V1 marker
+	// is persisted by the save below, so editor moves/resizes/hides
+	// made after this migration are kept exactly and never reset
+	// again.
+	const bool migrateRapihLayout2 = rapihLayout2V1 < 1;
+	g_mclaStore.rapihLayout2V1 = true;
+	if (migrateRapihLayout2) {
+		g_mclaStore.race.clear();
+	}
+	if (migrateMenu || migrateBottomRow || migrateOrigSize || migrateRapihLayout2 || menuSectionPresent) {
 		MCLASaveLayoutStore();
 	}
 }
@@ -791,6 +814,7 @@ void MCLASaveLayoutStore() {
 	editor->Set("MenuStockV3", 1);
 	editor->Set("BottomRowV2", 1);
 	editor->Set("OrigSizeV1", 1);
+	editor->Set("RapihLayout2V1", 1);
 	for (int g = 0; g < 2; g++) {
 		const MCLALayoutGroup group = g == 0 ? MCLALayoutGroup::Race : MCLALayoutGroup::Menu;
 		const auto &map = MCLAStoreMap(group);

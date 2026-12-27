@@ -663,21 +663,11 @@ void CreditsScreen::CreateDialogViews(UI::ViewGroup *parent) {
 		rightYOffset = 74;
 	}
 
-	ChoiceGroup *social = right->Add(new ChoiceGroup());
-	social->Add(new Choice(cr->T("PPSSPP Forums"), ImageID("I_LINK_OUT")))->OnClick.Add([](UI::EventParams &e) {
-		System_LaunchUrl(LaunchUrlType::BROWSER_URL, "https://forums.ppsspp.org");
-	});
-	social->Add(new Choice(cr->T("Discord"), ImageID("I_LOGO_DISCORD")))->OnClick.Add([](UI::EventParams &e) {
-		System_LaunchUrl(LaunchUrlType::BROWSER_URL, "https://discord.gg/5NJB6dD");
-	});
-	social->Add(new Choice(cr->T("@PPSSPP_emu"), ImageID("I_LOGO_X")))->OnClick.Add([](UI::EventParams &e) {
-		System_LaunchUrl(LaunchUrlType::BROWSER_URL, "https://x.com/PPSSPP_emu");
-	});
-
+	// PPSSPP Classic fork: the social/site link rows (Forums,
+	// Discord, @PPSSPP_emu, www.ppsspp.org) moved to the home's
+	// More tab - no duplicates. Privacy Policy and Share PPSSPP
+	// stay here, and the credits/license scroller is untouched.
 	ChoiceGroup *site = left->Add(new ChoiceGroup());
-	site->Add(new Choice("www.ppsspp.org", ImageID("I_LINK_OUT")))->OnClick.Add([](UI::EventParams &e) {
-		System_LaunchUrl(LaunchUrlType::BROWSER_URL, "https://www.ppsspp.org");
-	});
 	site->Add(new Choice(cr->T("Privacy Policy"), ImageID("I_LINK_OUT")))->OnClick.Add([](UI::EventParams &e) {
 		System_LaunchUrl(LaunchUrlType::BROWSER_URL, "https://www.ppsspp.org/privacy/");
 	});

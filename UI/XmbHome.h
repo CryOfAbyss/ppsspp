@@ -39,21 +39,27 @@
 class ScreenManager;
 class ManagedTexture;
 
-// The five XMB categories, in bar order.
+// The XMB categories. Recent/Games/More are the PS5-style home's
+// top-left tabs (in that order); Browse/Settings/About keep their
+// existing header-icon entries (search / gear / PPSSPP icon) and
+// their numeric values, so saved state and every paten home
+// behaviour keyed on them is unchanged. More is appended last for
+// exactly that reason, even though its tab sits third.
 enum class XmbCategory {
 	Recent = 0,
 	Games = 1,
 	Browse = 2,
 	Settings = 3,
 	About = 4,
+	More = 5,
 };
-constexpr int XMB_CATEGORY_COUNT = 5;
+constexpr int XMB_CATEGORY_COUNT = 6;
 
 // State that survives the view recreation PPSSPP does on rotation,
 // returning from dialogs, and so on. Owned by MainScreen.
 struct XmbHomeState {
 	int category = (int)XmbCategory::Games;
-	int rowSel[XMB_CATEGORY_COUNT] = {0, 0, 0, 0, 0};
+	int rowSel[XMB_CATEGORY_COUNT] = {0, 0, 0, 0, 0, 0};
 	int settingsPage = -1;  // Drilled-into settings page index, -1 = pages list.
 	bool settingsTouched = false;  // A settings page was built; save config when the view dies.
 	std::string searchQuery;  // The Cari drill's current query, kept here so it survives view recreation.
@@ -66,10 +72,9 @@ struct XmbHomeCallbacks {
 	std::function<void(const Path &)> launchGame;   // Tap a game row: boot it (stock LaunchFile path).
 	std::function<void(const Path &)> gameInfo;     // (i) button / hold a game row: the game info screen.
 	std::function<void()> downloadGame;             // "Download game" row in Game.
-	std::function<void()> requestUI;                // "Request UI Istimewa" row in Game.
+	std::function<void()> requestUI;                // "Request Layout 2 Khusus" row in More.
 	std::function<void()> openCredits;              // Tentang PPSSPP row (the stock credits screen).
 	std::function<void()> openSettingsScreen;       // Search exception: the full settings screen.
-	std::function<void()> openOrgSite;              // www.ppsspp.org row.
 	std::function<void()> allowStorage;             // Storage permission row (no access yet).
 	std::function<void()> ignoreTempWarning;        // "Ignore warning" row for temporary storage.
 	std::function<void()> exitApp;                  // The bare exit door, bottom-right.
@@ -143,7 +148,14 @@ private:
 		ACT_SWITCH_STORAGE,
 		ACT_REFRESH,
 		ACT_ABOUT_SCREEN,
-		ACT_ORG_SITE,
+		// More link rows (Request reuses ACT_REQUEST_UI above).
+		ACT_MORE_YOUTUBE,
+		ACT_MORE_TELEGRAM,
+		ACT_MORE_SOCIABUZZ,
+		ACT_MORE_FORUMS,
+		ACT_MORE_DISCORD,
+		ACT_MORE_X,
+		ACT_MORE_ORG_SITE,
 		ACT_ALLOW_STORAGE,
 		ACT_IGNORE_TEMP,
 		ACT_SEARCH_SETTINGS,
@@ -189,6 +201,9 @@ private:
 
 	void DrawPic1Background(UIContext &dc, double now);  // Now: intro-video bg.
 	void DrawPs5Home(UIContext &dc, double now);
+	void DrawMore(UIContext &dc, double now);
+	void DrawMoreIcon(UIContext &dc, int index, float cx, float cy, float r, float alpha);
+	int HitMore(float x, float y) const;
 	bool IsPs5Home() const;
 	int HitHomeCover(float x, float y) const;
 	int HitHomeButton(float x, float y) const;  // 1 Mainkan, 2 ..., 0 none
@@ -285,6 +300,10 @@ private:
 	float dragLastY_ = 0.0f;
 	double dragLastTime_ = 0.0;
 	bool focusPending_ = false;  // Move focus into the settings column after the next layout.
+	// More: the gamepad/keyboard selection ring only appears once
+	// keys actually navigate there, so the touch home matches the
+	// approved preview (no ring) exactly.
+	bool moreFocusVisible_ = false;
 
 	// Activations are deferred to Update(): Touch/HandleKey run inside
 	// input dispatch, where pushing screens (LaunchFile, popups) is not

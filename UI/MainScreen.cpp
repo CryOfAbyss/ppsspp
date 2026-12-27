@@ -429,7 +429,7 @@ void MainScreen::CreateMainButtons(UI::LinearLayout *parent, bool portrait) {
 		}
 		mainButtons->Add(new Choice(mm->T("Game Settings", "Settings")))->OnClick.Handle(this, &MainScreen::OnGameSettings);
 		mainButtons->Add(new Choice(mm->T("About PPSSPP")))->OnClick.Handle(this, &MainScreen::OnCredits);
-		mainButtons->Add(new Choice(mm->T("www.ppsspp.org")))->OnClick.Handle(this, &MainScreen::OnPPSSPPOrg);
+		// www.ppsspp.org lives only in the home's More tab now.
 
 		if (showGold) {
 			Choice *gold = mainButtons->Add(new Choice(System_GetPropertyBool(SYSPROP_APP_GOLD) ? std::string_view("PPSSPP Gold") : mm->T("Buy PPSSPP Gold")));
@@ -464,16 +464,15 @@ void MainScreen::CreateMainButtons(UI::LinearLayout *parent, bool portrait) {
 	}
 }
 
-// PPSSPP Classic fork: "Request UI Istimewa" dialog, opened by the
-// Games tab's button of the same name (the button itself lives in
-// GameBrowser, see SetRequestUIClick). The user types the name of a
+// PPSSPP Classic fork: "Request Layout 2 Khusus" dialog, opened by
+// the More tab's row of the same name. The user types the name of a
 // game (USA version only) and Accept hands a prefilled request email
 // to the user's own mail app — nothing is sent from inside the app,
 // and no address or credential is involved beyond the public
 // destination address below.
 class RequestUIPopupScreen : public UI::PopupScreen {
 public:
-	RequestUIPopupScreen() : UI::PopupScreen(GetI18NCategory(I18NCat::MAINMENU)->T("Special UI Request", "Special UI Request"), "", "") {}
+	RequestUIPopupScreen() : UI::PopupScreen(GetI18NCategory(I18NCat::MAINMENU)->T("Request Layout 2 Khusus", "Request Layout 2 Khusus"), "", "") {}
 
 	const char *tag() const override { return "RequestUIPopupScreen"; }
 
@@ -488,8 +487,8 @@ protected:
 		using namespace UI;
 
 		auto mm = GetI18NCategory(I18NCat::MAINMENU);
-		const std::string message(mm->T("Special UI Request Message",
-			"Request a special UI (custom touch controls) for your favorite game.\n"
+		const std::string message(mm->T("Request Layout 2 Khusus Message",
+			"Request a special Layout 2 (custom touch controls) for your favorite game.\n"
 			"Enter the game name below (USA version only), then press Accept. Your email app will open with the request already filled in, just press Send there."));
 		std::vector<std::string_view> messageLines;
 		SplitString(message, '\n', messageLines);
@@ -539,11 +538,11 @@ protected:
 		}
 		auto mm = GetI18NCategory(I18NCat::MAINMENU);
 		const std::string name(StripSpaces(gameName_));
-		const std::string subject = std::string(mm->T("Special UI Request", "Special UI Request")) + " - " + name;
+		const std::string subject = std::string(mm->T("Request Layout 2 Khusus", "Request Layout 2 Khusus")) + " - " + name;
 		const std::string body =
 			std::string(mm->T("Game Name", "Game name")) + ": " + name + "\n"
 			+ std::string(mm->T("Game Version Line", "Game version: USA")) + "\n"
-			+ std::string(mm->T("Special UI Request Body", "Request: a special UI (custom touch controls) for this game.")) + "\n"
+			+ std::string(mm->T("Request Layout 2 Khusus Body", "Request: a special Layout 2 (custom touch controls) for this game.")) + "\n"
 			+ std::string(mm->T("Application Version", "App version")) + ": PPSSPP " + std::string(PPSSPP_GIT_VERSION) + " (Rebuild by CryOfAbyssTEAM)";
 		// LaunchUrlType::EMAIL_ADDRESS cannot be used here: it only
 		// carries a bare address (and the Android handler ignores
@@ -621,10 +620,6 @@ void MainScreen::CreateViews() {
 	callbacks.openSettingsScreen = [this]() {
 		UI::EventParams e;
 		OnGameSettings(e);
-	};
-	callbacks.openOrgSite = [this]() {
-		UI::EventParams e;
-		OnPPSSPPOrg(e);
 	};
 	callbacks.allowStorage = [this]() {
 		UI::EventParams e;
@@ -923,14 +918,6 @@ void MainScreen::OnCredits(UI::EventParams &e) {
 
 void LaunchBuyGold(ScreenManager *screenManager) {
 	screenManager->push(new IAPScreen(System_GetPropertyBool(SYSPROP_USE_IAP)));
-}
-
-void MainScreen::OnPPSSPPOrg(UI::EventParams &e) {
-	System_LaunchUrl(LaunchUrlType::BROWSER_URL, "https://www.ppsspp.org");
-}
-
-void MainScreen::OnForums(UI::EventParams &e) {
-	System_LaunchUrl(LaunchUrlType::BROWSER_URL, "https://forums.ppsspp.org");
 }
 
 void MainScreen::dialogFinished(const Screen *dialog, DialogResult result) {

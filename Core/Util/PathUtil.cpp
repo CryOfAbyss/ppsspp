@@ -519,11 +519,13 @@ bool CreateSysDirectories() {
 		// screen's "Import from PSP/Cheats/cheat.db" action reads
 		// (GetGlobalCheatFilePath in UI/CwCheatScreen.cpp), so every
 		// game in the database is one tap away with zero file
-		// management. Since 2026-12-27 the bundle is USA-only
-		// (ULUS/UCUS/NPUH/NPUG/NPUZ/NPUX, 753 games, 33250 cheats,
-		// all default OFF), filtered from CWCheat-Database-Plus by
-		// Saramagrean - the database PPSSPP's own metadata points
-		// to - plus the USA cheats from the previous bundle. It
+		// management. Bundle v2 (2026-12-27) is USA + Japan:
+		// USA ULUS/UCUS/NPUH/NPUG/NPUZ/NPUX (753 games, 33250
+		// cheats) plus Japan ULJM/ULJS/NPJH/UCJS/NPJG/UCJB/NPJB/
+		// UCJM/NPJJ/ALJS/UCJX/NPXP (1023 games, 31163 cheats),
+		// 1776 games / 64413 cheats total, all default OFF (_C0),
+		// filtered from CWCheat-Database-Plus by Saramagrean -
+		// the database PPSSPP's own metadata points to. It
 		// ships as the APK asset assets/cheat.db (the repo assets/
 		// folder is packaged into the APK, compressed); on Android
 		// the asset VFS is registered before NativeInit runs
@@ -533,11 +535,15 @@ bool CreateSysDirectories() {
 		// this simply skips.
 		//
 		// Install/upgrade rule: write when cheat.db is missing, when
-		// it is still the previous bundled database (exactly 64241
-		// bytes), or when it carries an older
-		// CryOfAbyssTEAM-USA-CHEATDB marker. A database the player
-		// downloaded in-app or edited themselves (no marker, other
-		// size) is never clobbered.
+		// it is still the pre-marker bundled database (exactly 64241
+		// bytes), or when it carries a bundled marker that is not
+		// the current one - the v1 USA-only bundle
+		// (CryOfAbyssTEAM-USA-CHEATDB v1) auto-upgrades to v2
+		// (CryOfAbyssTEAM-CHEATDB v2). A database the player
+		// downloaded in-app or edited themselves (no bundled
+		// marker, other size) is never clobbered, and neither is a
+		// current v2 file. Bump the isCurrent marker together with
+		// the bundled cheat.db header on every bundle upgrade.
 		const Path cheatDbPath = cheatsDir / "cheat.db";
 		bool installCheatDb = !File::Exists(cheatDbPath);
 		if (!installCheatDb) {
@@ -549,8 +555,9 @@ bool CreateSysDirectories() {
 				long existingSize = ftell(existing);
 				fclose(existing);
 				std::string_view headView(head, headSize);
-				const bool hasMarker = headView.find("CryOfAbyssTEAM-USA-CHEATDB") != std::string_view::npos;
-				const bool isCurrent = headView.find("CryOfAbyssTEAM-USA-CHEATDB v1") != std::string_view::npos;
+				const bool hasMarker = headView.find("CryOfAbyssTEAM-USA-CHEATDB") != std::string_view::npos ||
+					headView.find("CryOfAbyssTEAM-CHEATDB") != std::string_view::npos;
+				const bool isCurrent = headView.find("CryOfAbyssTEAM-CHEATDB v2") != std::string_view::npos;
 				installCheatDb = (hasMarker && !isCurrent) || existingSize == 64241;
 			}
 		}

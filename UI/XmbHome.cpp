@@ -164,6 +164,55 @@ void DrawThickLine(UIContext &dc, float x1, float y1, float x2, float y2, float 
 	draw->V(x2 + nx, y2 + ny, 0.0f, color, um, vm);
 }
 
+// A filled triangle in a flat colour (same solid-white UV trick as
+// DrawThickLine). Used by the More tab's brand glyphs: play button,
+// Telegram plane. Vector shapes, so they stay sharp at any density.
+void DrawFilledTriangle(UIContext &dc, float x1, float y1, float x2, float y2, float x3, float y3, uint32_t color) {
+	const AtlasImage *white = dc.Draw()->GetAtlas()->getImage(ImageID("I_SOLIDWHITE"));
+	if (!white) {
+		return;
+	}
+	float um = (white->u1 + white->u2) * 0.5f;
+	float vm = (white->v1 + white->v2) * 0.5f;
+	auto *draw = dc.Draw();
+	draw->V(x1, y1, 0.0f, color, um, vm);
+	draw->V(x2, y2, 0.0f, color, um, vm);
+	draw->V(x3, y3, 0.0f, color, um, vm);
+}
+
+// More tab geometry, shared by drawing and hit testing so they can
+// never disagree. Fractions of the bounds follow the approved
+// preview: two columns, group headings over four rows each, equal
+// circular icons, no panel - the rows sit on the Waves background.
+struct MoreLayout {
+	float colX[2];       // Heading / icon-left edge per column.
+	float iconCx[2];
+	float labelX[2];
+	float labelRight[2];
+	float headingY;
+	float rowY[4];       // Row centres.
+	float rowPitch;
+	float iconR;
+};
+MoreLayout ComputeMoreLayout(const Bounds &b) {
+	MoreLayout m;
+	m.iconR = std::clamp(std::min(b.w * 0.054f, b.h * 0.121f) * 0.5f, 17.0f, 28.0f);
+	m.iconCx[0] = b.x + b.w * 0.112f;
+	m.iconCx[1] = b.x + b.w * 0.579f;
+	for (int c = 0; c < 2; c++) {
+		m.colX[c] = m.iconCx[c] - m.iconR;
+		m.labelX[c] = m.iconCx[c] + m.iconR + 16.0f;
+	}
+	m.labelRight[0] = m.colX[1] - 18.0f;
+	m.labelRight[1] = b.x2() - 28.0f;
+	m.headingY = b.y + b.h * 0.175f;
+	m.rowPitch = b.h * 0.193f;
+	for (int i = 0; i < 4; i++) {
+		m.rowY[i] = b.y + b.h * (0.285f + 0.193f * (float)i);
+	}
+	return m;
+}
+
 // The stock settings search's match rule (SettingsPagesDialogScreen's
 // SettingTextMatches): a setting matches when the query appears in
 // its translated text or in the English original, so a search works
@@ -274,11 +323,10 @@ XmbView::XmbView(XmbHomeState *state, XmbHomeCallbacks callbacks, ScreenManager 
 	// out in the user's language ("Graphic Setup" -> "Setelan Grafis"
 	// in id_ID) and items keep their stock translations.
 	pageDefs_ = {
-		// PPSSPP Classic fork: "Support Kami" leads the defs, so in
-		// the pages list it sits directly below the Cari row (which
-		// BuildRows renders ahead of every def). Its title is a
-		// literal, like "Konfigurasi Multiplayer" below.
-		{ "Support Us", I18NCat::MAINSETTINGS, RowIcon::Sociabuzz, [](SettingsPage *p) { BuildSupportSettings(p); } },
+		// PPSSPP Classic fork: no "Support Us" page here anymore -
+		// Sociabuzz moved to the home's More tab (no duplicates).
+		// That also drops it from the Cari search, which builds its
+		// defs from this list.
 		{ "Graphics", I18NCat::GRAPHICS, RowIcon::Monitor, [](SettingsPage *p) { BuildGraphicsSettings(p); } },
 		{ "Graphic Setup", I18NCat::GRAPHICS, RowIcon::Sliders, [](SettingsPage *p) { BuildGraphicSetupSettings(p); } },
 		{ "Audio", I18NCat::AUDIO, RowIcon::Speaker, [](SettingsPage *p) { BuildAudioSettings(p); } },
@@ -978,12 +1026,33 @@ void XmbView::BuildRows(int category) {
 		// No separate Kredit / Lisensi rows (REQ 13): all three used
 		// to open the same stock credits screen, so only
 		// "Tentang PPSSPP" stays - one row per function.
-		Row site;
-		site.kind = Row::Kind::Action;
-		site.id = ACT_ORG_SITE;
-		site.icon = RowIcon::Globe;
-		site.label = "www.ppsspp.org";
-		rows.push_back(site);
+		// www.ppsspp.org moved to the More tab (no duplicates).
+		break;
+	}
+	case XmbCategory::More: {
+		// Two groups of four, in preview order: CryOfAbyssTEAM
+		// (rows 0-3, left column), then PPSSPP Original (rows
+		// 4-7, right column). DrawMore renders the grid; these
+		// rows carry labels, selection and activation.
+		struct MoreDef { int id; const char *label; };
+		const MoreDef defs[8] = {
+			{ ACT_REQUEST_UI, nullptr },  // Label below (translated).
+			{ ACT_MORE_YOUTUBE, "YouTube" },
+			{ ACT_MORE_TELEGRAM, "Telegram" },
+			{ ACT_MORE_SOCIABUZZ, "Sociabuzz" },
+			{ ACT_MORE_FORUMS, "PPSSPP Forums" },
+			{ ACT_MORE_DISCORD, "Discord" },
+			{ ACT_MORE_X, "@PPSSPP_emu" },
+			{ ACT_MORE_ORG_SITE, "www.ppsspp.org" },
+		};
+		for (const MoreDef &def : defs) {
+			Row row;
+			row.kind = Row::Kind::Action;
+			row.id = def.id;
+			row.label = def.label ? def.label
+				: std::string(mm->T("Request Layout 2 Khusus", "Request Layout 2 Khusus"));
+			rows.push_back(row);
+		}
 		break;
 	}
 	}
@@ -1077,19 +1146,14 @@ void XmbView::BuildGameRowsFromListing() {
 		rows.push_back(info);
 	}
 
-	// The two fork rows live at the end of the Game list.
+	// The fork's Download row lives at the end of the Game list.
+	// (Request Layout 2 Khusus moved to the More tab.)
 	Row download;
 	download.kind = Row::Kind::Action;
 	download.id = ACT_DOWNLOAD_GAME;
 	download.icon = RowIcon::Download;
 	download.label = GetI18NCategory(I18NCat::MAINMENU)->T("Download game");
 	rows.push_back(download);
-	Row request;
-	request.kind = Row::Kind::Action;
-	request.id = ACT_REQUEST_UI;
-	request.icon = RowIcon::Touch;
-	request.label = GetI18NCategory(I18NCat::MAINMENU)->T("Special UI Request", "Special UI Request");
-	rows.push_back(request);
 }
 
 // ---------------------------------------------------------------------------
@@ -1122,6 +1186,7 @@ void XmbView::SetCategory(int category) {
 		pic1BgAnimStart_ = 0.0;
 	}
 	suppressFollow_[category] = false;
+	moreFocusVisible_ = false;
 	state_->category = category;
 	rowsDirty_ = true;
 }
@@ -1236,11 +1301,36 @@ void XmbView::ActivateRow(int category, int index, bool infoButton) {
 			callbacks_.openCredits();
 		}
 		break;
-	case ACT_ORG_SITE:
-		if (callbacks_.openOrgSite) {
-			callbacks_.openOrgSite();
+	case ACT_MORE_YOUTUBE:
+	case ACT_MORE_TELEGRAM:
+	case ACT_MORE_SOCIABUZZ:
+	case ACT_MORE_FORUMS:
+	case ACT_MORE_DISCORD:
+	case ACT_MORE_X:
+	case ACT_MORE_ORG_SITE: {
+		// More links open in the browser, through the same
+		// System_LaunchUrl path the stock screens use. Guarded:
+		// no browser (SYSPROP_CAN_LAUNCH_URL false) shows a notice
+		// instead of a dead tap, and on Android the Java side
+		// already catches ActivityNotFoundException, so a missing
+		// browser can never crash the home.
+		const char *url = nullptr;
+		switch (row.id) {
+		case ACT_MORE_YOUTUBE: url = "https://youtube.com/@cry_of_abyss"; break;
+		case ACT_MORE_TELEGRAM: url = "https://t.me/+zZhBrv_3lrM5MmY1"; break;
+		case ACT_MORE_SOCIABUZZ: url = "https://sociabuzz.com/cryofabyss_team"; break;
+		case ACT_MORE_FORUMS: url = "https://forums.ppsspp.org"; break;
+		case ACT_MORE_DISCORD: url = "https://discord.gg/5NJB6dD"; break;
+		case ACT_MORE_X: url = "https://x.com/PPSSPP_emu"; break;
+		default: url = "https://www.ppsspp.org"; break;
+		}
+		if (System_GetPropertyBool(SYSPROP_CAN_LAUNCH_URL)) {
+			System_LaunchUrl(LaunchUrlType::BROWSER_URL, url);
+		} else {
+			g_OSD.Show(OSDType::MESSAGE_WARNING, "Tidak ada browser untuk membuka link ini.");
 		}
 		break;
+	}
 	case ACT_ALLOW_STORAGE:
 		if (callbacks_.allowStorage) {
 			callbacks_.allowStorage();
@@ -1823,16 +1913,24 @@ void XmbView::Draw(UIContext &dc) {
 	// separate BackgroundScreen painted underneath this screen).
 	DrawPic1Background(dc, now);
 	DrawHeader(dc);
+	const bool isMore = state_->category == (int)XmbCategory::More;
 	if (IsPs5Home()) {
 		DrawPs5Home(dc, now);
+	} else if (isMore) {
+		DrawMore(dc, now);
 	} else {
 		DrawList(dc, now);
 	}
-	DrawExitDoor(dc);
+	// More matches the preview exactly: no exit door, no folder
+	// path - just the two link groups on the Waves background.
+	// (Terbaru/Game and every other category are untouched.)
+	if (!isMore) {
+		DrawExitDoor(dc);
+	}
 
 	// Current folder path, small at bottom-left.
 	const UI::Theme &theme = dc.GetTheme();
-	if (!IsPs5Home()) dc.DrawText(*UI::GetTextStyle(dc, UI::TextSize::Tiny), g_Config.currentDirectory.ToVisualString(),
+	if (!IsPs5Home() && !isMore) dc.DrawText(*UI::GetTextStyle(dc, UI::TextSize::Tiny), g_Config.currentDirectory.ToVisualString(),
 		bounds_.x + 14.0f, bounds_.y2() - 10.0f, theme.infoStyle.fgColor, ALIGN_BOTTOMLEFT);
 
 	// The settings items column (a real view subtree) draws on top.
@@ -1966,7 +2064,7 @@ void XmbView::DrawPic1Background(UIContext &dc, double now) {
 	dc.RebindTexture();
 }
 
-// PS5-style top bar, no panels: Terbaru + Game top-left; search,
+// PS5-style top bar, no panels: Terbaru + Game + More top-left; search,
 // settings gear (opens the modern settings), small PPSSPP icon and
 // clock top-right, in that order.
 void XmbView::DrawHeader(UIContext &dc) {
@@ -1974,12 +2072,22 @@ void XmbView::DrawHeader(UIContext &dc) {
 	auto mm = GetI18NCategory(I18NCat::MAINMENU);
 	float y = bounds_.y + 34.0f;
 	float x = bounds_.x + 48.0f;
-	const std::string_view tabs[2] = {mm->T("Recent"), mm->T("Games")};
-	for (int i = 0; i < 2; i++) {
-		bool active = state_->category == i;
+	// Terbaru / Game keep their exact paten positions and active
+	// style (white). More follows after Game with the same gap;
+	// active More is ice-blue with a dot under it (preview).
+	const std::string_view tabs[3] = {mm->T("Recent"), mm->T("Games"), "More"};
+	const int tabCats[3] = {(int)XmbCategory::Recent, (int)XmbCategory::Games, (int)XmbCategory::More};
+	for (int i = 0; i < 3; i++) {
+		bool active = state_->category == tabCats[i];
+		bool isMoreTab = tabCats[i] == (int)XmbCategory::More;
 		const FontStyle *style = UI::GetTextStyle(dc, UI::TextSize::Normal);
-		dc.DrawText(*style, tabs[i], x, y, active ? 0xFFFFFFFF : ScaleAlpha(theme.infoStyle.fgColor, 0.85f), ALIGN_VCENTER | ALIGN_LEFT);
+		uint32_t color = active ? (isMoreTab ? kIceColor : 0xFFFFFFFF)
+			: ScaleAlpha(theme.infoStyle.fgColor, 0.85f);
+		dc.DrawText(*style, tabs[i], x, y, color, ALIGN_VCENTER | ALIGN_LEFT);
 		float tw = 0, th = 0; dc.MeasureText(*style, 1.0f, 1.0f, std::string(tabs[i]), &tw, &th);
+		if (active && isMoreTab) {
+			dc.Draw()->DrawRoundRect(Bounds(x + tw * 0.5f - 3.0f, y + 17.0f, 6.0f, 6.0f), 3.0f, kIceColor, RoundRectStyle::Filled);
+		}
 		x += tw + 44.0f;
 	}
 	// Clock far right.
@@ -2023,6 +2131,7 @@ void XmbView::DrawCategoryBar(UIContext &dc, double now) {
 		mm->T("BrowseLabel", "Browse"),
 		GetI18NCategory(I18NCat::MAINSETTINGS)->T("Settings", "Settings"),
 		mm->T("About", "About"),
+		"More",
 	};
 	float animCat = TweenValue(catAnimFrom_, (float)state_->category, catAnimStart_, now);
 	float cy = BarCenterY();
@@ -2161,6 +2270,185 @@ void XmbView::DrawPs5Home(UIContext &dc, double now) {
 	dc.Draw()->DrawRoundRect(more, 25.0f, 0x73000000, RoundRectStyle::Filled);
 	dc.DrawText(*UI::GetTextStyle(dc, UI::TextSize::Normal), "...", more.centerX(), more.centerY(), 0xFFFFFFFF, ALIGN_CENTER);
 	// No name under the cover: the title already sits above Mainkan.
+}
+
+
+// ---------------------------------------------------------------------------
+// More tab: two link groups on the Waves background, exactly the
+// approved preview - CryOfAbyssTEAM (left) and PPSSPP Original
+// (right), four rows each, equal circular brand icons drawn as
+// clean vectors (sharp at any density, no raster pack needed: the
+// only existing brand art, support_ui's Sociabuzz wordmark, is a
+// 300x60 raster and the stock atlas logos are small), bold white
+// labels, ice-blue group headings, no panel, no Mainkan pill.
+// ---------------------------------------------------------------------------
+
+void XmbView::DrawMoreIcon(UIContext &dc, int index, float cx, float cy, float r, float alpha) {
+	auto *draw = dc.Draw();
+	auto col = [&](uint32_t c) { return ScaleAlpha(c, alpha); };
+	const uint32_t navy = col(0xFF36200D);      // #0D2036 disc
+	const uint32_t outline = col(0xCCCCB69F);   // silver-blue ring
+	const uint32_t ice = col(kIceColor);
+	const uint32_t white = col(0xFFFFFFFF);
+	auto disc = [&](uint32_t fill, bool ring) {
+		draw->DrawRoundRect(Bounds(cx - r, cy - r, r * 2.0f, r * 2.0f), r, fill, RoundRectStyle::Filled);
+		if (ring) {
+			draw->DrawRoundRect(Bounds(cx - r, cy - r, r * 2.0f, r * 2.0f), r, outline, RoundRectStyle::OutlineThin);
+		}
+	};
+	auto dot = [&](float x, float y, float d, uint32_t c) {
+		draw->DrawRoundRect(Bounds(x - d * 0.5f, y - d * 0.5f, d, d), d * 0.5f, c, RoundRectStyle::Filled);
+	};
+	auto line = [&](float x1, float y1, float x2, float y2, float half, uint32_t c) {
+		DrawThickLine(dc, x1, y1, x2, y2, half, c);
+	};
+
+	switch (index) {
+	case 0: {  // Request Layout 2 Khusus: 2x2 layout grid, ice.
+		disc(navy, true);
+		float s = r * 0.50f, gap = r * 0.14f;
+		for (int gy = 0; gy < 2; gy++) {
+			for (int gx = 0; gx < 2; gx++) {
+				float x = cx + (gx ? gap * 0.5f : -gap * 0.5f - s);
+				float y = cy + (gy ? gap * 0.5f : -gap * 0.5f - s);
+				draw->DrawRoundRect(Bounds(x, y, s, s), s * 0.28f, ice, RoundRectStyle::OutlineMedium);
+			}
+		}
+		break;
+	}
+	case 1: {  // YouTube: red rounded rect + white play triangle.
+		disc(navy, true);
+		float w = r * 1.18f, h = r * 0.84f;
+		draw->DrawRoundRect(Bounds(cx - w * 0.5f, cy - h * 0.5f, w, h), h * 0.28f, col(0xFF0000FF), RoundRectStyle::Filled);
+		DrawFilledTriangle(dc, cx - r * 0.18f, cy - r * 0.26f, cx - r * 0.18f, cy + r * 0.26f, cx + r * 0.34f, cy, white);
+		break;
+	}
+	case 2: {  // Telegram: white paper plane on sky blue.
+		disc(col(0xFFEEAB2A), false);  // #2AABEE
+		// Plane outline points (preview proportions), fanned from
+		// the inner fold point so the concave shape fills cleanly.
+		float tipX = cx + r * 0.52f, tipY = cy - r * 0.44f;
+		float leftX = cx - r * 0.54f, leftY = cy + r * 0.04f;
+		float foldX = cx - r * 0.12f, foldY = cy + r * 0.16f;
+		float botX = cx - r * 0.20f, botY = cy + r * 0.54f;
+		float midX = cx + r * 0.04f, midY = cy + r * 0.30f;
+		DrawFilledTriangle(dc, leftX, leftY, tipX, tipY, foldX, foldY, white);
+		DrawFilledTriangle(dc, foldX, foldY, tipX, tipY, midX, midY, white);
+		DrawFilledTriangle(dc, foldX, foldY, midX, midY, botX, botY, white);
+		// Fold crease back to the tip, in the disc colour.
+		line(foldX, foldY, tipX - r * 0.06f, tipY + r * 0.10f, r * 0.035f, col(0xFFEEAB2A));
+		break;
+	}
+	case 3: {  // Sociabuzz: ice S on navy.
+		disc(navy, true);
+		dc.DrawText(*UI::GetTextStyle(dc, UI::TextSize::Big), "S", cx, cy, ice, ALIGN_CENTER);
+		break;
+	}
+	case 4: {  // PPSSPP Forums: ice chat bubble + three dots.
+		disc(navy, true);
+		float w = r * 1.16f, h = r * 0.86f, by = cy - r * 0.10f;
+		// Tail first, then the filled bubble covers its top edge.
+		line(cx - r * 0.34f, by + h * 0.32f, cx - r * 0.30f, cy + r * 0.52f, r * 0.07f, ice);
+		line(cx - r * 0.30f, cy + r * 0.52f, cx - r * 0.02f, by + h * 0.42f, r * 0.07f, ice);
+		draw->DrawRoundRect(Bounds(cx - w * 0.5f, by - h * 0.5f, w, h), h * 0.30f, navy, RoundRectStyle::Filled);
+		draw->DrawRoundRect(Bounds(cx - w * 0.5f, by - h * 0.5f, w, h), h * 0.30f, ice, RoundRectStyle::OutlineMedium);
+		for (int i = -1; i <= 1; i++) {
+			dot(cx + (float)i * r * 0.34f, by, r * 0.17f, ice);
+		}
+		break;
+	}
+	case 5: {  // Discord: white Clyde on blurple.
+		disc(col(0xFFF26558), false);  // #5865F2
+		// Horn bumps behind the head.
+		dot(cx - r * 0.44f, cy - r * 0.36f, r * 0.36f, white);
+		dot(cx + r * 0.44f, cy - r * 0.36f, r * 0.36f, white);
+		float w = r * 1.24f, h = r * 0.88f;
+		draw->DrawRoundRect(Bounds(cx - w * 0.5f, cy - h * 0.5f + r * 0.04f, w, h), h * 0.44f, white, RoundRectStyle::Filled);
+		uint32_t blurple = col(0xFFF26558);
+		dot(cx - r * 0.28f, cy - r * 0.04f, r * 0.19f, blurple);
+		dot(cx + r * 0.28f, cy - r * 0.04f, r * 0.19f, blurple);
+		// Smile arc.
+		for (int i = 0; i < 8; i++) {
+			float a0 = 0.35f + (float)i / 8.0f * 2.44f;
+			float a1 = 0.35f + (float)(i + 1) / 8.0f * 2.44f;
+			line(cx + std::cos(a0) * r * 0.34f, cy + r * 0.02f + std::sin(a0) * r * 0.30f,
+				cx + std::cos(a1) * r * 0.34f, cy + r * 0.02f + std::sin(a1) * r * 0.30f, r * 0.045f, blurple);
+		}
+		break;
+	}
+	case 6: {  // @PPSSPP_emu: white X on black.
+		disc(col(0xFF000000), true);
+		float e = r * 0.40f;
+		line(cx - e, cy - e, cx + e, cy + e, r * 0.11f, white);
+		line(cx + e, cy - e, cx - e, cy + e, r * 0.11f, white);
+		break;
+	}
+	default: {  // www.ppsspp.org: ice globe.
+		disc(navy, true);
+		float gr = r * 0.64f;
+		draw->DrawRoundRect(Bounds(cx - gr, cy - gr, gr * 2.0f, gr * 2.0f), gr, ice, RoundRectStyle::OutlineMedium);
+		// Equator + two latitude chords.
+		line(cx - gr, cy, cx + gr, cy, r * 0.045f, ice);
+		float latY = gr * 0.52f, latHalf = gr * 0.85f;
+		line(cx - latHalf, cy - latY, cx + latHalf, cy - latY, r * 0.04f, ice);
+		line(cx - latHalf, cy + latY, cx + latHalf, cy + latY, r * 0.04f, ice);
+		// Meridian ellipse.
+		for (int i = 0; i < 16; i++) {
+			float a0 = (float)i / 16.0f * 6.2831853f;
+			float a1 = (float)(i + 1) / 16.0f * 6.2831853f;
+			line(cx + std::cos(a0) * gr * 0.46f, cy + std::sin(a0) * gr,
+				cx + std::cos(a1) * gr * 0.46f, cy + std::sin(a1) * gr, r * 0.04f, ice);
+		}
+		break;
+	}
+	}
+}
+
+void XmbView::DrawMore(UIContext &dc, double now) {
+	const std::vector<Row> &rows = rows_[(int)XmbCategory::More];
+	MoreLayout m = ComputeMoreLayout(bounds_);
+	// Same soft slide-in as the category lists.
+	float tp = listAnimStart_ > 0.0 ? EaseOutCubic((float)((now - listAnimStart_) / kAnimSeconds)) : 1.0f;
+	float slideX = (1.0f - tp) * 110.0f * (float)listAnimDir_;
+	float alpha = 0.30f + 0.70f * tp;
+
+	const char *headings[2] = {"CryOfAbyssTEAM", "PPSSPP Original"};
+	for (int c = 0; c < 2; c++) {
+		dc.DrawText(*UI::GetTextStyle(dc, UI::TextSize::Small), headings[c],
+			m.colX[c] + slideX, m.headingY, ScaleAlpha(kIceColor, alpha), ALIGN_LEFT | ALIGN_VCENTER);
+	}
+
+	int sel = state_->rowSel[(int)XmbCategory::More];
+	for (int i = 0; i < 8 && i < (int)rows.size(); i++) {
+		int c = i / 4, row = i % 4;
+		float cx = m.iconCx[c] + slideX;
+		float cy = m.rowY[row];
+		bool pressed = pressCategory_ == (int)XmbCategory::More && pressRow_ == i && !dragScrolling_;
+		if (pressed || (moreFocusVisible_ && i == sel)) {
+			// Press / gamepad focus: a thin ice ring outside the
+			// icon. Touch at rest shows no ring (preview).
+			float rr = m.iconR + 4.0f;
+			dc.Draw()->DrawRoundRect(Bounds(cx - rr, cy - rr, rr * 2.0f, rr * 2.0f), rr,
+				ScaleAlpha(kIceColor, alpha), RoundRectStyle::OutlineMedium);
+		}
+		DrawMoreIcon(dc, i, cx, cy, m.iconR, alpha);
+		Bounds labelBounds(m.labelX[c] + slideX, cy - m.rowPitch * 0.5f,
+			std::max(0.0f, m.labelRight[c] - m.labelX[c]), m.rowPitch);
+		dc.DrawTextRectSqueeze(*UI::GetTextStyle(dc, UI::TextSize::Normal), rows[i].label,
+			labelBounds, ScaleAlpha(0xFFFFFFFF, alpha), ALIGN_LEFT | ALIGN_VCENTER);
+	}
+}
+
+int XmbView::HitMore(float x, float y) const {
+	MoreLayout m = ComputeMoreLayout(bounds_);
+	for (int i = 0; i < 8; i++) {
+		int c = i / 4, row = i % 4;
+		if (x >= m.colX[c] - 12.0f && x <= m.labelRight[c] &&
+			std::fabs(y - m.rowY[row]) <= m.rowPitch * 0.5f) {
+			return i;
+		}
+	}
+	return -1;
 }
 
 int XmbView::HitHomeCover(float x, float y) const {
@@ -2746,6 +3034,14 @@ void XmbView::DrawCategoryIcon(UIContext &dc, int category, float cx, float cy, 
 		line(0.0f, -r * 0.10f, 0.0f, r * 0.48f);
 		break;
 	}
+	case XmbCategory::More: {
+		// Ellipsis: three dots. (Only the dead category bar would
+		// draw this; the home's More tab is text, per preview.)
+		dot(-s * 0.55f, 0.0f, 4.0f * scale);
+		dot(0.0f, 0.0f, 4.0f * scale);
+		dot(s * 0.55f, 0.0f, 4.0f * scale);
+		break;
+	}
 	}
 }
 
@@ -2789,6 +3085,10 @@ bool XmbView::HitExit(float x, float y) const {
 	if (IsDrilled()) {
 		return false;
 	}
+	// More draws no door (preview), so its corner is inert too.
+	if (state_->category == (int)XmbCategory::More) {
+		return false;
+	}
 	float dx = x - (bounds_.x2() - 44.0f);
 	float dy = y - (bounds_.y2() - 46.0f);
 	return dx * dx + dy * dy < 36.0f * 36.0f;
@@ -2798,9 +3098,13 @@ int XmbView::HitCategory(float x, float y) const {
 	if (y < bounds_.y || y > bounds_.y + 64.0f) {
 		return -1;
 	}
-	// Left tabs Terbaru / Game (approx widths, generous targets).
+	// Left tabs Terbaru / Game / More (approx widths, generous
+	// targets). Terbaru's zone is unchanged; Game's right edge
+	// moved 290 -> 275 only so it cannot swallow the drawn More
+	// label that now follows it.
 	if (x < bounds_.x + 170.0f) return (int)XmbCategory::Recent;
-	if (x < bounds_.x + 290.0f) return (int)XmbCategory::Games;
+	if (x < bounds_.x + 275.0f) return (int)XmbCategory::Games;
+	if (x < bounds_.x + 385.0f) return (int)XmbCategory::More;
 	// Right icons, right to left: clock (inert), PPSSPP, gear, search.
 	float right = bounds_.x2() - 40.0f;
 	if (x > right - 70.0f) return -1;              // clock
@@ -2889,6 +3193,21 @@ bool XmbView::Touch(const TouchInput &input) {
 				return true;
 			}
 		}
+		if (state_->category == (int)XmbCategory::More) {
+			int moreRow = HitMore(input.x, input.y);
+			if (moreRow < 0) {
+				return true;
+			}
+			pressRow_ = moreRow;
+			pressCategory_ = state_->category;
+			pressStart_ = now;
+			pressOnInfo_ = false;
+			pressStartY_ = input.y;
+			dragScrolling_ = false;
+			moreFocusVisible_ = false;
+			SetSelection(state_->category, moreRow);
+			return true;
+		}
 		bool info = false;
 		int row = HitRow(input.x, input.y, &info);
 		if (row >= 0) {
@@ -2915,6 +3234,11 @@ bool XmbView::Touch(const TouchInput &input) {
 	}
 
 	if (input.flags & TouchInputFlags::MOVE) {
+		if (pressCategory_ == (int)XmbCategory::More && pressRow_ >= 0) {
+			// More rows are tap-only: no list scroll to track, and
+			// a wandering finger must not cancel the tap as a drag.
+			return true;
+		}
 		if (IsPs5Home() && pressRow_ >= 0 && pressCategory_ == state_->category) {
 			float dx = input.x - dragLastY_;
 			if (std::fabs(input.x - pressStartY_) > 0.0f) {}
@@ -3052,19 +3376,44 @@ bool XmbView::HandleKey(const KeyInput &key) {
 
 	switch (key.keyCode) {
 	case NKCODE_DPAD_LEFT:
-		if (IsPs5Home()) { SetSelection(cat, state_->rowSel[cat] - 1); suppressFollow_[cat] = false; }
+		if (cat == (int)XmbCategory::More) {
+			// Left column, or out to Game from the left column.
+			moreFocusVisible_ = true;
+			int sel = state_->rowSel[cat];
+			if (sel >= 4) SetSelection(cat, sel - 4);
+			else SetCategory((int)XmbCategory::Games);
+		}
+		else if (IsPs5Home()) { SetSelection(cat, state_->rowSel[cat] - 1); suppressFollow_[cat] = false; }
 		else SetCategory(std::max(0, cat - 1));
 		return true;
 	case NKCODE_DPAD_RIGHT:
-		if (IsPs5Home()) { SetSelection(cat, state_->rowSel[cat] + 1); suppressFollow_[cat] = false; }
+		if (cat == (int)XmbCategory::More) {
+			moreFocusVisible_ = true;
+			int sel = state_->rowSel[cat];
+			if (sel < 4) SetSelection(cat, sel + 4);
+		}
+		else if (IsPs5Home()) { SetSelection(cat, state_->rowSel[cat] + 1); suppressFollow_[cat] = false; }
 		else SetCategory(std::min(XMB_CATEGORY_COUNT - 1, cat + 1));
 		return true;
 	case NKCODE_DPAD_UP:
-		SetSelection(cat, state_->rowSel[cat] - 1);
+		if (cat == (int)XmbCategory::More) {
+			// Stay inside the column (rows 0-3 / 4-7).
+			moreFocusVisible_ = true;
+			int sel = state_->rowSel[cat];
+			SetSelection(cat, (sel / 4) * 4 + std::max(0, sel % 4 - 1));
+		} else {
+			SetSelection(cat, state_->rowSel[cat] - 1);
+		}
 		suppressFollow_[cat] = false;
 		return true;
 	case NKCODE_DPAD_DOWN:
-		SetSelection(cat, state_->rowSel[cat] + 1);
+		if (cat == (int)XmbCategory::More) {
+			moreFocusVisible_ = true;
+			int sel = state_->rowSel[cat];
+			SetSelection(cat, (sel / 4) * 4 + std::min(3, sel % 4 + 1));
+		} else {
+			SetSelection(cat, state_->rowSel[cat] + 1);
+		}
 		suppressFollow_[cat] = false;
 		return true;
 	case NKCODE_ENTER:
