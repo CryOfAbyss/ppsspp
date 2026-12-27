@@ -324,15 +324,30 @@ void MCLAButton::Update() {
 	// hold the modifier alone for a few frames so the game clearly
 	// sees it held; then press the main code and keep it down for a
 	// minimum span (a quick tap must still register as a real press).
+	// Hydraulics only (owner verdict run #117: everything else
+	// paten, hydraulics dead): L is the game's function shift, and
+	// the 3-UI-frame lead-in (~25 ms on a 120 Hz screen) let the
+	// direction land before the shift had engaged, so the game
+	// read it as plain LOOK left/right and the held chord never
+	// became hydraulics. Music/camera/burnout register on the
+	// chord edge and stay on the short timing untouched. For
+	// hydraulics, hold L alone much longer first (like a human:
+	// pin SHIFT, then tap the direction), then keep the direction
+	// down for a longer minimum so even a quick tap spans several
+	// game frames; while the finger stays, both stay held.
+	const bool hydraulics = def_ && (!std::strcmp(def_->key, "MCLA hydraulics left") ||
+		!std::strcmp(def_->key, "MCLA hydraulics right"));
+	const int leadInFrames = hydraulics ? 14 : 3;
+	const int minHoldFrames = hydraulics ? 20 : 5;
 	if (comboStage_ == 1) {
-		if (++comboFrames_ >= 3) {
+		if (++comboFrames_ >= leadInFrames) {
 			MCLAKeyDown(controlMapper_, keyCodes_[0]);
 			comboStage_ = 2;
 			comboFrames_ = 0;
 		}
 	} else if (comboStage_ == 2) {
 		comboFrames_++;
-		if (comboReleased_ && comboFrames_ >= 5) {
+		if (comboReleased_ && comboFrames_ >= minHoldFrames) {
 			MCLAKeyUp(controlMapper_, keyCodes_[0]);
 			MCLAKeyUp(controlMapper_, keyCodes_[1]);
 			comboStage_ = 0;
