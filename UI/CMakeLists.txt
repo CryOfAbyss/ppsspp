@@ -120,6 +120,8 @@ list(APPEND UISource
 	JU2LayoutEditor.cpp
 	JEOverlay.h
 	JEOverlay.cpp
+	SROverlay.h
+	SROverlay.cpp
 	JELayoutEditor.h
 	JELayoutEditor.cpp
 	GOWOverlay.h

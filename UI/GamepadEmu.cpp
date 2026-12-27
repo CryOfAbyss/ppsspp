@@ -41,6 +41,7 @@
 #include "UI/MCLAOverlay.h"
 #include "UI/JU2Overlay.h"
 #include "UI/JEOverlay.h"
+#include "UI/SROverlay.h"  // SEGA Rally Revo Layout 2 khusus
 
 const float TOUCH_SCALE_FACTOR = 1.5f;
 
@@ -1589,6 +1590,8 @@ public:
 			pad2_ = Add(CreateJU2Overlay(xres, yres, pause, controlMapper));
 		} else if (special == SpecialLayout2::JuicedEliminator) {
 			pad2_ = Add(CreateJEOverlay(xres, yres, pause, controlMapper));
+		} else if (special == SpecialLayout2::SegaRally) {
+			pad2_ = Add(CreateSROverlay(xres, yres, pause, controlMapper));
 		} else {
 			pad2_ = Add(new GamepadEmuView(config2, xres, yres, pause, controlMapper, new LayoutParams(FILL_PARENT, FILL_PARENT), special));
 		}
@@ -1634,7 +1637,8 @@ public:
 		const bool racing = g_Config.bShowTouchControls &&
 			(special_ == SpecialLayout2::MCLA ||
 			special_ == SpecialLayout2::Juiced2 ||
-			special_ == SpecialLayout2::JuicedEliminator);
+			special_ == SpecialLayout2::JuicedEliminator ||
+			special_ == SpecialLayout2::SegaRally);
 		if (racing) {
 			Draw::DrawContext *draw = dc.GetDrawContext();
 			PreloadCachedTouchArtTexture(draw, "dual_ui/BUTTON_UI.png");
@@ -1642,6 +1646,8 @@ public:
 				PreloadMCLAOverlayTextures(draw);
 			} else if (special_ == SpecialLayout2::Juiced2) {
 				PreloadJU2OverlayTextures(draw);
+			} else if (special_ == SpecialLayout2::SegaRally) {
+				PreloadSROverlayTextures(draw);
 			} else {
 				PreloadJEOverlayTextures(draw);
 			}

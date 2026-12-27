@@ -447,6 +447,39 @@ tasks.register("unpackJeUiAssets") {
 	}
 }
 
+// PPSSPP Classic fork: same treatment for the SEGA Rally Revo
+// button art (sr_ui/pack.b64 in the repo root) - unpacked into
+// assets/sr_ui/ so the SEGA Rally Revo overlay can load the PNGs
+// via VFS.
+tasks.register("unpackSrUiAssets") {
+	doLast {
+		// Anchor on this module's own directory (android/), whose parent
+		// is the repo root (same fix as unpackMclaUiAssets).
+		val repoRoot = projectDir.parentFile
+		val packFile = File(repoRoot, "sr_ui/pack.b64")
+		if (!packFile.exists()) {
+			throw GradleException("unpackSrUiAssets: pack not found at ${packFile.absolutePath}")
+		}
+		val zipBytes = Base64.getMimeDecoder().decode(packFile.readText())
+		val destDir = File(repoRoot, "assets")
+		var count = 0
+		ZipInputStream(zipBytes.inputStream()).use { zip ->
+			var entry = zip.nextEntry
+			while (entry != null) {
+				if (!entry.isDirectory) {
+					val outFile = File(destDir, entry.name)
+					outFile.parentFile.mkdirs()
+					outFile.outputStream().use { out -> zip.copyTo(out) }
+					count++
+				}
+				zip.closeEntry()
+				entry = zip.nextEntry
+			}
+		}
+		println("unpackSrUiAssets: unpacked $count files into ${destDir.absolutePath}")
+	}
+}
+
 // PPSSPP Classic fork: same treatment for the God of War: Ghost of
 // Sparta button art (gow_ui/pack.b64 in the repo root) - unpacked
 // into assets/gow_ui/ so the God of War overlay can load the PNGs
@@ -711,7 +744,7 @@ tasks.register("unpackAppIconAssets") {
 	}
 }
 
-tasks.named("preBuild") { dependsOn("unpackMclaUiAssets", "unpackJu2UiAssets", "unpackJeUiAssets", "unpackGowUiAssets", "unpackSupportUiAssets", "unpackDualUiAssets", "unpackOrigUiAssets", "unpackFontUiAssets", "unpackLayout2UiAssets", "unpackCheatDbAssets", "unpackAppIconAssets") }
+tasks.named("preBuild") { dependsOn("unpackMclaUiAssets", "unpackJu2UiAssets", "unpackJeUiAssets", "unpackSrUiAssets", "unpackGowUiAssets", "unpackSupportUiAssets", "unpackDualUiAssets", "unpackOrigUiAssets", "unpackFontUiAssets", "unpackLayout2UiAssets", "unpackCheatDbAssets", "unpackAppIconAssets") }
 
 // PPSSPP Classic fork: name the built APK file after the rebuild,
 // so downloads are recognizable (the workflow packages *.apk by

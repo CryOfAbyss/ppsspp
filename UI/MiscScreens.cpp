@@ -718,6 +718,7 @@ void CreditsScroller::Draw(UIContext &dc) {
 		// PPSSPP Classic fork: rebuild credit, right below the PPSSPP
 		// header lines and above the upstream credits (left untouched).
 		"Rebuild by CryOfAbyssTEAM",
+		"Gear icon by Febri Ardianto (Noun Project)",
 		"",
 		"",
 		cr->T("created", "Created by"),

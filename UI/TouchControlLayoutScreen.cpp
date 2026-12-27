@@ -42,6 +42,7 @@
 #include "UI/MCLAOverlay.h"  // IsMCLARemixGame() + racing Layout 2 editor
 #include "UI/JU2Overlay.h"  // IsJuiced2Game()
 #include "UI/JEOverlay.h"  // IsJuicedEliminatorGame()
+#include "UI/SROverlay.h"  // IsSegaRallyGame()
 #include "UI/TouchControlLayoutScreen.h"
 #include "UI/TouchControlVisibilityScreen.h"
 
@@ -59,13 +60,14 @@ static bool IsFFType0GameForEditor() {
 
 // PPSSPP Classic fork: which racing special UI (if any) the booted
 // game uses as its Layout 2 pad. 0 = none, 1 = MCLA, 2 = Juiced 2,
-// 3 = Juiced Eliminator. Same detection as EmuScreen's pad choice,
+// 3 = Juiced Eliminator, 4 = SEGA Rally Revo. Same detection as EmuScreen's pad choice,
 // so the editor previews exactly the pad the game will show (on
 // 32-bit ARM MCLA detection is off in-game and here alike).
 static int RacingGameKind() {
 	if (IsMCLARemixGame()) return 1;
 	if (IsJuiced2Game()) return 2;
 	if (IsJuicedEliminatorGame()) return 3;
+	if (IsSegaRallyGame()) return 4;
 	return 0;
 }
 
@@ -754,6 +756,8 @@ void ControlLayoutView::Draw(UIContext& dc) {
 		PreloadJU2OverlayTextures(dc.GetDrawContext());
 	} else if (racingKind_ == 3) {
 		PreloadJEOverlayTextures(dc.GetDrawContext());
+	} else if (racingKind_ == 4) {
+		PreloadSROverlayTextures(dc.GetDrawContext());
 	} else if (IsFFType0GameForEditor()) {
 		PreloadCachedTouchArtTexture(dc.GetDrawContext(), "ff_ui/COMBO_LR.png");
 	} else if (IsGodOfWarGame()) {
@@ -830,9 +834,12 @@ void ControlLayoutView::CreateViews() {
 		} else if (racingKind == 2) {
 			CreateRacingViews(JU2LayoutGroup::Race,
 				&GetJU2ButtonDefs, &JU2DefaultCenter, &JU2GetOverride, &JU2SetOverride, &JU2SaveLayoutStore, &CreateJU2Button);
-		} else {
+		} else if (racingKind == 3) {
 			CreateRacingViews(JELayoutGroup::Race,
 				&GetJEButtonDefs, &JEDefaultCenter, &JEGetOverride, &JESetOverride, &JESaveLayoutStore, &CreateJEButton);
+		} else {
+			CreateRacingViews(SRLayoutGroup::Race,
+				&GetSRButtonDefs, &SRDefaultCenter, &SRGetOverride, &SRSetOverride, &SRSaveLayoutStore, &CreateSRButton);
 		}
 		// PPSSPP Classic fork: the Dual Layout "UI" switch button
 		// belongs to neither profile and must show (and drag/
@@ -1207,9 +1214,12 @@ void TouchControlLayoutScreen::OnReset(UI::EventParams &e) {
 			} else if (racingKind == 2) {
 				JU2ClearGroupOverrides(JU2LayoutGroup::Race);
 				JU2SaveLayoutStore();
-			} else {
+			} else if (racingKind == 3) {
 				JEClearGroupOverrides(JELayoutGroup::Race);
 				JESaveLayoutStore();
+			} else {
+				SRClearGroupOverrides(SRLayoutGroup::Race);
+				SRSaveLayoutStore();
 			}
 			RecreateViews();
 			return;

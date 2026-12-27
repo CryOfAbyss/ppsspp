@@ -86,6 +86,8 @@ using namespace std::placeholders;
 #include "UI/JU2Overlay.h"
 // PPSSPP Classic fork: Juiced Eliminator overlay (ULUS10090).
 #include "UI/JEOverlay.h"
+// PPSSPP Classic fork: SEGA Rally Revo overlay (ULUS10311).
+#include "UI/SROverlay.h"
 // PPSSPP Classic fork: God of War: Ghost of Sparta overlay (UCUS98737).
 #include "UI/GOWOverlay.h"
 
@@ -524,6 +526,7 @@ void EmuScreen::bootComplete() {
 
 		const char *touchUi = IsGodOfWarGame() ? "Dual Layout: GoW Layout 2 khusus"
 			: IsFFType0Game() ? "Dual Layout: FF Type-0 Layout 2 combo L+R"
+			: IsSegaRallyGame() ? "Dual Layout: SEGA Rally Revo Layout 2 khusus"
 			: IsJuicedEliminatorGame() ? "Dual Layout: Juiced Eliminator Layout 2 khusus"
 			: IsJuiced2Game() ? "Dual Layout: Juiced 2 Layout 2 khusus"
 			: IsMCLARemixGame() ? "Dual Layout: MCLA Layout 2 khusus" : "stock Dual Layout";
@@ -1671,6 +1674,8 @@ void EmuScreen::PreloadSpecialOverlayTextures() {
 		PreloadJU2OverlayTextures(draw);
 	} else if (gameId == "ULUS10090") {
 		PreloadJEOverlayTextures(draw);
+	} else if (gameId == "ULUS10311") {
+		PreloadSROverlayTextures(draw);
 	}
 }
 
@@ -1713,7 +1718,7 @@ void EmuScreen::CreateViews() {
 		PreloadSpecialOverlayTextures();
 		touchUiKind = "deferred (boot pending, no controls yet)";
 		root_ = new AnchorLayout(new LayoutParams(FILL_PARENT, FILL_PARENT));
-	} else if (IsGodOfWarGame() || IsFFType0Game() || IsMCLARemixGame() || IsJuiced2Game() || IsJuicedEliminatorGame()) {
+	} else if (IsGodOfWarGame() || IsFFType0Game() || IsMCLARemixGame() || IsJuiced2Game() || IsJuicedEliminatorGame() || IsSegaRallyGame()) {
 		// PPSSPP Classic fork: Layout 1 = stock default untouched,
 		// Layout 2 = per-game special (GoW icons + combos, FF Type-0
 		// combo L+R, MCLA/Juiced 2/Juiced Eliminator own overlay).
@@ -1722,11 +1727,13 @@ void EmuScreen::CreateViews() {
 			: IsFFType0Game() ? SpecialLayout2::FFType0
 			: IsMCLARemixGame() ? SpecialLayout2::MCLA
 			: IsJuiced2Game() ? SpecialLayout2::Juiced2
+			: IsSegaRallyGame() ? SpecialLayout2::SegaRally
 			: SpecialLayout2::JuicedEliminator;
 		touchUiKind = special == SpecialLayout2::GodOfWar ? "Dual Layout: GoW Layout 2 khusus"
 			: special == SpecialLayout2::FFType0 ? "Dual Layout: FF Type-0 Layout 2 combo L+R"
 			: special == SpecialLayout2::MCLA ? "Dual Layout: MCLA Layout 2 khusus"
 			: special == SpecialLayout2::Juiced2 ? "Dual Layout: Juiced 2 Layout 2 khusus"
+			: special == SpecialLayout2::SegaRally ? "Dual Layout: SEGA Rally Revo Layout 2 khusus"
 			: "Dual Layout: Juiced Eliminator Layout 2 khusus";
 		createdStockLayout = true;
 		root_ = CreateDualPadLayout(touch, touch2, bounds.w, bounds.h, &pauseTrigger_, &g_controlMapper, special);
