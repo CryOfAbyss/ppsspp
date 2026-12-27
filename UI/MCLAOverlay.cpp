@@ -430,30 +430,30 @@ namespace {
 // Positions/sizes: DESIGN.md section (e). Mapping: DESIGN.md section (d),
 // taken from the game's own in-game Controls screen.
 const MCLAButtonDef g_raceButtons[] = {
-	{ "MCLA function shift", "SHIFT", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.055f, 0.15f, 68.0f, 68.0f, CTRL_LTRIGGER, -1 , "mcla_ui/RACE/BUTTON_FUNCTION_SHIFT.png" },
-	{ "MCLA headlights", "LIGHT", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.140f, 0.15f, 54.0f, 54.0f, CTRL_UP, -1 , "mcla_ui/RACE/BUTTON_HEADLIGHTS.png" },
-	{ "MCLA look left", "LOOK <", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.800f, 0.15f, 54.0f, 54.0f, CTRL_LEFT, -1 , "mcla_ui/RACE/BUTTON_LOOK_LEFT.png" },
-	{ "MCLA look back", "LOOK v", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.862f, 0.15f, 54.0f, 54.0f, CTRL_DOWN, -1 , "mcla_ui/RACE/BUTTON_LOOK_BACK.png" },
-	{ "MCLA look right", "LOOK >", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.924f, 0.15f, 54.0f, 54.0f, CTRL_RIGHT, -1 , "mcla_ui/RACE/BUTTON_LOOK_RIGHT.png" },
-	{ "MCLA settings", "MENU", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Gear, 0.500f, 0.085f, 50.0f, 50.0f, -1, -1 , "mcla_ui/RACE/BUTTON_SETTINGS.png" },
-	{ "MCLA steer left", "<", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::SteerLeft, 0.085f, 0.79f, 88.0f, 88.0f, -1, -1 , "mcla_ui/RACE/BUTTON_STEER_LEFT.png" },
-	{ "MCLA steer right", ">", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::SteerRight, 0.195f, 0.79f, 88.0f, 88.0f, -1, -1 , "mcla_ui/RACE/BUTTON_STEER_RIGHT.png" },
-	{ "MCLA hydraulics left", "HYD <", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.062f, 0.53f, 58.0f, 58.0f, CTRL_LEFT, CTRL_LTRIGGER , "mcla_ui/RACE/BUTTON_HYDRAULICS_LEFT.png" },
-	{ "MCLA hydraulics right", "HYD >", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.168f, 0.53f, 58.0f, 58.0f, CTRL_RIGHT, CTRL_LTRIGGER , "mcla_ui/RACE/BUTTON_HYDRAULICS_RIGHT.png" },
-	{ "MCLA previous track", "<<", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.300f, 0.90f, 48.0f, 48.0f, CTRL_LEFT, CTRL_LTRIGGER , "mcla_ui/RACE/BUTTON_PREVIOUS_MUSIC_TRACK.png" },
-	{ "MCLA gps", "GPS", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.460f, 0.90f, 52.0f, 52.0f, CTRL_SELECT, -1 , "mcla_ui/RACE/BUTTON_GPS.png" },
-	{ "MCLA fast forward", ">>", MCLAShape::RoundRect, false, MCLAGlyph::None, MCLARole::FastForward, 0.380f, 0.90f, 76.0f, 40.0f, -1, -1, "mcla_ui/MAIN_MENU/BUTTON_FAST_FORWARD.png" },
-	{ "MCLA start", "START", MCLAShape::RoundRect, false, MCLAGlyph::None, MCLARole::Keys, 0.540f, 0.90f, 76.0f, 40.0f, CTRL_START, -1 , "mcla_ui/MAIN_MENU/BUTTON_START.png" },
-	{ "MCLA change camera", "CAM", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.620f, 0.90f, 52.0f, 52.0f, CTRL_CIRCLE, CTRL_LTRIGGER , "mcla_ui/RACE/BUTTON_CHANGE_CAMERA.png" },
-	{ "MCLA next track", ">>", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.700f, 0.90f, 48.0f, 48.0f, CTRL_RIGHT, CTRL_LTRIGGER , "mcla_ui/RACE/BUTTON_NEXT_MUSIC_TRACK.png" },
-	{ "MCLA handbrake", "HBRAKE", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.688f, 0.76f, 74.0f, 74.0f, CTRL_RTRIGGER, -1 , "mcla_ui/RACE/BUTTON_HANDBRAKE.png" },
-	{ "MCLA nitro", "NOS", MCLAShape::Circle, true, MCLAGlyph::None, MCLARole::Keys, 0.782f, 0.52f, 78.0f, 78.0f, CTRL_SQUARE, -1 , "mcla_ui/RACE/BUTTON_NOS.png" },
-	{ "MCLA special ability", "ABILITY", MCLAShape::Circle, true, MCLAGlyph::None, MCLARole::Keys, 0.898f, 0.48f, 78.0f, 78.0f, CTRL_CIRCLE, -1 , "mcla_ui/RACE/BUTTON_SPECIAL_ABILITY.png" },
+	{ "MCLA function shift", "SHIFT", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.055f, 0.15f, 78.2f, 78.2f, CTRL_LTRIGGER, -1 , "mcla_ui/RACE/BUTTON_FUNCTION_SHIFT.png" },
+	{ "MCLA headlights", "LIGHT", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.155f, 0.15f, 78.2f, 78.2f, CTRL_UP, -1 , "mcla_ui/RACE/BUTTON_HEADLIGHTS.png" },
+	{ "MCLA look left", "LOOK <", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.760f, 0.15f, 78.2f, 78.2f, CTRL_LEFT, -1 , "mcla_ui/RACE/BUTTON_LOOK_LEFT.png" },
+	{ "MCLA look back", "LOOK v", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.852f, 0.15f, 78.2f, 78.2f, CTRL_DOWN, -1 , "mcla_ui/RACE/BUTTON_LOOK_BACK.png" },
+	{ "MCLA look right", "LOOK >", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.944f, 0.15f, 78.2f, 78.2f, CTRL_RIGHT, -1 , "mcla_ui/RACE/BUTTON_LOOK_RIGHT.png" },
+	{ "MCLA settings", "MENU", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Gear, 0.500f, 0.085f, 62.6f, 62.6f, -1, -1 , "mcla_ui/RACE/BUTTON_SETTINGS.png" },
+	{ "MCLA steer left", "<", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::SteerLeft, 0.075f, 0.79f, 78.2f, 78.2f, -1, -1 , "mcla_ui/RACE/BUTTON_STEER_LEFT.png" },
+	{ "MCLA steer right", ">", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::SteerRight, 0.185f, 0.79f, 78.2f, 78.2f, -1, -1 , "mcla_ui/RACE/BUTTON_STEER_RIGHT.png" },
+	{ "MCLA hydraulics left", "HYD <", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.062f, 0.53f, 78.2f, 78.2f, CTRL_LEFT, CTRL_LTRIGGER , "mcla_ui/RACE/BUTTON_HYDRAULICS_LEFT.png" },
+	{ "MCLA hydraulics right", "HYD >", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.168f, 0.53f, 78.2f, 78.2f, CTRL_RIGHT, CTRL_LTRIGGER , "mcla_ui/RACE/BUTTON_HYDRAULICS_RIGHT.png" },
+	{ "MCLA previous track", "<<", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.300f, 0.90f, 78.2f, 78.2f, CTRL_LEFT, CTRL_LTRIGGER , "mcla_ui/RACE/BUTTON_PREVIOUS_MUSIC_TRACK.png" },
+	{ "MCLA gps", "GPS", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.460f, 0.90f, 78.2f, 78.2f, CTRL_SELECT, -1 , "mcla_ui/RACE/BUTTON_GPS.png" },
+	{ "MCLA fast forward", ">>", MCLAShape::RoundRect, false, MCLAGlyph::None, MCLARole::FastForward, 0.380f, 0.90f, 87.4f, 46.0f, -1, -1, "mcla_ui/MAIN_MENU/BUTTON_FAST_FORWARD.png" },
+	{ "MCLA start", "START", MCLAShape::RoundRect, false, MCLAGlyph::None, MCLARole::Keys, 0.540f, 0.90f, 87.4f, 46.0f, CTRL_START, -1 , "mcla_ui/MAIN_MENU/BUTTON_START.png" },
+	{ "MCLA change camera", "CAM", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.620f, 0.90f, 78.2f, 78.2f, CTRL_CIRCLE, CTRL_LTRIGGER , "mcla_ui/RACE/BUTTON_CHANGE_CAMERA.png" },
+	{ "MCLA next track", ">>", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.700f, 0.90f, 78.2f, 78.2f, CTRL_RIGHT, CTRL_LTRIGGER , "mcla_ui/RACE/BUTTON_NEXT_MUSIC_TRACK.png" },
+	{ "MCLA handbrake", "HBRAKE", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.688f, 0.66f, 78.2f, 78.2f, CTRL_RTRIGGER, -1 , "mcla_ui/RACE/BUTTON_HANDBRAKE.png" },
+	{ "MCLA nitro", "NOS", MCLAShape::Circle, true, MCLAGlyph::None, MCLARole::Keys, 0.782f, 0.52f, 78.2f, 78.2f, CTRL_SQUARE, -1 , "mcla_ui/RACE/BUTTON_NOS.png" },
+	{ "MCLA special ability", "ABILITY", MCLAShape::Circle, true, MCLAGlyph::None, MCLARole::Keys, 0.898f, 0.48f, 78.2f, 78.2f, CTRL_CIRCLE, -1 , "mcla_ui/RACE/BUTTON_SPECIAL_ABILITY.png" },
 	// PPSSPP Classic fork: pedal bounds are square - the PNG art is
 	// 512x512, and the old tall 60dp-wide bounds squished it thin
 	// (owner report, run #15). Sizes in dp.
-	{ "MCLA brake pedal", "BRAKE", MCLAShape::Pedal, false, MCLAGlyph::None, MCLARole::Keys, 0.812f, 0.76f, 92.0f, 92.0f, CTRL_TRIANGLE, -1 , "mcla_ui/RACE/BUTTON_REVERSE_BRAKE.png" },
-	{ "MCLA gas pedal", "GAS", MCLAShape::Pedal, true, MCLAGlyph::None, MCLARole::Keys, 0.905f, 0.73f, 100.0f, 100.0f, CTRL_CROSS, -1 , "mcla_ui/RACE/BUTTON_GAS.png" },
+	{ "MCLA brake pedal", "BRAKE", MCLAShape::Pedal, false, MCLAGlyph::None, MCLARole::Keys, 0.812f, 0.76f, 78.2f, 78.2f, CTRL_TRIANGLE, -1 , "mcla_ui/RACE/BUTTON_REVERSE_BRAKE.png" },
+	{ "MCLA gas pedal", "GAS", MCLAShape::Pedal, true, MCLAGlyph::None, MCLARole::Keys, 0.905f, 0.73f, 78.2f, 78.2f, CTRL_CROSS, -1 , "mcla_ui/RACE/BUTTON_GAS.png" },
 };
 
 
@@ -469,8 +469,10 @@ void MCLADefaultCenter(MCLALayoutGroup group, const MCLAButtonDef &def,
 	// GPS can never sit under fast-forward and CAM never under
 	// START again (they used to keep their old 0.368 / 0.632
 	// fractions, exactly where the stock fast-forward / START
-	// spots land). Slot spacing 72 (never below 66) against
-	// widths 48/76/52/76/52/48 leaves a gap between every pair.
+	// spots land). Slot spacing 84 against the original-size
+	// widths 78.2/87.4/78.2/87.4/78.2/78.2 (round = stock face
+	// button, pill = stock rect, both at the 1.15 default scale)
+	// leaves a gap between every pair.
 	const bool bottomRow = !std::strcmp(def.key, "MCLA previous track") ||
 		!std::strcmp(def.key, "MCLA fast forward") ||
 		!std::strcmp(def.key, "MCLA gps") ||
@@ -485,9 +487,9 @@ void MCLADefaultCenter(MCLALayoutGroup group, const MCLAButtonDef &def,
 	const float dpadY = yres - 250.0f;     // D_pad_Radius + 200 for the analog stick below
 	const float actionX = xres - 120.0f;   // 2 * baseActionButtonSpacing (60)
 	const float actionY = yres - 120.0f;
-	const float bottomSpacing = xres < 750.0f ? 80.0f : 100.0f;
+	const float bottomSpacing = xres < 750.0f ? 92.0f : 115.0f;
 	float px = -1.0f, py = -1.0f;
-	const float bottomSlot = std::max(66.0f, std::min(72.0f, xres * 0.115f));
+	const float bottomSlot = 84.0f;
 	if (!std::strcmp(def.key, "MCLA previous track")) { px = xres * 0.5f - bottomSlot * 2.5f; py = yres - 60.0f; }
 	else if (!std::strcmp(def.key, "MCLA fast forward")) { px = xres * 0.5f - bottomSlot * 1.5f; py = yres - 60.0f; }
 	else if (!std::strcmp(def.key, "MCLA gps")) { px = xres * 0.5f - bottomSlot * 0.5f; py = yres - 60.0f; }
@@ -555,6 +557,7 @@ struct MCLAStore {
 	bool editorSnap = false;
 	bool menuStockV3 = false;
 	bool bottomRowV2 = false;
+	bool origSizeV1 = false;
 	int editorGridSize = 32;
 };
 
@@ -590,11 +593,13 @@ void MCLAEnsureStoreLoaded() {
 	}
 	int menuStockV3 = 0;
 	int bottomRowV2 = 0;
+	int origSizeV1 = 0;
 	if (const Section *editor = ini.GetSection("Editor")) {
 		editor->Get("SnapToGrid", &g_mclaStore.editorSnap);
 		editor->Get("GridSize", &g_mclaStore.editorGridSize);
 		editor->Get("MenuStockV3", &menuStockV3);
 		editor->Get("BottomRowV2", &bottomRowV2);
+		editor->Get("OrigSizeV1", &origSizeV1);
 	}
 	const bool menuSectionPresent = ini.GetSection("MENU") != nullptr;
 	// One-time migration (2026-12-25): MENU defaults became the stock
@@ -652,7 +657,26 @@ void MCLAEnsureStoreLoaded() {
 			g_mclaStore.menu.erase(key);
 		}
 	}
-	if (migrateMenu || migrateBottomRow || menuSectionPresent) {
+	// One-time migration (2026-12-27): every Layout 2 button's
+	// default size became the original PPSSPP size (round/pedal =
+	// stock face button 68*1.15 = 78.2, >>/START = stock rect
+	// 76x40*1.15 = 87.4x46, gear = stock pause 68*0.92 = 62.6,
+	// the same size the global "UI" switch already uses). A size
+	// scale saved against the old design sizes would keep the old
+	// proportions forever, so reset only the stored scale once;
+	// saved positions and hidden flags are kept exactly. Editor
+	// resizes made after this migration are kept (OrigSizeV1 flag).
+	const bool migrateOrigSize = origSizeV1 < 1;
+	g_mclaStore.origSizeV1 = true;
+	if (migrateOrigSize) {
+		for (auto &entry : g_mclaStore.race) {
+			entry.second.scale = 1.0f;
+		}
+		for (auto &entry : g_mclaStore.menu) {
+			entry.second.scale = 1.0f;
+		}
+	}
+	if (migrateMenu || migrateBottomRow || migrateOrigSize || menuSectionPresent) {
 		MCLASaveLayoutStore();
 	}
 }
@@ -688,6 +712,7 @@ void MCLASaveLayoutStore() {
 	editor->Set("GridSize", g_mclaStore.editorGridSize);
 	editor->Set("MenuStockV3", 1);
 	editor->Set("BottomRowV2", 1);
+	editor->Set("OrigSizeV1", 1);
 	for (int g = 0; g < 2; g++) {
 		const MCLALayoutGroup group = g == 0 ? MCLALayoutGroup::Race : MCLALayoutGroup::Menu;
 		const auto &map = MCLAStoreMap(group);

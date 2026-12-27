@@ -407,22 +407,22 @@ namespace {
 // back); this game has no L-modified combos, and L here is Gear,
 // so no combo state machine is needed (same as Juiced 2).
 const JEButtonDef g_raceButtons[] = {
-	{ "JE gear", "GEAR", JEShape::Circle, false, JEGlyph::None, JERole::Keys, 0.055f, 0.15f, 68.0f, 68.0f, CTRL_LTRIGGER, -1 , "je_ui/RACE/BUTTON_GEAR.png" },
-	{ "JE driver names", "NAMES", JEShape::Circle, false, JEGlyph::None, JERole::Keys, 0.140f, 0.15f, 54.0f, 54.0f, CTRL_UP, -1 , "je_ui/RACE/BUTTON_DRIVER_NAMES.png" },
-	{ "JE settings", "MENU", JEShape::Circle, false, JEGlyph::None, JERole::Gear, 0.500f, 0.085f, 50.0f, 50.0f, -1, -1 , "je_ui/RACE/BUTTON_SETTINGS.png" },
-	{ "JE view behind", "BEHIND", JEShape::Circle, false, JEGlyph::None, JERole::Keys, 0.862f, 0.15f, 54.0f, 54.0f, CTRL_DOWN, -1 , "je_ui/RACE/BUTTON_VIEW_BEHIND.png" },
-	{ "JE steer left", "<", JEShape::Circle, false, JEGlyph::None, JERole::SteerLeft, 0.085f, 0.79f, 88.0f, 88.0f, -1, -1 , "je_ui/RACE/BUTTON_STEER_LEFT.png" },
-	{ "JE steer right", ">", JEShape::Circle, false, JEGlyph::None, JERole::SteerRight, 0.195f, 0.79f, 88.0f, 88.0f, -1, -1 , "je_ui/RACE/BUTTON_STEER_RIGHT.png" },
-	{ "JE change view", "VIEW", JEShape::Circle, false, JEGlyph::None, JERole::Keys, 0.500f, 0.90f, 52.0f, 52.0f, CTRL_SELECT, -1 , "je_ui/RACE/BUTTON_CHANGE_VIEW.png" },
-	{ "JE fast forward", ">>", JEShape::RoundRect, false, JEGlyph::None, JERole::FastForward, 0.380f, 0.90f, 76.0f, 40.0f, -1, -1, "je_ui/MAIN_MENU/BUTTON_FAST_FORWARD.png" },
-	{ "JE start", "START", JEShape::RoundRect, false, JEGlyph::None, JERole::Keys, 0.620f, 0.90f, 76.0f, 40.0f, CTRL_START, -1 , "je_ui/MAIN_MENU/BUTTON_START.png" },
-	{ "JE parking brake", "HBRAKE", JEShape::Circle, false, JEGlyph::None, JERole::Keys, 0.688f, 0.76f, 74.0f, 74.0f, CTRL_CIRCLE, -1 , "je_ui/RACE/BUTTON_PARKING_BRAKE.png" },
-	{ "JE nitro", "NITRO", JEShape::Circle, true, JEGlyph::None, JERole::Keys, 0.782f, 0.52f, 78.0f, 78.0f, CTRL_RTRIGGER, -1 , "je_ui/RACE/BUTTON_NITRO.png" },
-	{ "JE reverse", "REVERSE", JEShape::Circle, true, JEGlyph::None, JERole::Keys, 0.898f, 0.48f, 78.0f, 78.0f, CTRL_TRIANGLE, -1 , "je_ui/RACE/BUTTON_REVERSE.png" },
+	{ "JE gear", "GEAR", JEShape::Circle, false, JEGlyph::None, JERole::Keys, 0.055f, 0.15f, 78.2f, 78.2f, CTRL_LTRIGGER, -1 , "je_ui/RACE/BUTTON_GEAR.png" },
+	{ "JE driver names", "NAMES", JEShape::Circle, false, JEGlyph::None, JERole::Keys, 0.155f, 0.15f, 78.2f, 78.2f, CTRL_UP, -1 , "je_ui/RACE/BUTTON_DRIVER_NAMES.png" },
+	{ "JE settings", "MENU", JEShape::Circle, false, JEGlyph::None, JERole::Gear, 0.500f, 0.085f, 62.6f, 62.6f, -1, -1 , "je_ui/RACE/BUTTON_SETTINGS.png" },
+	{ "JE view behind", "BEHIND", JEShape::Circle, false, JEGlyph::None, JERole::Keys, 0.862f, 0.15f, 78.2f, 78.2f, CTRL_DOWN, -1 , "je_ui/RACE/BUTTON_VIEW_BEHIND.png" },
+	{ "JE steer left", "<", JEShape::Circle, false, JEGlyph::None, JERole::SteerLeft, 0.075f, 0.79f, 78.2f, 78.2f, -1, -1 , "je_ui/RACE/BUTTON_STEER_LEFT.png" },
+	{ "JE steer right", ">", JEShape::Circle, false, JEGlyph::None, JERole::SteerRight, 0.185f, 0.79f, 78.2f, 78.2f, -1, -1 , "je_ui/RACE/BUTTON_STEER_RIGHT.png" },
+	{ "JE change view", "VIEW", JEShape::Circle, false, JEGlyph::None, JERole::Keys, 0.500f, 0.90f, 78.2f, 78.2f, CTRL_SELECT, -1 , "je_ui/RACE/BUTTON_CHANGE_VIEW.png" },
+	{ "JE fast forward", ">>", JEShape::RoundRect, false, JEGlyph::None, JERole::FastForward, 0.380f, 0.90f, 87.4f, 46.0f, -1, -1, "je_ui/MAIN_MENU/BUTTON_FAST_FORWARD.png" },
+	{ "JE start", "START", JEShape::RoundRect, false, JEGlyph::None, JERole::Keys, 0.620f, 0.90f, 87.4f, 46.0f, CTRL_START, -1 , "je_ui/MAIN_MENU/BUTTON_START.png" },
+	{ "JE parking brake", "HBRAKE", JEShape::Circle, false, JEGlyph::None, JERole::Keys, 0.688f, 0.70f, 78.2f, 78.2f, CTRL_CIRCLE, -1 , "je_ui/RACE/BUTTON_PARKING_BRAKE.png" },
+	{ "JE nitro", "NITRO", JEShape::Circle, true, JEGlyph::None, JERole::Keys, 0.782f, 0.52f, 78.2f, 78.2f, CTRL_RTRIGGER, -1 , "je_ui/RACE/BUTTON_NITRO.png" },
+	{ "JE reverse", "REVERSE", JEShape::Circle, true, JEGlyph::None, JERole::Keys, 0.898f, 0.48f, 78.2f, 78.2f, CTRL_TRIANGLE, -1 , "je_ui/RACE/BUTTON_REVERSE.png" },
 	// PPSSPP Classic fork: pedal bounds are square - the PNG art is
 	// 512x512 (same lesson as the MCLA pedals, owner report run #15).
-	{ "JE brake pedal", "BRAKE", JEShape::Pedal, false, JEGlyph::None, JERole::Keys, 0.812f, 0.76f, 92.0f, 92.0f, CTRL_SQUARE, -1 , "je_ui/RACE/BUTTON_BRAKE.png" },
-	{ "JE throttle pedal", "GAS", JEShape::Pedal, true, JEGlyph::None, JERole::Keys, 0.905f, 0.73f, 100.0f, 100.0f, CTRL_CROSS, -1 , "je_ui/RACE/BUTTON_THROTTLE.png" },
+	{ "JE brake pedal", "BRAKE", JEShape::Pedal, false, JEGlyph::None, JERole::Keys, 0.812f, 0.76f, 78.2f, 78.2f, CTRL_SQUARE, -1 , "je_ui/RACE/BUTTON_BRAKE.png" },
+	{ "JE throttle pedal", "GAS", JEShape::Pedal, true, JEGlyph::None, JERole::Keys, 0.905f, 0.73f, 78.2f, 78.2f, CTRL_CROSS, -1 , "je_ui/RACE/BUTTON_THROTTLE.png" },
 };
 
 
@@ -438,7 +438,7 @@ void JEDefaultCenter(JELayoutGroup group, const JEButtonDef &def,
 	// centre, centre + spacing, all at yres - 60), so VIEW can
 	// never sit under the fast-forward button again (it used to
 	// keep its old 0.368 fraction, exactly where fast-forward's
-	// stock spot lands). Widths 76/52/76 at spacing 100 (80 on
+	// stock spot lands). Widths 87.4/78.2/87.4 at the stock spacing 115 (92 on
 	// narrow screens) never overlap.
 	const bool bottomRow = !std::strcmp(def.key, "JE change view") ||
 		!std::strcmp(def.key, "JE fast forward") ||
@@ -452,7 +452,7 @@ void JEDefaultCenter(JELayoutGroup group, const JEButtonDef &def,
 	const float dpadY = yres - 250.0f;
 	const float actionX = xres - 120.0f;
 	const float actionY = yres - 120.0f;
-	const float bottomSpacing = xres < 750.0f ? 80.0f : 100.0f;
+	const float bottomSpacing = xres < 750.0f ? 92.0f : 115.0f;
 	float px = -1.0f, py = -1.0f;
 	if (!std::strcmp(def.key, "JE fast forward")) { px = xres * 0.5f - bottomSpacing; py = yres - 60.0f; }
 	else if (!std::strcmp(def.key, "JE change view")) { px = xres * 0.5f; py = yres - 60.0f; }
@@ -518,6 +518,7 @@ struct JEStore {
 	bool editorSnap = false;
 	bool menuStockV3 = false;
 	bool bottomRowV2 = false;
+	bool origSizeV1 = false;
 	int editorGridSize = 32;
 };
 
@@ -553,11 +554,13 @@ void JEEnsureStoreLoaded() {
 	}
 	int menuStockV3 = 0;
 	int bottomRowV2 = 0;
+	int origSizeV1 = 0;
 	if (const Section *editor = ini.GetSection("Editor")) {
 		editor->Get("SnapToGrid", &g_jeStore.editorSnap);
 		editor->Get("GridSize", &g_jeStore.editorGridSize);
 		editor->Get("MenuStockV3", &menuStockV3);
 		editor->Get("BottomRowV2", &bottomRowV2);
+		editor->Get("OrigSizeV1", &origSizeV1);
 	}
 	const bool menuSectionPresent = ini.GetSection("MENU") != nullptr;
 	// One-time migration (2026-12-25): MENU defaults became the stock
@@ -613,7 +616,26 @@ void JEEnsureStoreLoaded() {
 			g_jeStore.menu.erase(key);
 		}
 	}
-	if (migrateMenu || migrateBottomRow || menuSectionPresent) {
+	// One-time migration (2026-12-27): every Layout 2 button's
+	// default size became the original PPSSPP size (round/pedal =
+	// stock face button 68*1.15 = 78.2, >>/START = stock rect
+	// 76x40*1.15 = 87.4x46, gear = stock pause 68*0.92 = 62.6,
+	// the same size the global "UI" switch already uses). A size
+	// scale saved against the old design sizes would keep the old
+	// proportions forever, so reset only the stored scale once;
+	// saved positions and hidden flags are kept exactly. Editor
+	// resizes made after this migration are kept (OrigSizeV1 flag).
+	const bool migrateOrigSize = origSizeV1 < 1;
+	g_jeStore.origSizeV1 = true;
+	if (migrateOrigSize) {
+		for (auto &entry : g_jeStore.race) {
+			entry.second.scale = 1.0f;
+		}
+		for (auto &entry : g_jeStore.menu) {
+			entry.second.scale = 1.0f;
+		}
+	}
+	if (migrateMenu || migrateBottomRow || migrateOrigSize || menuSectionPresent) {
 		JESaveLayoutStore();
 	}
 }
@@ -649,6 +671,7 @@ void JESaveLayoutStore() {
 	editor->Set("GridSize", g_jeStore.editorGridSize);
 	editor->Set("MenuStockV3", 1);
 	editor->Set("BottomRowV2", 1);
+	editor->Set("OrigSizeV1", 1);
 	for (int g = 0; g < 2; g++) {
 		const JELayoutGroup group = g == 0 ? JELayoutGroup::Race : JELayoutGroup::Menu;
 		const auto &map = JEStoreMap(group);
