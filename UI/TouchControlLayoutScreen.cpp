@@ -703,9 +703,26 @@ bool ControlLayoutView::Touch(const TouchInput &touch) {
 }
 
 void ControlLayoutView::Draw(UIContext& dc) {
-	// PPSSPP Classic fork: keep the whole v3 stock art set decoding/
-	// uploading from the editor's first frame, so no button sits on
-	// the atlas outline fallback while its PNG catches up.
+	// PPSSPP Classic fork: keep the art sets this game's two layouts
+	// use decoding/uploading from the editor's first frame, whichever
+	// layout is being edited, so switching Layout 1 <-> Layout 2
+	// shows the real art on the first frame instead of a flash of
+	// the atlas/procedural fallback while PNGs catch up. Repeated
+	// preload also uploads each texture as soon as its async decode
+	// finishes.
+	//
+	// Only THIS game's special set may be preloaded here. The shared
+	// touch-art cache retains just one special-overlay group at a
+	// time (see GetCachedTouchArtTexture): preloading another game's
+	// set evicts the current game's textures from the cache. This
+	// used to preload the FF Type-0 and GoW sets unconditionally,
+	// ahead of the racing set, so every editor frame evicted and
+	// recreated the racing textures - the buttons on screen kept
+	// theirs alive through their shared_ptrs, but the fresh buttons
+	// a layout switch creates fetched brand-new, still-decoding
+	// textures and drew the procedural fallback for a few frames
+	// (the Layout 1 <-> Layout 2 flash in the racing editor, and
+	// the same atlas flash in the FF/GoW editors).
 	static const char *stockArt[] = {
 		"orig_ui/BUTTON_FAST_FORWARD.png",
 		"orig_ui/BUTTON_HOME.png",
@@ -724,19 +741,6 @@ void ControlLayoutView::Draw(UIContext& dc) {
 		"orig_ui/DPAD_UP.png",
 		"orig_ui/STICK_BASE.png",
 		"orig_ui/STICK_NUB.png",
-		// Layout 2 special art (FF Type-0 / GoW), so switching the
-		// editor to Layout 2 in those games never flashes the atlas
-		// fallback while the owner icons decode.
-		"ff_ui/COMBO_LR.png",
-		"gow2_ui/BLOCK.png",
-		"gow2_ui/CYCLONE.png",
-		"gow2_ui/GRAB.png",
-		"gow2_ui/HEAVY.png",
-		"gow2_ui/HYPERION.png",
-		"gow2_ui/JUMP.png",
-		"gow2_ui/LIGHT.png",
-		"gow2_ui/TARTARUS.png",
-		"gow2_ui/THERA.png",
 		// The Dual Layout "UI" switch button, shown under both
 		// layouts (racing Layout 2 included).
 		"dual_ui/BUTTON_UI.png",
@@ -744,17 +748,42 @@ void ControlLayoutView::Draw(UIContext& dc) {
 	for (const char *path : stockArt) {
 		PreloadCachedTouchArtTexture(dc.GetDrawContext(), path);
 	}
-	// Racing Layout 2 art likewise, whichever layout is being
-	// edited: switching the editor to Layout 2 must show the real
-	// overlay art on the first frame, not the procedural fallback
-	// while the PNGs decode. Repeated preload also uploads each
-	// texture as soon as its async decode finishes.
 	if (racingKind_ == 1) {
 		PreloadMCLAOverlayTextures(dc.GetDrawContext());
 	} else if (racingKind_ == 2) {
 		PreloadJU2OverlayTextures(dc.GetDrawContext());
 	} else if (racingKind_ == 3) {
 		PreloadJEOverlayTextures(dc.GetDrawContext());
+	} else if (IsFFType0GameForEditor()) {
+		PreloadCachedTouchArtTexture(dc.GetDrawContext(), "ff_ui/COMBO_LR.png");
+	} else if (IsGodOfWarGame()) {
+		static const char *gowArt[] = {
+			"gow2_ui/BLOCK.png",
+			"gow2_ui/CYCLONE.png",
+			"gow2_ui/GRAB.png",
+			"gow2_ui/HEAVY.png",
+			"gow2_ui/HYPERION.png",
+			"gow2_ui/JUMP.png",
+			"gow2_ui/LIGHT.png",
+			"gow2_ui/TARTARUS.png",
+			"gow2_ui/THERA.png",
+		};
+		for (const char *path : gowArt) {
+			PreloadCachedTouchArtTexture(dc.GetDrawContext(), path);
+		}
+	}
+	// PPSSPP Classic fork: never draw an empty preview frame. The
+	// sub-controls are normally created from
+	// TouchControlLayoutScreen::update(), but that only works once
+	// this view has been laid out; on the editor's first frame (and
+	// any recreate that reaches render before update) the bounds
+	// are only valid here, after LayoutViewHierarchy. Create +
+	// measure + layout synchronously so this frame already shows
+	// the complete layout being edited.
+	if (controls_.empty() && bounds_.w > 0.0f && bounds_.h > 0.0f) {
+		CreateViews();
+		Measure(dc, UI::MeasureSpec(UI::EXACTLY, bounds_.w), UI::MeasureSpec(UI::EXACTLY, bounds_.h));
+		Layout();
 	}
 	float opacity = g_Config.iTouchButtonOpacity / 100.0f;
 	GamepadUpdateOpacity(opacity);  // preview exactly the in-game opacity (15% default)
