@@ -511,9 +511,9 @@ void EmuScreen::bootComplete() {
 	// PS1 app's session logging: what game, from what file, with
 	// the settings actually in force - plus the UI anomaly check.
 	{
-		// GoW/FF Type-0 intentionally use the Dual Layout (Layout 2
-		// khusus), so only the overlay games count as special here.
-		const bool specialUi = IsMCLARemixGame() || IsJuiced2Game() || IsJuicedEliminatorGame();
+		// Every special-UI game intentionally uses the Dual Layout
+		// (Layout 2 khusus) now, racing overlays included.
+		const bool specialUi = false;
 		if (stockLayoutCreatedPreBoot_ && specialUi) {
 			// The startup-flash failure mode: stock controls were
 			// created (and drawn) before this game's identity was
@@ -524,9 +524,9 @@ void EmuScreen::bootComplete() {
 
 		const char *touchUi = IsGodOfWarGame() ? "Dual Layout: GoW Layout 2 khusus"
 			: IsFFType0Game() ? "Dual Layout: FF Type-0 Layout 2 combo L+R"
-			: IsJuicedEliminatorGame() ? "special overlay: Juiced Eliminator"
-			: IsJuiced2Game() ? "special overlay: Juiced 2"
-			: IsMCLARemixGame() ? "special overlay: MC L.A. Remix" : "stock Dual Layout";
+			: IsJuicedEliminatorGame() ? "Dual Layout: Juiced Eliminator Layout 2 khusus"
+			: IsJuiced2Game() ? "Dual Layout: Juiced 2 Layout 2 khusus"
+			: IsMCLARemixGame() ? "Dual Layout: MCLA Layout 2 khusus" : "stock Dual Layout";
 		const char *backend = g_Config.bSoftwareRendering ? "Software"
 			: GetGPUBackend() == GPUBackend::VULKAN ? "Vulkan"
 			: GetGPUBackend() == GPUBackend::OPENGL ? "OpenGL"
@@ -1713,26 +1713,23 @@ void EmuScreen::CreateViews() {
 		PreloadSpecialOverlayTextures();
 		touchUiKind = "deferred (boot pending, no controls yet)";
 		root_ = new AnchorLayout(new LayoutParams(FILL_PARENT, FILL_PARENT));
-	} else if (IsMCLARemixGame()) {
-		touchUiKind = "special overlay: MC L.A. Remix";
-		root_ = CreateMCLAOverlay(bounds.w, bounds.h, &pauseTrigger_, &g_controlMapper);
-	} else if (IsJuiced2Game()) {
-		// PPSSPP Classic fork: Juiced 2 HIN (USA) gets its own overlay.
-		touchUiKind = "special overlay: Juiced 2";
-		root_ = CreateJU2Overlay(bounds.w, bounds.h, &pauseTrigger_, &g_controlMapper);
-	} else if (IsJuicedEliminatorGame()) {
-		// PPSSPP Classic fork: Juiced Eliminator (USA) gets its own overlay.
-		touchUiKind = "special overlay: Juiced Eliminator";
-		root_ = CreateJEOverlay(bounds.w, bounds.h, &pauseTrigger_, &g_controlMapper);
-	} else if (IsGodOfWarGame() || IsFFType0Game()) {
+	} else if (IsGodOfWarGame() || IsFFType0Game() || IsMCLARemixGame() || IsJuiced2Game() || IsJuicedEliminatorGame()) {
 		// PPSSPP Classic fork: Layout 1 = stock default untouched,
-		// Layout 2 = per-game special (GoW owner icons + combos, or
-		// FF Type-0 default + one L+R combo). UI button flips.
-		const bool gow = IsGodOfWarGame();
-		touchUiKind = gow ? "Dual Layout: GoW Layout 2 khusus" : "Dual Layout: FF Type-0 Layout 2 combo L+R";
+		// Layout 2 = per-game special (GoW icons + combos, FF Type-0
+		// combo L+R, MCLA/Juiced 2/Juiced Eliminator own overlay).
+		// UI button flips. Pause menu stays original for all.
+		const SpecialLayout2 special = IsGodOfWarGame() ? SpecialLayout2::GodOfWar
+			: IsFFType0Game() ? SpecialLayout2::FFType0
+			: IsMCLARemixGame() ? SpecialLayout2::MCLA
+			: IsJuiced2Game() ? SpecialLayout2::Juiced2
+			: SpecialLayout2::JuicedEliminator;
+		touchUiKind = special == SpecialLayout2::GodOfWar ? "Dual Layout: GoW Layout 2 khusus"
+			: special == SpecialLayout2::FFType0 ? "Dual Layout: FF Type-0 Layout 2 combo L+R"
+			: special == SpecialLayout2::MCLA ? "Dual Layout: MCLA Layout 2 khusus"
+			: special == SpecialLayout2::Juiced2 ? "Dual Layout: Juiced 2 Layout 2 khusus"
+			: "Dual Layout: Juiced Eliminator Layout 2 khusus";
 		createdStockLayout = true;
-		root_ = CreateDualPadLayout(touch, touch2, bounds.w, bounds.h, &pauseTrigger_, &g_controlMapper,
-			gow ? SpecialLayout2::GodOfWar : SpecialLayout2::FFType0);
+		root_ = CreateDualPadLayout(touch, touch2, bounds.w, bounds.h, &pauseTrigger_, &g_controlMapper, special);
 	} else {
 		// PPSSPP Classic fork: stock controls with the dual-layout
 		// "UI" switch (Layout 1 / Layout 2), for all other games.
@@ -1751,10 +1748,8 @@ void EmuScreen::CreateViews() {
 	// game. Log lines carry the log manager's timestamps.
 	NOTICE_LOG(Log::System, "[UI] Touch controls created: %s | game %s | bootPending %d | reason %s",
 		touchUiKind, g_paramSFO.IsValid() ? g_paramSFO.GetValueString("DISC_ID").c_str() : "(unknown)", bootPending_ ? 1 : 0, pendingRecreateReason_.c_str());
-	if (createdStockLayout &&
-		(IsMCLARemixGame() || IsJuiced2Game() || IsJuicedEliminatorGame())) {
-		ERROR_LOG(Log::System, "[UI-ANOMALY] Stock Dual Layout created while a special-UI game is active (%s)", g_paramSFO.GetValueString("DISC_ID").c_str());
-	}
+	// All special-UI games now use the Dual Layout intentionally
+	// (Layout 2 khusus), so no anomaly here.
 	if (g_Config.bShowDeveloperMenu) {
 		Button *devMenuButton = root_->Add(new Button(dev->T("DevMenu"), new AnchorLayoutParams(12, 12, NONE, NONE)));
 		devMenuButton->OnClick.Handle(this, &EmuScreen::OnDevTools);

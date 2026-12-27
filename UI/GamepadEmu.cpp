@@ -38,6 +38,9 @@
 #include "Core/HLE/sceCtrl.h"
 #include "Core/ControlMapper.h"
 #include "UI/GamepadEmu.h"
+#include "UI/MCLAOverlay.h"
+#include "UI/JU2Overlay.h"
+#include "UI/JEOverlay.h"
 
 const float TOUCH_SCALE_FACTOR = 1.5f;
 
@@ -1447,7 +1450,18 @@ public:
 		: UI::AnchorLayout(layoutParams) {
 		using namespace UI;
 		pad1_ = Add(new GamepadEmuView(config1, xres, yres, pause, controlMapper, new LayoutParams(FILL_PARENT, FILL_PARENT)));
-		pad2_ = Add(new GamepadEmuView(config2, xres, yres, pause, controlMapper, new LayoutParams(FILL_PARENT, FILL_PARENT), special));
+		// Racing specials: Layout 2 is the game's own overlay
+		// (RACE/MENU modes + saved positions kept exactly); Layout 1
+		// above stays the untouched stock default.
+		if (special == SpecialLayout2::MCLA) {
+			pad2_ = Add(CreateMCLAOverlay(xres, yres, pause, controlMapper));
+		} else if (special == SpecialLayout2::Juiced2) {
+			pad2_ = Add(CreateJU2Overlay(xres, yres, pause, controlMapper));
+		} else if (special == SpecialLayout2::JuicedEliminator) {
+			pad2_ = Add(CreateJEOverlay(xres, yres, pause, controlMapper));
+		} else {
+			pad2_ = Add(new GamepadEmuView(config2, xres, yres, pause, controlMapper, new LayoutParams(FILL_PARENT, FILL_PARENT), special));
+		}
 		ApplyActiveLayout();
 		if (g_Config.bShowTouchControls && g_Config.touchLayoutSwitchKey.show) {
 			// Position/scale are the one global persisted value
@@ -1498,7 +1512,7 @@ private:
 	}
 
 	GamepadEmuView *pad1_ = nullptr;
-	GamepadEmuView *pad2_ = nullptr;
+	UI::ViewGroup *pad2_ = nullptr;
 	bool pendingSwitch_ = false;
 };
 
