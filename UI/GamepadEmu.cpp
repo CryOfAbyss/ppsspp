@@ -1916,6 +1916,7 @@ GamepadEmuView::GamepadEmuView(const TouchControlConfig &config, float xres, flo
 	if (special == SpecialLayout2::FFType0) {
 		addComboButton(CTRL_LTRIGGER | CTRL_RTRIGGER, "FF Type-0 L+R combo", "ff_ui/COMBO_LR.png", config.touchFFComboLR, 0.655f, 0.52f);
 	} else if (special == SpecialLayout2::GodOfWar) {
+		addComboButton(CTRL_LTRIGGER | CTRL_RTRIGGER, "GoW Evade L+R combo", "gow2_ui/EVADE.png", config.touchGoWEvade, 0.29f, 0.68f);
 		addComboButton(CTRL_LTRIGGER | CTRL_CIRCLE, "GoW Hyperion L+Circle combo", "gow2_ui/HYPERION.png", config.touchGoWHyperion, 0.395f, 0.68f);
 		addComboButton(CTRL_LTRIGGER | CTRL_SQUARE, "GoW Cyclone L+Square combo", "gow2_ui/CYCLONE.png", config.touchGoWCyclone, 0.50f, 0.68f);
 		addComboButton(CTRL_LTRIGGER | CTRL_TRIANGLE, "GoW Tartarus L+Triangle combo", "gow2_ui/TARTARUS.png", config.touchGoWTartarus, 0.605f, 0.68f);

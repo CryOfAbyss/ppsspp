@@ -1341,6 +1341,7 @@ void TouchControlConfig::ResetLayout() {
 	reset(&touchDpadRight);
 	// PPSSPP Classic fork: special combos back to their default spots.
 	reset(&touchFFComboLR);
+	reset(&touchGoWEvade);
 	reset(&touchGoWHyperion);
 	reset(&touchGoWCyclone);
 	reset(&touchGoWTartarus);
@@ -1441,6 +1442,7 @@ static constexpr ConfigSetting touchControlSettings[] = {
 	// TouchControlConfig). No show key: the combos are part of the
 	// special Layout 2 and always show there.
 	ConfigSetting("FFComboLRX", "FFComboLRY", "FFComboLRScale", nullptr, SETTING(g_Config.touchControlsLandscape, touchFFComboLR), defaultTouchPosShow, CfgFlag::PER_GAME),
+	ConfigSetting("GoWEvadeX", "GoWEvadeY", "GoWEvadeScale", nullptr, SETTING(g_Config.touchControlsLandscape, touchGoWEvade), defaultTouchPosShow, CfgFlag::PER_GAME),
 	ConfigSetting("GoWHyperionX", "GoWHyperionY", "GoWHyperionScale", nullptr, SETTING(g_Config.touchControlsLandscape, touchGoWHyperion), defaultTouchPosShow, CfgFlag::PER_GAME),
 	ConfigSetting("GoWCycloneX", "GoWCycloneY", "GoWCycloneScale", nullptr, SETTING(g_Config.touchControlsLandscape, touchGoWCyclone), defaultTouchPosShow, CfgFlag::PER_GAME),
 	ConfigSetting("GoWTartarusX", "GoWTartarusY", "GoWTartarusScale", nullptr, SETTING(g_Config.touchControlsLandscape, touchGoWTartarus), defaultTouchPosShow, CfgFlag::PER_GAME),

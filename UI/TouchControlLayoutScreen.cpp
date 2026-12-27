@@ -543,7 +543,7 @@ private:
 	// else the combo's built-in default spot - same seeding/
 	// write-back rule as the individual buttons above, so merely
 	// opening the editor stores nothing.
-	ConfigTouchPos comboScratch_[4];
+	ConfigTouchPos comboScratch_[5];
 
 	// Touch down state for dragging
 	float startObjectX_ = -1.0f;
@@ -760,6 +760,7 @@ void ControlLayoutView::Draw(UIContext& dc) {
 		static const char *gowArt[] = {
 			"gow2_ui/BLOCK.png",
 			"gow2_ui/CYCLONE.png",
+			"gow2_ui/EVADE.png",
 			"gow2_ui/GRAB.png",
 			"gow2_ui/HEAVY.png",
 			"gow2_ui/HYPERION.png",
@@ -1006,8 +1007,8 @@ void ControlLayoutView::CreateViews() {
 	// PPSSPP Classic fork: the Layout 2 special combo buttons as
 	// editor controls, so they can be dragged and resized like every
 	// other button. Mapping, checked one by one against in-game:
-	// FF Type-0 combo = L+R; GoW Hyperion = L+Circle, Cyclone =
-	// L+Square, Tartarus = L+Triangle. Default spots/scales match
+	// FF Type-0 combo = L+R; GoW Evade = L+R, Hyperion = L+Circle,
+	// Cyclone = L+Square, Tartarus = L+Triangle. Default spots/scales match
 	// GamepadEmuView exactly; a stored position (x != -1) wins.
 	if (ffLayout2 || gowLayout2) {
 		struct ComboDef {
@@ -1019,7 +1020,8 @@ void ControlLayoutView::CreateViews() {
 			int scratchIndex;
 		};
 		const ComboDef ffCombo = { touch.touchFFComboLR, "FF Type-0 L+R combo", "ff_ui/COMBO_LR.png", 0.655f, 0.52f, 0 };
-		const ComboDef gowCombos[3] = {
+		const ComboDef gowCombos[4] = {
+			{ touch.touchGoWEvade, "GoW Evade L+R combo", "gow2_ui/EVADE.png", 0.29f, 0.68f, 4 },
 			{ touch.touchGoWHyperion, "GoW Hyperion L+Circle combo", "gow2_ui/HYPERION.png", 0.395f, 0.68f, 1 },
 			{ touch.touchGoWCyclone, "GoW Cyclone L+Square combo", "gow2_ui/CYCLONE.png", 0.50f, 0.68f, 2 },
 			{ touch.touchGoWTartarus, "GoW Tartarus L+Triangle combo", "gow2_ui/TARTARUS.png", 0.605f, 0.68f, 3 },
