@@ -513,8 +513,8 @@ const MCLAButtonDef g_raceButtons[] = {
 	// above are CTRL_LEFT / CTRL_RIGHT + L and were already right.
 	{ "MCLA previous track", "<<", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.300f, 0.90f, 78.2f, 78.2f, CTRL_DOWN, CTRL_LTRIGGER , "mcla_ui/RACE/BUTTON_PREVIOUS_MUSIC_TRACK.png" },
 	{ "MCLA gps", "GPS", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.460f, 0.90f, 78.2f, 78.2f, CTRL_SELECT, -1 , "mcla_ui/RACE/BUTTON_GPS.png" },
-	{ "MCLA fast forward", ">>", MCLAShape::RoundRect, false, MCLAGlyph::None, MCLARole::FastForward, 0.380f, 0.90f, 87.4f, 46.0f, -1, -1, "mcla_ui/MAIN_MENU/BUTTON_FAST_FORWARD.png" },
-	{ "MCLA start", "START", MCLAShape::RoundRect, false, MCLAGlyph::None, MCLARole::Keys, 0.540f, 0.90f, 87.4f, 46.0f, CTRL_START, -1 , "mcla_ui/MAIN_MENU/BUTTON_START.png" },
+	{ "MCLA fast forward", ">>", MCLAShape::RoundRect, false, MCLAGlyph::None, MCLARole::FastForward, 0.380f, 0.90f, 87.4f, 46.0f, -1, -1, "orig_ui/BUTTON_FAST_FORWARD.png" },
+	{ "MCLA start", "START", MCLAShape::RoundRect, false, MCLAGlyph::None, MCLARole::Keys, 0.540f, 0.90f, 87.4f, 46.0f, CTRL_START, -1 , "orig_ui/BUTTON_START.png" },
 	{ "MCLA change camera", "CAM", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.620f, 0.90f, 78.2f, 78.2f, CTRL_CIRCLE, CTRL_LTRIGGER , "mcla_ui/RACE/BUTTON_CHANGE_CAMERA.png" },
 	{ "MCLA next track", ">>", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.700f, 0.90f, 78.2f, 78.2f, CTRL_UP, CTRL_LTRIGGER , "mcla_ui/RACE/BUTTON_NEXT_MUSIC_TRACK.png" },
 	{ "MCLA handbrake", "HBRAKE", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.688f, 0.66f, 78.2f, 78.2f, CTRL_RTRIGGER, -1 , "mcla_ui/RACE/BUTTON_HANDBRAKE.png" },
@@ -636,6 +636,7 @@ struct MCLAStore {
 	bool menuStockV3 = false;
 	bool bottomRowV2 = false;
 	bool origSizeV1 = false;
+	bool startFFLayout1V1 = false;
 	bool rapihLayout2V1 = false;
 	int editorGridSize = 32;
 };
@@ -673,6 +674,7 @@ void MCLAEnsureStoreLoaded() {
 	int menuStockV3 = 0;
 	int bottomRowV2 = 0;
 	int origSizeV1 = 0;
+	int startFFLayout1V1 = 0;
 	int rapihLayout2V1 = 0;
 	if (const Section *editor = ini.GetSection("Editor")) {
 		editor->Get("SnapToGrid", &g_mclaStore.editorSnap);
@@ -680,6 +682,7 @@ void MCLAEnsureStoreLoaded() {
 		editor->Get("MenuStockV3", &menuStockV3);
 		editor->Get("BottomRowV2", &bottomRowV2);
 		editor->Get("OrigSizeV1", &origSizeV1);
+		editor->Get("StartFFLayout1V1", &startFFLayout1V1);
 		editor->Get("RapihLayout2V1", &rapihLayout2V1);
 	}
 	const bool menuSectionPresent = ini.GetSection("MENU") != nullptr;
@@ -757,6 +760,22 @@ void MCLAEnsureStoreLoaded() {
 			entry.second.scale = 1.0f;
 		}
 	}
+
+	// One-time migration (2026-12-27): START and >> in Layout 2 use
+	// the exact Layout 1 art (orig_ui) at the exact Layout 1 size
+	// (76x40 * 1.15 = 87.4x46). A size scale saved against the old
+	// racing art would keep them different from Layout 1, so reset
+	// only those two buttons' stored scale once; positions and
+	// hidden flags are kept, later editor resizes are kept.
+	const bool migrateStartFF = startFFLayout1V1 < 1;
+	g_mclaStore.startFFLayout1V1 = true;
+	if (migrateStartFF) {
+		for (auto &entry : g_mclaStore.race) {
+			if (entry.first == "MCLA fast forward" || entry.first == "MCLA start") {
+				entry.second.scale = 1.0f;
+			}
+		}
+	}
 	// One-time migration (2026-12-27): Layout 2 defaults are the
 	// neat preview arrangement (positions/sizes in g_raceButtons +
 	// MCLADefaultCenter, badge art enlarged to match), but overrides
@@ -814,6 +833,7 @@ void MCLASaveLayoutStore() {
 	editor->Set("MenuStockV3", 1);
 	editor->Set("BottomRowV2", 1);
 	editor->Set("OrigSizeV1", 1);
+	editor->Set("StartFFLayout1V1", 1);
 	editor->Set("RapihLayout2V1", 1);
 	for (int g = 0; g < 2; g++) {
 		const MCLALayoutGroup group = g == 0 ? MCLALayoutGroup::Race : MCLALayoutGroup::Menu;

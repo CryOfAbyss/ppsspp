@@ -404,8 +404,8 @@ const JU2ButtonDef g_raceButtons[] = {
 	{ "JU2 steer left", "<", JU2Shape::Circle, false, JU2Glyph::None, JU2Role::SteerLeft, 0.075f, 0.79f, 78.2f, 78.2f, -1, -1 , "ju2_ui/RACE/BUTTON_STEER_LEFT.png" },
 	{ "JU2 steer right", ">", JU2Shape::Circle, false, JU2Glyph::None, JU2Role::SteerRight, 0.185f, 0.79f, 78.2f, 78.2f, -1, -1 , "ju2_ui/RACE/BUTTON_STEER_RIGHT.png" },
 	{ "JU2 change camera", "CAM", JU2Shape::Circle, false, JU2Glyph::None, JU2Role::Keys, 0.500f, 0.90f, 78.2f, 78.2f, CTRL_SELECT, -1 , "ju2_ui/RACE/BUTTON_CHANGE_CAMERA.png" },
-	{ "JU2 fast forward", ">>", JU2Shape::RoundRect, false, JU2Glyph::None, JU2Role::FastForward, 0.380f, 0.90f, 87.4f, 46.0f, -1, -1, "ju2_ui/MAIN_MENU/BUTTON_FAST_FORWARD.png" },
-	{ "JU2 start", "START", JU2Shape::RoundRect, false, JU2Glyph::None, JU2Role::Keys, 0.620f, 0.90f, 87.4f, 46.0f, CTRL_START, -1 , "ju2_ui/MAIN_MENU/BUTTON_START.png" },
+	{ "JU2 fast forward", ">>", JU2Shape::RoundRect, false, JU2Glyph::None, JU2Role::FastForward, 0.380f, 0.90f, 87.4f, 46.0f, -1, -1, "orig_ui/BUTTON_FAST_FORWARD.png" },
+	{ "JU2 start", "START", JU2Shape::RoundRect, false, JU2Glyph::None, JU2Role::Keys, 0.620f, 0.90f, 87.4f, 46.0f, CTRL_START, -1 , "orig_ui/BUTTON_START.png" },
 	{ "JU2 handbrake", "HBRAKE", JU2Shape::Circle, false, JU2Glyph::None, JU2Role::Keys, 0.688f, 0.70f, 78.2f, 78.2f, CTRL_CIRCLE, -1 , "ju2_ui/RACE/BUTTON_HANDBRAKE.png" },
 	{ "JU2 nitro", "NITRO", JU2Shape::Circle, true, JU2Glyph::None, JU2Role::Keys, 0.782f, 0.52f, 78.2f, 78.2f, CTRL_RTRIGGER, -1 , "ju2_ui/RACE/BUTTON_NITRO.png" },
 	{ "JU2 driver tactics", "TACTICS", JU2Shape::Circle, true, JU2Glyph::None, JU2Role::Keys, 0.898f, 0.48f, 78.2f, 78.2f, CTRL_TRIANGLE, -1 , "ju2_ui/RACE/BUTTON_DRIVER_TACTICS.png" },
@@ -508,6 +508,7 @@ struct JU2Store {
 	bool menuStockV3 = false;
 	bool bottomRowV2 = false;
 	bool origSizeV1 = false;
+	bool startFFLayout1V1 = false;
 	int editorGridSize = 32;
 };
 
@@ -544,12 +545,14 @@ void JU2EnsureStoreLoaded() {
 	int menuStockV3 = 0;
 	int bottomRowV2 = 0;
 	int origSizeV1 = 0;
+	int startFFLayout1V1 = 0;
 	if (const Section *editor = ini.GetSection("Editor")) {
 		editor->Get("SnapToGrid", &g_ju2Store.editorSnap);
 		editor->Get("GridSize", &g_ju2Store.editorGridSize);
 		editor->Get("MenuStockV3", &menuStockV3);
 		editor->Get("BottomRowV2", &bottomRowV2);
 		editor->Get("OrigSizeV1", &origSizeV1);
+		editor->Get("StartFFLayout1V1", &startFFLayout1V1);
 	}
 	const bool menuSectionPresent = ini.GetSection("MENU") != nullptr;
 	// One-time migration (2026-12-25): MENU defaults became the stock
@@ -623,6 +626,22 @@ void JU2EnsureStoreLoaded() {
 			entry.second.scale = 1.0f;
 		}
 	}
+
+	// One-time migration (2026-12-27): START and >> in Layout 2 use
+	// the exact Layout 1 art (orig_ui) at the exact Layout 1 size
+	// (76x40 * 1.15 = 87.4x46). A size scale saved against the old
+	// racing art would keep them different from Layout 1, so reset
+	// only those two buttons' stored scale once; positions and
+	// hidden flags are kept, later editor resizes are kept.
+	const bool migrateStartFF = startFFLayout1V1 < 1;
+	g_ju2Store.startFFLayout1V1 = true;
+	if (migrateStartFF) {
+		for (auto &entry : g_ju2Store.race) {
+			if (entry.first == "JU2 fast forward" || entry.first == "JU2 start") {
+				entry.second.scale = 1.0f;
+			}
+		}
+	}
 	if (migrateMenu || migrateBottomRow || migrateOrigSize || menuSectionPresent) {
 		JU2SaveLayoutStore();
 	}
@@ -660,6 +679,7 @@ void JU2SaveLayoutStore() {
 	editor->Set("MenuStockV3", 1);
 	editor->Set("BottomRowV2", 1);
 	editor->Set("OrigSizeV1", 1);
+	editor->Set("StartFFLayout1V1", 1);
 	for (int g = 0; g < 2; g++) {
 		const JU2LayoutGroup group = g == 0 ? JU2LayoutGroup::Race : JU2LayoutGroup::Menu;
 		const auto &map = JU2StoreMap(group);

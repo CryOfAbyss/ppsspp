@@ -680,7 +680,38 @@ tasks.register("unpackCheatDbAssets") {
 	}
 }
 
-tasks.named("preBuild") { dependsOn("unpackMclaUiAssets", "unpackJu2UiAssets", "unpackJeUiAssets", "unpackGowUiAssets", "unpackSupportUiAssets", "unpackDualUiAssets", "unpackOrigUiAssets", "unpackFontUiAssets", "unpackLayout2UiAssets", "unpackCheatDbAssets") }
+
+// PPSSPP Classic fork: owner app icon (app_icon/pack.b64 in the repo
+// root, binary pipe limit) - unpacked over the normal flavour's
+// launcher/banner/playstore/shortcut PNGs in the checkout before
+// resource merge, so every density and the adaptive icon wear it.
+tasks.register("unpackAppIconAssets") {
+	doLast {
+		val repoRoot = projectDir.parentFile
+		val packFile = File(repoRoot, "app_icon/pack.b64")
+		if (!packFile.exists()) {
+			throw GradleException("unpackAppIconAssets: pack not found at ${packFile.absolutePath}")
+		}
+		val zipBytes = Base64.getMimeDecoder().decode(packFile.readText())
+		var count = 0
+		ZipInputStream(zipBytes.inputStream()).use { zip ->
+			var entry = zip.nextEntry
+			while (entry != null) {
+				if (!entry.isDirectory) {
+					val outFile = File(repoRoot, entry.name)
+					outFile.parentFile.mkdirs()
+					outFile.outputStream().use { out -> zip.copyTo(out) }
+					count++
+				}
+				zip.closeEntry()
+				entry = zip.nextEntry
+			}
+		}
+		println("unpackAppIconAssets: unpacked $count files into ${repoRoot.absolutePath}")
+	}
+}
+
+tasks.named("preBuild") { dependsOn("unpackMclaUiAssets", "unpackJu2UiAssets", "unpackJeUiAssets", "unpackGowUiAssets", "unpackSupportUiAssets", "unpackDualUiAssets", "unpackOrigUiAssets", "unpackFontUiAssets", "unpackLayout2UiAssets", "unpackCheatDbAssets", "unpackAppIconAssets") }
 
 // PPSSPP Classic fork: name the built APK file after the rebuild,
 // so downloads are recognizable (the workflow packages *.apk by
