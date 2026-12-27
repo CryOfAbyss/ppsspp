@@ -142,6 +142,17 @@ struct TouchControlConfig : public ConfigBlock {
 	ConfigTouchPos touchDpadLeft;
 	ConfigTouchPos touchDpadRight;
 
+	// PPSSPP Classic fork: Layout 2 special combo buttons (FF Type-0
+	// L+R; GoW Hyperion/Cyclone/Tartarus). Same sentinel rule as the
+	// per-button entries above: x == -1 means "not moved yet", so the
+	// combo sits at its built-in default spot; the touch layout
+	// editor stores an entry the first time the user drags/resizes
+	// it in Layout 2. Only ever read for those games' Layout 2.
+	ConfigTouchPos touchFFComboLR;
+	ConfigTouchPos touchGoWHyperion;
+	ConfigTouchPos touchGoWCyclone;
+	ConfigTouchPos touchGoWTartarus;
+
 	ConfigTouchPos touchStartKey;
 	ConfigTouchPos touchSelectKey;
 	ConfigTouchPos touchHomeKey;

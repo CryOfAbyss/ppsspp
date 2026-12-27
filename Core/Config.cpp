@@ -1339,6 +1339,11 @@ void TouchControlConfig::ResetLayout() {
 	reset(&touchDpadDown);
 	reset(&touchDpadLeft);
 	reset(&touchDpadRight);
+	// PPSSPP Classic fork: special combos back to their default spots.
+	reset(&touchFFComboLR);
+	reset(&touchGoWHyperion);
+	reset(&touchGoWCyclone);
+	reset(&touchGoWTartarus);
 	reset(&touchStartKey);
 	reset(&touchSelectKey);
 	reset(&touchHomeKey);
@@ -1432,6 +1437,13 @@ static constexpr ConfigSetting touchControlSettings[] = {
 	ConfigSetting("DPadDownX", "DPadDownY", "DPadDownScale", "ShowTouchDpadDown", SETTING(g_Config.touchControlsLandscape, touchDpadDown), defaultTouchPosShow, CfgFlag::PER_GAME),
 	ConfigSetting("DPadLeftX", "DPadLeftY", "DPadLeftScale", "ShowTouchDpadLeft", SETTING(g_Config.touchControlsLandscape, touchDpadLeft), defaultTouchPosShow, CfgFlag::PER_GAME),
 	ConfigSetting("DPadRightX", "DPadRightY", "DPadRightScale", "ShowTouchDpadRight", SETTING(g_Config.touchControlsLandscape, touchDpadRight), defaultTouchPosShow, CfgFlag::PER_GAME),
+	// PPSSPP Classic fork: Layout 2 special combo positions (see
+	// TouchControlConfig). No show key: the combos are part of the
+	// special Layout 2 and always show there.
+	ConfigSetting("FFComboLRX", "FFComboLRY", "FFComboLRScale", nullptr, SETTING(g_Config.touchControlsLandscape, touchFFComboLR), defaultTouchPosShow, CfgFlag::PER_GAME),
+	ConfigSetting("GoWHyperionX", "GoWHyperionY", "GoWHyperionScale", nullptr, SETTING(g_Config.touchControlsLandscape, touchGoWHyperion), defaultTouchPosShow, CfgFlag::PER_GAME),
+	ConfigSetting("GoWCycloneX", "GoWCycloneY", "GoWCycloneScale", nullptr, SETTING(g_Config.touchControlsLandscape, touchGoWCyclone), defaultTouchPosShow, CfgFlag::PER_GAME),
+	ConfigSetting("GoWTartarusX", "GoWTartarusY", "GoWTartarusScale", nullptr, SETTING(g_Config.touchControlsLandscape, touchGoWTartarus), defaultTouchPosShow, CfgFlag::PER_GAME),
 	ConfigSetting("StartKeyX", "StartKeyY", "StartKeyScale", "ShowTouchStart", SETTING(g_Config.touchControlsLandscape, touchStartKey), defaultTouchPosShow, CfgFlag::PER_GAME),
 	ConfigSetting("SelectKeyX", "SelectKeyY", "SelectKeyScale", "ShowTouchSelect", SETTING(g_Config.touchControlsLandscape, touchSelectKey), defaultTouchPosShow, CfgFlag::PER_GAME),
 	ConfigSetting("HomeKeyX", "HomeKeyY", "HomeKeyScale", "ShowTouchHome", SETTING(g_Config.touchControlsLandscape, touchHomeKey), defaultTouchPosHide, CfgFlag::PER_GAME),

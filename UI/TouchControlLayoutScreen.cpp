@@ -33,12 +33,24 @@
 #include "Common/Log.h"
 #include "Core/Config.h"
 #include "Core/System.h"
+#include "Core/ELF/ParamSFO.h"
 #include "GPU/Common/PresentationCommon.h"
 #include "UI/GamepadEmu.h"
+#include "UI/GOWOverlay.h"  // IsGodOfWarGame()
 #include "UI/TouchControlLayoutScreen.h"
 #include "UI/TouchControlVisibilityScreen.h"
 
 static float layoutAreaScale = 1.0f;
+
+// PPSSPP Classic fork: Final Fantasy Type-0 detection for the Layout 2
+// editor preview - same DISC_ID set as EmuScreen's IsFFType0Game()
+// (English Patched v2 merged NPJH50443/50444, plus the Japanese
+// ULJM05900/05901 discs it is built from). Keep the two in sync.
+static bool IsFFType0GameForEditor() {
+	if (!g_paramSFO.IsValid()) return false;
+	const std::string id = g_paramSFO.GetValueString("DISC_ID");
+	return id == "NPJH50443" || id == "NPJH50444" || id == "ULJM05900" || id == "ULJM05901";
+}
 
 static u32 GetButtonColor() {
 	return g_Config.iTouchButtonStyle != 0 ? 0xFFFFFF : 0xc0b080;
@@ -451,6 +463,14 @@ private:
 	// triangle, square. Indices 4-7: D-pad right, down, left, up.
 	ConfigTouchPos individualScratch_[8];
 
+	// PPSSPP Classic fork: scratch positions backing the Layout 2
+	// special combo controls (FF Type-0 L+R; GoW Hyperion/Cyclone/
+	// Tartarus), seeded with the stored position when one exists,
+	// else the combo's built-in default spot - same seeding/
+	// write-back rule as the individual buttons above, so merely
+	// opening the editor stores nothing.
+	ConfigTouchPos comboScratch_[4];
+
 	// Touch down state for dragging
 	float startObjectX_ = -1.0f;
 	float startObjectY_ = -1.0f;
@@ -570,6 +590,19 @@ void ControlLayoutView::Draw(UIContext& dc) {
 		"orig_ui/DPAD_UP.png",
 		"orig_ui/STICK_BASE.png",
 		"orig_ui/STICK_NUB.png",
+		// Layout 2 special art (FF Type-0 / GoW), so switching the
+		// editor to Layout 2 in those games never flashes the atlas
+		// fallback while the owner icons decode.
+		"ff_ui/COMBO_LR.png",
+		"gow2_ui/BLOCK.png",
+		"gow2_ui/CYCLONE.png",
+		"gow2_ui/GRAB.png",
+		"gow2_ui/HEAVY.png",
+		"gow2_ui/HYPERION.png",
+		"gow2_ui/JUMP.png",
+		"gow2_ui/LIGHT.png",
+		"gow2_ui/TARTARUS.png",
+		"gow2_ui/THERA.png",
 	};
 	for (const char *path : stockArt) {
 		PreloadCachedTouchArtTexture(dc.GetDrawContext(), path);
@@ -593,6 +626,14 @@ void ControlLayoutView::CreateViews() {
 
 	// Create all the subviews.
 	TouchControlConfig &touch = TouchConfigForSlot(layoutSlot_, deviceOrientation_);
+
+	// PPSSPP Classic fork: Layout 2 of FF Type-0 / God of War is the
+	// per-game special UI, so its editor preview must show that UI -
+	// GoW owner icons on L/R and the face buttons, plus the combo
+	// buttons as draggable/resizable controls - not the stock layout.
+	// Layout 1 (and every other game) previews exactly as before.
+	const bool gowLayout2 = layoutSlot_ == 2 && IsGodOfWarGame();
+	const bool ffLayout2 = layoutSlot_ == 2 && IsFFType0GameForEditor();
 
 	if (touch.bShowTouchCircle || touch.bShowTouchCross || touch.bShowTouchTriangle || touch.bShowTouchSquare) {
 		PSPActionButtons *actionButtons = new PSPActionButtons(touch.touchActionButtonCenter, "Action buttons", touch.fActionButtonSpacing, bounds);
@@ -643,10 +684,10 @@ void ControlLayoutView::CreateViews() {
 			int scratchIndex;
 		};
 		const ActionButtonDef defs[4] = {
-			{ touch.touchActionCircle, touch.bShowTouchCircle, spacingPx, 0.0f, ImageID("I_CIRCLE"), "Circle button", "orig_ui/BUTTON_O.png", 0 },
-			{ touch.touchActionCross, touch.bShowTouchCross, 0.0f, spacingPx, ImageID("I_CROSS"), "Cross button", "orig_ui/BUTTON_X.png", 1 },
-			{ touch.touchActionTriangle, touch.bShowTouchTriangle, 0.0f, -spacingPx, ImageID("I_TRIANGLE"), "Triangle button", "orig_ui/BUTTON_TRIANGLE.png", 2 },
-			{ touch.touchActionSquare, touch.bShowTouchSquare, -spacingPx, 0.0f, ImageID("I_SQUARE"), "Square button", "orig_ui/BUTTON_SQUARE.png", 3 },
+			{ touch.touchActionCircle, touch.bShowTouchCircle, spacingPx, 0.0f, ImageID("I_CIRCLE"), "Circle button", gowLayout2 ? "gow2_ui/GRAB.png" : "orig_ui/BUTTON_O.png", 0 },
+			{ touch.touchActionCross, touch.bShowTouchCross, 0.0f, spacingPx, ImageID("I_CROSS"), "Cross button", gowLayout2 ? "gow2_ui/JUMP.png" : "orig_ui/BUTTON_X.png", 1 },
+			{ touch.touchActionTriangle, touch.bShowTouchTriangle, 0.0f, -spacingPx, ImageID("I_TRIANGLE"), "Triangle button", gowLayout2 ? "gow2_ui/HEAVY.png" : "orig_ui/BUTTON_TRIANGLE.png", 2 },
+			{ touch.touchActionSquare, touch.bShowTouchSquare, -spacingPx, 0.0f, ImageID("I_SQUARE"), "Square button", gowLayout2 ? "gow2_ui/LIGHT.png" : "orig_ui/BUTTON_SQUARE.png", 3 },
 		};
 		for (const ActionButtonDef &def : defs) {
 			if (!def.show) {
@@ -727,9 +768,55 @@ void ControlLayoutView::CreateViews() {
 	addDragDropButton(touch.touchHomeKey, "Home button", rectImage, ImageID("I_HOME"), "orig_ui/BUTTON_HOME.png");
 
 	addDragDropButton(touch.touchFastForwardKey, "Fast-forward button", rectImage, ImageID("I_FAST_FORWARD_LINE"), "orig_ui/BUTTON_FAST_FORWARD.png");
-	addDragDropButton(touch.touchLKey, "Left shoulder button", shoulderImage, ImageID("I_L"), "orig_ui/BUTTON_L.png");
-	if (auto *rbutton = addDragDropButton(touch.touchRKey, "Right shoulder button", shoulderImage, ImageID("I_R"), "orig_ui/BUTTON_R.png")) {
+	// GoW Layout 2: Block/Thera are round owner icons, not shoulder
+	// pills - same geometry/art as in-game (GamepadEmuView).
+	addDragDropButton(touch.touchLKey, "Left shoulder button", gowLayout2 ? roundImage : shoulderImage, ImageID("I_L"), gowLayout2 ? "gow2_ui/BLOCK.png" : "orig_ui/BUTTON_L.png");
+	if (auto *rbutton = addDragDropButton(touch.touchRKey, "Right shoulder button", gowLayout2 ? roundImage : shoulderImage, ImageID("I_R"), gowLayout2 ? "gow2_ui/THERA.png" : "orig_ui/BUTTON_R.png")) {
 		rbutton->FlipImageH(true);
+	}
+
+	// PPSSPP Classic fork: the Layout 2 special combo buttons as
+	// editor controls, so they can be dragged and resized like every
+	// other button. Mapping, checked one by one against in-game:
+	// FF Type-0 combo = L+R; GoW Hyperion = L+Circle, Cyclone =
+	// L+Square, Tartarus = L+Triangle. Default spots/scales match
+	// GamepadEmuView exactly; a stored position (x != -1) wins.
+	if (ffLayout2 || gowLayout2) {
+		struct ComboDef {
+			ConfigTouchPos &pos;
+			const char *key;
+			const char *art;
+			float defX;
+			float defY;
+			int scratchIndex;
+		};
+		const ComboDef ffCombo = { touch.touchFFComboLR, "FF Type-0 L+R combo", "ff_ui/COMBO_LR.png", 0.655f, 0.52f, 0 };
+		const ComboDef gowCombos[3] = {
+			{ touch.touchGoWHyperion, "GoW Hyperion L+Circle combo", "gow2_ui/HYPERION.png", 0.395f, 0.68f, 1 },
+			{ touch.touchGoWCyclone, "GoW Cyclone L+Square combo", "gow2_ui/CYCLONE.png", 0.50f, 0.68f, 2 },
+			{ touch.touchGoWTartarus, "GoW Tartarus L+Triangle combo", "gow2_ui/TARTARUS.png", 0.605f, 0.68f, 3 },
+		};
+		auto addComboControl = [&](const ComboDef &def) {
+			ConfigTouchPos &scratch = comboScratch_[def.scratchIndex];
+			if (def.pos.x != -1.0f) {
+				scratch = def.pos;
+			} else {
+				scratch.x = def.defX;
+				scratch.y = def.defY;
+				scratch.scale = 1.15f;
+			}
+			scratch.show = true;
+			auto *b = new IndividualButtonDragDrop(scratch, def.pos, def.key, roundImage, ImageID::invalid(), bounds);
+			b->SetArtImage(def.art);
+			controls_.push_back(b);
+		};
+		if (ffLayout2) {
+			addComboControl(ffCombo);
+		} else {
+			for (const ComboDef &def : gowCombos) {
+				addComboControl(def);
+			}
+		}
 	}
 
 	if (touch.touchAnalogStick.show) {

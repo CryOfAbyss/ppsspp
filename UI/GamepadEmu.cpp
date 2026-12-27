@@ -1781,23 +1781,23 @@ GamepadEmuView::GamepadEmuView(const TouchControlConfig &config, float xres, flo
 	}
 
 	// PPSSPP Classic fork: Layout 2 combo buttons. PSPButton takes a
-	// bitmask, so one tap presses both PSP buttons together.
+	// bitmask, so one tap presses both PSP buttons together. Position/
+	// scale come from the Layout 2 profile once the user has moved
+	// the combo in the touch layout editor (stored x != -1); until
+	// then it sits at the built-in default spot below, exactly as
+	// before editor support existed.
+	auto addComboButton = [this, roundImage, xres, yres](int bits, const char *key, const char *art, const ConfigTouchPos &pos, float defX, float defY) {
+		const bool moved = pos.x != -1.0f;
+		auto *combo = Add(new PSPButton(bits, key, roundImage, ImageID("I_ROUND"), ImageID::invalid(), moved ? pos.scale : 1.15f,
+			new AnchorLayoutParams(xres * (moved ? pos.x : defX), yres * (moved ? pos.y : defY), NONE, NONE, Centering::Both)));
+		combo->SetArtImage(art);
+	};
 	if (special == SpecialLayout2::FFType0) {
-		auto *combo = Add(new PSPButton(CTRL_LTRIGGER | CTRL_RTRIGGER, "FF Type-0 L+R combo", roundImage, ImageID("I_ROUND"), ImageID::invalid(), 1.15f,
-			new AnchorLayoutParams(xres * 0.655f, yres * 0.52f, NONE, NONE, Centering::Both)));
-		combo->SetArtImage("ff_ui/COMBO_LR.png");
+		addComboButton(CTRL_LTRIGGER | CTRL_RTRIGGER, "FF Type-0 L+R combo", "ff_ui/COMBO_LR.png", config.touchFFComboLR, 0.655f, 0.52f);
 	} else if (special == SpecialLayout2::GodOfWar) {
-		struct ComboDef { int bits; const char *key; const char *art; float x; };
-		const ComboDef combos[] = {
-			{ CTRL_LTRIGGER | CTRL_CIRCLE, "GoW Hyperion L+Circle combo", "gow2_ui/HYPERION.png", 0.395f },
-			{ CTRL_LTRIGGER | CTRL_SQUARE, "GoW Cyclone L+Square combo", "gow2_ui/CYCLONE.png", 0.50f },
-			{ CTRL_LTRIGGER | CTRL_TRIANGLE, "GoW Tartarus L+Triangle combo", "gow2_ui/TARTARUS.png", 0.605f },
-		};
-		for (const auto &c : combos) {
-			auto *combo = Add(new PSPButton(c.bits, c.key, roundImage, ImageID("I_ROUND"), ImageID::invalid(), 1.15f,
-				new AnchorLayoutParams(xres * c.x, yres * 0.68f, NONE, NONE, Centering::Both)));
-			combo->SetArtImage(c.art);
-		}
+		addComboButton(CTRL_LTRIGGER | CTRL_CIRCLE, "GoW Hyperion L+Circle combo", "gow2_ui/HYPERION.png", config.touchGoWHyperion, 0.395f, 0.68f);
+		addComboButton(CTRL_LTRIGGER | CTRL_SQUARE, "GoW Cyclone L+Square combo", "gow2_ui/CYCLONE.png", config.touchGoWCyclone, 0.50f, 0.68f);
+		addComboButton(CTRL_LTRIGGER | CTRL_TRIANGLE, "GoW Tartarus L+Triangle combo", "gow2_ui/TARTARUS.png", config.touchGoWTartarus, 0.605f, 0.68f);
 	}
 
 	// Add the two gesture zones.
