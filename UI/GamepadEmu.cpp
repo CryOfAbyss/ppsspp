@@ -1443,11 +1443,11 @@ private:
 
 class DualPadLayoutView : public UI::AnchorLayout {
 public:
-	DualPadLayoutView(const TouchControlConfig &config1, const TouchControlConfig &config2, float xres, float yres, bool *pause, ControlMapper *controlMapper, UI::LayoutParams *layoutParams)
+	DualPadLayoutView(const TouchControlConfig &config1, const TouchControlConfig &config2, float xres, float yres, bool *pause, ControlMapper *controlMapper, UI::LayoutParams *layoutParams, SpecialLayout2 special = SpecialLayout2::None)
 		: UI::AnchorLayout(layoutParams) {
 		using namespace UI;
 		pad1_ = Add(new GamepadEmuView(config1, xres, yres, pause, controlMapper, new LayoutParams(FILL_PARENT, FILL_PARENT)));
-		pad2_ = Add(new GamepadEmuView(config2, xres, yres, pause, controlMapper, new LayoutParams(FILL_PARENT, FILL_PARENT)));
+		pad2_ = Add(new GamepadEmuView(config2, xres, yres, pause, controlMapper, new LayoutParams(FILL_PARENT, FILL_PARENT), special));
 		ApplyActiveLayout();
 		if (g_Config.bShowTouchControls && g_Config.touchLayoutSwitchKey.show) {
 			// Position/scale are the one global persisted value
@@ -1502,9 +1502,9 @@ private:
 	bool pendingSwitch_ = false;
 };
 
-UI::ViewGroup *CreateDualPadLayout(const TouchControlConfig &config1, const TouchControlConfig &config2, float xres, float yres, bool *pause, ControlMapper *controlMapper) {
+UI::ViewGroup *CreateDualPadLayout(const TouchControlConfig &config1, const TouchControlConfig &config2, float xres, float yres, bool *pause, ControlMapper *controlMapper, SpecialLayout2 special) {
 	using namespace UI;
-	return new DualPadLayoutView(config1, config2, xres, yres, pause, controlMapper, new UI::LayoutParams(UI::FILL_PARENT, UI::FILL_PARENT));
+	return new DualPadLayoutView(config1, config2, xres, yres, pause, controlMapper, new UI::LayoutParams(UI::FILL_PARENT, UI::FILL_PARENT), special);
 }
 
 namespace {
@@ -1525,9 +1525,24 @@ const char *StockArtForKey(const char *key) {
 	if (!std::strcmp(key, "Right shoulder button")) return "orig_ui/BUTTON_R.png";
 	return nullptr;
 }
+
+// PPSSPP Classic fork: GoW Layout 2 wears the owner's icons (black made
+// transparent, white glyph full inside the circle, badge pill below).
+// D-Pad and analog stay stock default art, as ordered.
+const char *SpecialArtForKey(SpecialLayout2 special, const char *key) {
+	if (special == SpecialLayout2::GodOfWar) {
+		if (!std::strcmp(key, "Left shoulder button")) return "gow2_ui/BLOCK.png";
+		if (!std::strcmp(key, "Right shoulder button")) return "gow2_ui/THERA.png";
+		if (!std::strcmp(key, "Triangle button")) return "gow2_ui/HEAVY.png";
+		if (!std::strcmp(key, "Square button")) return "gow2_ui/LIGHT.png";
+		if (!std::strcmp(key, "Circle button")) return "gow2_ui/GRAB.png";
+		if (!std::strcmp(key, "Cross button")) return "gow2_ui/JUMP.png";
+	}
+	return StockArtForKey(key);
+}
 }  // namespace
 
-GamepadEmuView::GamepadEmuView(const TouchControlConfig &config, float xres, float yres, bool *pause, ControlMapper *controlMapper, UI::LayoutParams *layoutParams)
+GamepadEmuView::GamepadEmuView(const TouchControlConfig &config, float xres, float yres, bool *pause, ControlMapper *controlMapper, UI::LayoutParams *layoutParams, SpecialLayout2 special)
 	: UI::AnchorLayout(layoutParams)
 {
 	if (!g_Config.bShowTouchControls) {
@@ -1560,10 +1575,10 @@ GamepadEmuView::GamepadEmuView(const TouchControlConfig &config, float xres, flo
 	const ImageID stickImage = g_Config.iTouchButtonStyle ? ImageID("I_STICK_LINE") : ImageID("I_STICK");
 	const ImageID stickBg = g_Config.iTouchButtonStyle ? ImageID("I_STICK_BG_LINE") : ImageID("I_STICK_BG");
 
-	auto addPSPButton = [this, buttonLayoutParams](int buttonBit, const char *key, ImageID bgImg, ImageID bgDownImg, ImageID img, const ConfigTouchPos &touch, ButtonOffset off = { 0, 0 }) -> PSPButton * {
+	auto addPSPButton = [this, buttonLayoutParams, special](int buttonBit, const char *key, ImageID bgImg, ImageID bgDownImg, ImageID img, const ConfigTouchPos &touch, ButtonOffset off = { 0, 0 }) -> PSPButton * {
 		if (touch.show) {
 			auto *button = Add(new PSPButton(buttonBit, key, bgImg, bgDownImg, img, touch.scale, buttonLayoutParams(touch, off)));
-			if (const char *art = StockArtForKey(key)) {
+			if (const char *art = SpecialArtForKey(special, key)) {
 				button->SetArtImage(art);
 			}
 			return button;
@@ -1646,8 +1661,11 @@ GamepadEmuView::GamepadEmuView(const TouchControlConfig &config, float xres, flo
 		});
 	}
 
-	addPSPButton(CTRL_LTRIGGER, "Left shoulder button", shoulderImage, ImageID("I_SHOULDER"), ImageID("I_L"), config.touchLKey);
-	PSPButton *rTrigger = addPSPButton(CTRL_RTRIGGER, "Right shoulder button", shoulderImage, ImageID("I_SHOULDER"), ImageID("I_R"), config.touchRKey);
+	// GoW Layout 2: Block/Thera are round owner icons, not shoulder pills.
+	const ImageID shoulderBg = special == SpecialLayout2::GodOfWar ? roundImage : shoulderImage;
+	const ImageID shoulderBgDown = special == SpecialLayout2::GodOfWar ? ImageID("I_ROUND") : ImageID("I_SHOULDER");
+	addPSPButton(CTRL_LTRIGGER, "Left shoulder button", shoulderBg, shoulderBgDown, ImageID("I_L"), config.touchLKey);
+	PSPButton *rTrigger = addPSPButton(CTRL_RTRIGGER, "Right shoulder button", shoulderBg, shoulderBgDown, ImageID("I_R"), config.touchRKey);
 	if (rTrigger) {
 		rTrigger->FlipImageH(true);
 	}
@@ -1699,6 +1717,26 @@ GamepadEmuView::GamepadEmuView(const TouchControlConfig &config, float xres, flo
 		char temp[64];
 		snprintf(temp, sizeof(temp), "Custom %d button", i + 1);
 		addCustomButton(g_Config.CustomButton[i], temp, config.touchCustom[i]);
+	}
+
+	// PPSSPP Classic fork: Layout 2 combo buttons. PSPButton takes a
+	// bitmask, so one tap presses both PSP buttons together.
+	if (special == SpecialLayout2::FFType0) {
+		auto *combo = Add(new PSPButton(CTRL_LTRIGGER | CTRL_RTRIGGER, "FF Type-0 L+R combo", roundImage, ImageID("I_ROUND"), ImageID::invalid(), 1.15f,
+			new AnchorLayoutParams(xres * 0.655f, yres * 0.52f, NONE, NONE, Centering::Both)));
+		combo->SetArtImage("ff_ui/COMBO_LR.png");
+	} else if (special == SpecialLayout2::GodOfWar) {
+		struct ComboDef { int bits; const char *key; const char *art; float x; };
+		const ComboDef combos[] = {
+			{ CTRL_LTRIGGER | CTRL_CIRCLE, "GoW Hyperion L+Circle combo", "gow2_ui/HYPERION.png", 0.395f },
+			{ CTRL_LTRIGGER | CTRL_SQUARE, "GoW Cyclone L+Square combo", "gow2_ui/CYCLONE.png", 0.50f },
+			{ CTRL_LTRIGGER | CTRL_TRIANGLE, "GoW Tartarus L+Triangle combo", "gow2_ui/TARTARUS.png", 0.605f },
+		};
+		for (const auto &c : combos) {
+			auto *combo = Add(new PSPButton(c.bits, c.key, roundImage, ImageID("I_ROUND"), ImageID::invalid(), 1.15f,
+				new AnchorLayoutParams(xres * c.x, yres * 0.68f, NONE, NONE, Centering::Both)));
+			combo->SetArtImage(c.art);
+		}
 	}
 
 	// Add the two gesture zones.

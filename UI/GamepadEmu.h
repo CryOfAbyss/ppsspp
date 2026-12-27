@@ -33,9 +33,13 @@
 struct TouchControlConfig;
 class ControlMapper;
 
+// PPSSPP Classic fork: per-game Layout 2 specials. Layout 1 is always
+// the untouched stock default; only Layout 2 gets these.
+enum class SpecialLayout2 { None, FFType0, GodOfWar };
+
 class GamepadEmuView : public UI::AnchorLayout {
 public:
-	GamepadEmuView(const TouchControlConfig &config, float xres, float yres, bool *pause, ControlMapper *controlMapper, UI::LayoutParams *layoutParams);
+	GamepadEmuView(const TouchControlConfig &config, float xres, float yres, bool *pause, ControlMapper *controlMapper, UI::LayoutParams *layoutParams, SpecialLayout2 special = SpecialLayout2::None);
 	void Update() override;
 };
 
@@ -267,7 +271,7 @@ UI::ViewGroup *CreatePadLayout(const TouchControlConfig &config, float xres, flo
 // GamepadEmuView per layout (config1 = Layout 1, config2 = Layout 2) plus
 // the "UI" switch button that flips between them in-game, for all
 // games. See DualPadLayoutView in GamepadEmu.cpp.
-UI::ViewGroup *CreateDualPadLayout(const TouchControlConfig &config1, const TouchControlConfig &config2, float xres, float yres, bool *pause, ControlMapper *controlMapper);
+UI::ViewGroup *CreateDualPadLayout(const TouchControlConfig &config1, const TouchControlConfig &config2, float xres, float yres, bool *pause, ControlMapper *controlMapper, SpecialLayout2 special = SpecialLayout2::None);
 
 // PPSSPP Classic fork: fills the default position of the Dual Layout
 // "UI" switch button (g_Config.touchLayoutSwitchKey) while it is

@@ -88,6 +88,15 @@ using namespace std::placeholders;
 #include "UI/JEOverlay.h"
 // PPSSPP Classic fork: God of War: Ghost of Sparta overlay (UCUS98737).
 #include "UI/GOWOverlay.h"
+
+// PPSSPP Classic fork: Final Fantasy Type-0 (English Patched v2 merged
+// NPJH50443/50444, plus the Japanese ULJM05900/05901 discs it is built
+// from). Layout 2 only gets one L+R combo; Layout 1 stays default.
+static bool IsFFType0Game() {
+	if (!g_paramSFO.IsValid()) return false;
+	const std::string id = g_paramSFO.GetValueString("DISC_ID");
+	return id == "NPJH50443" || id == "NPJH50444" || id == "ULJM05900" || id == "ULJM05901";
+}
 #include "UI/PauseScreen.h"
 #include "UI/LoadStateConfirmScreen.h"
 #include "UI/MainScreen.h"
@@ -500,7 +509,9 @@ void EmuScreen::bootComplete() {
 	// PS1 app's session logging: what game, from what file, with
 	// the settings actually in force - plus the UI anomaly check.
 	{
-		const bool specialUi = IsMCLARemixGame() || IsJuiced2Game() || IsJuicedEliminatorGame() || IsGodOfWarGame();
+		// GoW/FF Type-0 intentionally use the Dual Layout (Layout 2
+		// khusus), so only the overlay games count as special here.
+		const bool specialUi = IsMCLARemixGame() || IsJuiced2Game() || IsJuicedEliminatorGame();
 		if (stockLayoutCreatedPreBoot_ && specialUi) {
 			// The startup-flash failure mode: stock controls were
 			// created (and drawn) before this game's identity was
@@ -509,7 +520,8 @@ void EmuScreen::bootComplete() {
 		}
 		stockLayoutCreatedPreBoot_ = false;
 
-		const char *touchUi = IsGodOfWarGame() ? "special overlay: God of War: Ghost of Sparta"
+		const char *touchUi = IsGodOfWarGame() ? "Dual Layout: GoW Layout 2 khusus"
+			: IsFFType0Game() ? "Dual Layout: FF Type-0 Layout 2 combo L+R"
 			: IsJuicedEliminatorGame() ? "special overlay: Juiced Eliminator"
 			: IsJuiced2Game() ? "special overlay: Juiced 2"
 			: IsMCLARemixGame() ? "special overlay: MC L.A. Remix" : "stock Dual Layout";
@@ -1645,7 +1657,12 @@ void EmuScreen::PreloadSpecialOverlayTextures() {
 		}
 	}
 	if (gameId == "UCUS98737") {
-		PreloadGOWOverlayTextures(draw);
+		for (const char *path : {"gow2_ui/BLOCK.png", "gow2_ui/THERA.png", "gow2_ui/HEAVY.png", "gow2_ui/LIGHT.png",
+				"gow2_ui/GRAB.png", "gow2_ui/JUMP.png", "gow2_ui/HYPERION.png", "gow2_ui/CYCLONE.png", "gow2_ui/TARTARUS.png"}) {
+			PreloadCachedTouchArtTexture(draw, path);
+		}
+	} else if (gameId == "NPJH50443" || gameId == "NPJH50444" || gameId == "ULJM05900" || gameId == "ULJM05901") {
+		PreloadCachedTouchArtTexture(draw, "ff_ui/COMBO_LR.png");
 	} else if (gameId == "ULUS10383" || gameId == "ULES01144" || gameId == "ULJS00180") {
 		PreloadMCLAOverlayTextures(draw);
 	} else if (gameId == "ULUS10312") {
@@ -1705,11 +1722,15 @@ void EmuScreen::CreateViews() {
 		// PPSSPP Classic fork: Juiced Eliminator (USA) gets its own overlay.
 		touchUiKind = "special overlay: Juiced Eliminator";
 		root_ = CreateJEOverlay(bounds.w, bounds.h, &pauseTrigger_, &g_controlMapper);
-	} else if (IsGodOfWarGame()) {
-		// PPSSPP Classic fork: God of War: Ghost of Sparta (USA) gets
-		// its own overlay (the first Request UI Istimewa UI).
-		touchUiKind = "special overlay: God of War: Ghost of Sparta";
-		root_ = CreateGOWOverlay(bounds.w, bounds.h, &pauseTrigger_, &g_controlMapper);
+	} else if (IsGodOfWarGame() || IsFFType0Game()) {
+		// PPSSPP Classic fork: Layout 1 = stock default untouched,
+		// Layout 2 = per-game special (GoW owner icons + combos, or
+		// FF Type-0 default + one L+R combo). UI button flips.
+		const bool gow = IsGodOfWarGame();
+		touchUiKind = gow ? "Dual Layout: GoW Layout 2 khusus" : "Dual Layout: FF Type-0 Layout 2 combo L+R";
+		createdStockLayout = true;
+		root_ = CreateDualPadLayout(touch, touch2, bounds.w, bounds.h, &pauseTrigger_, &g_controlMapper,
+			gow ? SpecialLayout2::GodOfWar : SpecialLayout2::FFType0);
 	} else {
 		// PPSSPP Classic fork: stock controls with the dual-layout
 		// "UI" switch (Layout 1 / Layout 2), for all other games.
@@ -1724,12 +1745,12 @@ void EmuScreen::CreateViews() {
 	}
 	// PPSSPP Classic fork: [UI] instrumentation for the auto log -
 	// which touch-control view exists for this screen, and (as an
-	// anomaly) if the stock view ever coexists with a special-UI
+	// anomaly) if the stock view ever coexists with an overlay-UI
 	// game. Log lines carry the log manager's timestamps.
 	NOTICE_LOG(Log::System, "[UI] Touch controls created: %s | game %s | bootPending %d | reason %s",
 		touchUiKind, g_paramSFO.IsValid() ? g_paramSFO.GetValueString("DISC_ID").c_str() : "(unknown)", bootPending_ ? 1 : 0, pendingRecreateReason_.c_str());
 	if (createdStockLayout &&
-		(IsMCLARemixGame() || IsJuiced2Game() || IsJuicedEliminatorGame() || IsGodOfWarGame())) {
+		(IsMCLARemixGame() || IsJuiced2Game() || IsJuicedEliminatorGame())) {
 		ERROR_LOG(Log::System, "[UI-ANOMALY] Stock Dual Layout created while a special-UI game is active (%s)", g_paramSFO.GetValueString("DISC_ID").c_str());
 	}
 	if (g_Config.bShowDeveloperMenu) {

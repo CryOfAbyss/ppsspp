@@ -6,13 +6,19 @@
 #include "Common/System/OSD.h"
 
 uint32_t GetNoticeBackgroundColor(NoticeLevel type) {
-	// Colors from Infima
+	// PPSSPP Classic fork: modern professional navy card for every
+	// level; the level shows as the accent bar in RenderNotice.
+	(void)type;
+	return 0x16294A;
+}
+
+static uint32_t GetNoticeAccentColor(NoticeLevel type) {
 	switch (type) {
-	case NoticeLevel::ERROR: return 0x3530d5;  // danger-darker
-	case NoticeLevel::WARN: return 0x009ed9;  // warning-darker
-	case NoticeLevel::INFO: return 0x706760;  // gray-700
-	case NoticeLevel::SUCCESS: return 0x008b00;  // nice green
-	default: return 0x606770;
+	case NoticeLevel::ERROR: return 0xF87171;
+	case NoticeLevel::WARN: return 0xFACC15;
+	case NoticeLevel::SUCCESS: return 0x4ADE80;
+	case NoticeLevel::INFO:
+	default: return 0x7DD3FC;  // ice blue
 	}
 }
 
@@ -103,6 +109,9 @@ void RenderNotice(UIContext &dc, Bounds bounds, float height1, NoticeLevel level
 
 	if (!(flags & OSDMessageFlags::Transparent)) {
 		dc.FillRoundRect(background, bounds, radius, corners);
+		// Accent bar on the left edge, clipped inside the card.
+		dc.FillRect(UI::Drawable(colorAlpha(GetNoticeAccentColor(level), alpha)),
+			Bounds(bounds.x + 1.0f, bounds.y + radius * 0.5f, 3.0f, bounds.h - radius));
 	}
 	bounds = bounds.Expand(-padding);
 
@@ -158,10 +167,6 @@ void RenderNotice(UIContext &dc, Bounds bounds, float height1, NoticeLevel level
 
 	if (!details.empty()) {
 		Bounds bottomTextBounds = bounds.Inset(3.0f, height1 + 5.0f, 3.0f, 3.0f);
-		if (!(flags & OSDMessageFlags::Transparent)) {
-			UI::Drawable backgroundDark = UI::Drawable(colorAlpha(darkenColor(GetNoticeBackgroundColor(level)), alpha));
-			dc.FillRect(backgroundDark, bottomTextBounds);
-		}
-		dc.DrawTextRect(dc.GetTheme().uiFontSmall, details, bottomTextBounds.Inset(1.0f, 1.0f), foreGround, (align & FLAG_DYNAMIC_ASCII) | ALIGN_LEFT | FLAG_WRAP_TEXT);
+		dc.DrawTextRect(dc.GetTheme().uiFontSmall, details, bottomTextBounds.Inset(1.0f, 1.0f), colorAlpha(0xB8C4D8, alpha), (align & FLAG_DYNAMIC_ASCII) | ALIGN_LEFT | FLAG_WRAP_TEXT | FLAG_ELLIPSIZE_TEXT);
 	}
 }

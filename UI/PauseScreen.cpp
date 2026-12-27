@@ -72,20 +72,6 @@
 #include "UI/DisplayLayoutScreen.h"
 #include "UI/RetroAchievementScreens.h"
 #include "UI/TouchControlLayoutScreen.h"
-// PPSSPP Classic fork: MC L.A. Remix overlay + its layout editor.
-#include "UI/MCLAOverlay.h"
-#include "UI/MCLALayoutEditor.h"
-// PPSSPP Classic fork: Juiced 2 overlay + its layout editor.
-#include "UI/JU2Overlay.h"
-#include "UI/JU2LayoutEditor.h"
-// PPSSPP Classic fork: Juiced Eliminator overlay + its layout editor.
-#include "UI/JEOverlay.h"
-#include "UI/JELayoutEditor.h"
-// PPSSPP Classic fork: God of War: Ghost of Sparta overlay + its
-// layout editor, and PromptScreen for the stock-editor info dialog.
-#include "UI/GOWOverlay.h"
-#include "UI/GOWLayoutEditor.h"
-#include "UI/MiscScreens.h"
 #include "UI/BackgroundAudio.h"
 #include "UI/MiscViews.h"
 #include "UI/AdhocServerScreen.h"
@@ -873,72 +859,9 @@ void GamePauseScreen::CreateViews() {
 		});
 	}
 	if (g_Config.bShowTouchControls) {
-		mainGroup->Add(new Choice(co->T("Edit touch control layout"), ImageID("I_CONTROLLER")))->OnClick.Add([this, pa](UI::EventParams &) -> void {
-			// PPSSPP Classic fork: games with a custom touch UI (MC
-			// L.A. Remix, Juiced 2, Juiced Eliminator, God of War:
-			// Ghost of Sparta) do not use the stock touch layout at
-			// all - their layout is edited through the per-game
-			// editor entries below. Tapping the stock entry shows
-			// an explanation instead of opening an editor that
-			// would have no effect on those games.
-			if (IsMCLARemixGame() || IsJuiced2Game() || IsJuicedEliminatorGame() || IsGodOfWarGame()) {
-				NOTICE_LOG(Log::System, "[UI] Stock touch editor locked - special UI active, info dialog shown | overlay %s",
-					IsGodOfWarGame() ? "God of War: Ghost of Sparta" : IsJuicedEliminatorGame() ? "Juiced Eliminator" : IsJuiced2Game() ? "Juiced 2" : "MC L.A. Remix");
-				screenManager()->push(new PromptScreen(gamePath_,
-					ApplySafeSubstitutions(pa->T("Custom UI Locked Message", "This game uses a custom UI. The stock touch layout is not used - change it via '%1'."),
-						pa->T("Edit Custom Touch Control Layout", "Edit custom touch control layout")),
-					"OK", ""));
-			} else {
-				screenManager()->push(new TouchControlLayoutScreen(gamePath_));
-			}
+		mainGroup->Add(new Choice(co->T("Edit touch control layout"), ImageID("I_CONTROLLER")))->OnClick.Add([this](UI::EventParams &) -> void {
+			screenManager()->push(new TouchControlLayoutScreen(gamePath_));
 		});
-		// PPSSPP Classic fork: layout editors for the MC L.A. Remix
-		// custom overlay, directly below the stock editor entry and
-		// only while that game is running.
-		if (IsMCLARemixGame()) {
-			mainGroup->Add(new Choice(pa->T("Edit MC L.A. Remix RACE layout"), ImageID("I_CONTROLLER")))->OnClick.Add([this](UI::EventParams &) -> void {
-				NOTICE_LOG(Log::System, "[UI] Special-UI editor opened: MC L.A. Remix RACE");
-				screenManager()->push(new MCLALayoutEditorScreen(gamePath_, MCLALayoutGroup::Race));
-			});
-			mainGroup->Add(new Choice(pa->T("Edit MC L.A. Remix MENU layout"), ImageID("I_CONTROLLER")))->OnClick.Add([this](UI::EventParams &) -> void {
-				NOTICE_LOG(Log::System, "[UI] Special-UI editor opened: MC L.A. Remix MENU");
-				screenManager()->push(new MCLALayoutEditorScreen(gamePath_, MCLALayoutGroup::Menu));
-			});
-		}
-		// PPSSPP Classic fork: layout editors for the Juiced 2 custom
-		// overlay, only while that game (ULUS10312) is running.
-		if (IsJuiced2Game()) {
-			mainGroup->Add(new Choice(pa->T("Edit Juiced 2 RACE layout"), ImageID("I_CONTROLLER")))->OnClick.Add([this](UI::EventParams &) -> void {
-				NOTICE_LOG(Log::System, "[UI] Special-UI editor opened: Juiced 2 RACE");
-				screenManager()->push(new JU2LayoutEditorScreen(gamePath_, JU2LayoutGroup::Race));
-			});
-			mainGroup->Add(new Choice(pa->T("Edit Juiced 2 MENU layout"), ImageID("I_CONTROLLER")))->OnClick.Add([this](UI::EventParams &) -> void {
-				NOTICE_LOG(Log::System, "[UI] Special-UI editor opened: Juiced 2 MENU");
-				screenManager()->push(new JU2LayoutEditorScreen(gamePath_, JU2LayoutGroup::Menu));
-			});
-		}
-		// PPSSPP Classic fork: layout editors for the Juiced
-		// Eliminator custom overlay, only while that game
-		// (ULUS10090) is running.
-		if (IsJuicedEliminatorGame()) {
-			mainGroup->Add(new Choice(pa->T("Edit Juiced Eliminator RACE layout"), ImageID("I_CONTROLLER")))->OnClick.Add([this](UI::EventParams &) -> void {
-				NOTICE_LOG(Log::System, "[UI] Special-UI editor opened: Juiced Eliminator RACE");
-				screenManager()->push(new JELayoutEditorScreen(gamePath_, JELayoutGroup::Race));
-			});
-			mainGroup->Add(new Choice(pa->T("Edit Juiced Eliminator MENU layout"), ImageID("I_CONTROLLER")))->OnClick.Add([this](UI::EventParams &) -> void {
-				NOTICE_LOG(Log::System, "[UI] Special-UI editor opened: Juiced Eliminator MENU");
-				screenManager()->push(new JELayoutEditorScreen(gamePath_, JELayoutGroup::Menu));
-			});
-		}
-		// PPSSPP Classic fork: layout editor for the God of War:
-		// Ghost of Sparta custom overlay, only while that game
-		// (UCUS98737) is running. Single layout - one entry.
-		if (IsGodOfWarGame()) {
-			mainGroup->Add(new Choice(pa->T("Edit Custom Touch Control Layout", "Edit custom touch control layout"), ImageID("I_CONTROLLER")))->OnClick.Add([this](UI::EventParams &) -> void {
-				NOTICE_LOG(Log::System, "[UI] Special-UI editor opened: God of War: Ghost of Sparta");
-				screenManager()->push(new GOWLayoutEditorScreen(gamePath_));
-			});
-		}
 	}
 
 	if (g_Config.bEnableCheats && PSP_CoreParameter().fileType != IdentifiedFileType::PPSSPP_GE_DUMP) {

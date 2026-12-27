@@ -620,7 +620,37 @@ tasks.register("unpackFontUiAssets") {
 	}
 }
 
-tasks.named("preBuild") { dependsOn("unpackMclaUiAssets", "unpackJu2UiAssets", "unpackJeUiAssets", "unpackGowUiAssets", "unpackSupportUiAssets", "unpackDualUiAssets", "unpackOrigUiAssets", "unpackFontUiAssets") }
+
+// PPSSPP Classic fork: FF Type-0 + GoW Layout 2 icon art
+// (layout2_ui/pack.b64) - unpacked into assets/ff_ui + assets/gow2_ui.
+tasks.register("unpackLayout2UiAssets") {
+	doLast {
+		val repoRoot = projectDir.parentFile
+		val packFile = File(repoRoot, "layout2_ui/pack.b64")
+		if (!packFile.exists()) {
+			throw GradleException("unpackLayout2UiAssets: pack not found at ${packFile.absolutePath}")
+		}
+		val zipBytes = Base64.getMimeDecoder().decode(packFile.readText())
+		val destDir = File(repoRoot, "assets")
+		var count = 0
+		ZipInputStream(zipBytes.inputStream()).use { zip ->
+			var entry = zip.nextEntry
+			while (entry != null) {
+				if (!entry.isDirectory) {
+					val outFile = File(destDir, entry.name)
+					outFile.parentFile.mkdirs()
+					outFile.outputStream().use { out -> zip.copyTo(out) }
+					count++
+				}
+				zip.closeEntry()
+				entry = zip.nextEntry
+			}
+		}
+		println("unpackLayout2UiAssets: unpacked $count files into ${destDir.absolutePath}")
+	}
+}
+
+tasks.named("preBuild") { dependsOn("unpackMclaUiAssets", "unpackJu2UiAssets", "unpackJeUiAssets", "unpackGowUiAssets", "unpackSupportUiAssets", "unpackDualUiAssets", "unpackOrigUiAssets", "unpackFontUiAssets", "unpackLayout2UiAssets") }
 
 // PPSSPP Classic fork: name the built APK file after the rebuild,
 // so downloads are recognizable (the workflow packages *.apk by

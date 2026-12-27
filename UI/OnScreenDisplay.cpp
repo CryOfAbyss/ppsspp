@@ -70,8 +70,8 @@ static void RenderOSDProgressBar(UIContext &dc, const OnScreenDisplay::Entry &en
 	dc.DrawRectDropShadow(bounds, 12.0f, 0.7f * alpha);
 
 	const float radius = dc.GetTheme().choiceRoundRadius * 0.75f;
-	uint32_t backgroundColor = colorAlpha(0x806050, alpha);
-	uint32_t progressBackgroundColor = colorAlpha(0xa08070, alpha);
+	uint32_t backgroundColor = colorAlpha(0x16294A, alpha);
+	uint32_t progressBackgroundColor = colorAlpha(0x7DD3FC, alpha);
 
 	if (entry.maxValue > entry.minValue) {
 		// Normal progress bar
@@ -79,7 +79,8 @@ static void RenderOSDProgressBar(UIContext &dc, const OnScreenDisplay::Entry &en
 		UI::Drawable background = UI::Drawable(backgroundColor);
 		UI::Drawable progressBackground = UI::Drawable(progressBackgroundColor);
 
-		float ratio = (float)(entry.progress - entry.minValue) / (float)entry.maxValue;
+		// Clamp: progress past the cap must not leak past the card.
+		float ratio = saturatef((float)(entry.progress - entry.minValue) / (float)(entry.maxValue - entry.minValue));
 
 		Bounds boundLeft = bounds;
 		boundLeft.w *= ratio;
@@ -105,7 +106,7 @@ static void RenderOSDProgressBar(UIContext &dc, const OnScreenDisplay::Entry &en
 		dc.Draw()->DrawImage(ImageID("I_CANCEL"), cancelBounds.centerX(), cancelBounds.centerY(), 1.0f, colorAlpha(0xFFFFFFFF, alpha), ALIGN_CENTER);
 		textBounds.w -= cancelBounds.w;
 	}
-	dc.DrawTextShadowRect(dc.GetTheme().uiFont, entry.text, textBounds.Inset(PROGRESS_BAR_TEXT_PADDING, PROGRESS_BAR_TEXT_PADDING), colorAlpha(0xFFFFFFFF, alpha), (align & FLAG_DYNAMIC_ASCII) | ALIGN_CENTER);
+	dc.DrawTextShadowRect(dc.GetTheme().uiFont, entry.text, textBounds.Inset(PROGRESS_BAR_TEXT_PADDING, PROGRESS_BAR_TEXT_PADDING), colorAlpha(0xFFFFFFFF, alpha), (align & FLAG_DYNAMIC_ASCII) | ALIGN_CENTER | FLAG_ELLIPSIZE_TEXT);
 }
 
 static void MeasureLeaderboardTracker(UIContext &dc, const std::string &text, float *width, float *height) {
@@ -180,7 +181,13 @@ void OnScreenMessagesView::Draw(UIContext &dc) {
 	typeEdges[(size_t)OSDType::MESSAGE_CENTERED_WARNING] = ScreenEdgePosition::CENTER;
 	typeEdges[(size_t)OSDType::MESSAGE_CENTERED_ERROR] = ScreenEdgePosition::CENTER;
 	typeEdges[(size_t)OSDType::STATUS_ICON] = ScreenEdgePosition::TOP_LEFT;
-	typeEdges[(size_t)OSDType::PROGRESS_BAR] = ScreenEdgePosition::TOP_CENTER;  // These only function at the top currently, needs fixing.
+	// PPSSPP Classic fork: notifications are small cards in the top-left
+	// corner (owner order), whatever an old saved config says. Centered
+	// warnings stay centered; achievements keep their own positions.
+	for (auto type : {OSDType::MESSAGE_INFO, OSDType::MESSAGE_SUCCESS, OSDType::MESSAGE_WARNING,
+			OSDType::MESSAGE_ERROR, OSDType::MESSAGE_ERROR_DUMP, OSDType::MESSAGE_FILE_LINK, OSDType::PROGRESS_BAR}) {
+		typeEdges[(size_t)type] = ScreenEdgePosition::TOP_LEFT;
+	}
 
 	dc.SetFontScale(1.0f, 1.0f);
 
@@ -249,7 +256,7 @@ void OnScreenMessagesView::Draw(UIContext &dc) {
 		case OSDType::PROGRESS_BAR:
 		{
 			measuredEntry.h = 36;
-			measuredEntry.w = std::min(450.0f, bounds_.w - 50.0f);
+			measuredEntry.w = std::min(430.0f, bounds_.w * 0.45f);
 			if (!entry.text.empty()) {
 				float textW = 0.0f;
 				float textH = 0.0f;
@@ -262,7 +269,7 @@ void OnScreenMessagesView::Draw(UIContext &dc) {
 			break;
 		}
 		default:
-			MeasureOSDEntry(dc, entry, measuredEntry.align, bounds_.w, &measuredEntry.w, &measuredEntry.h, &measuredEntry.h1);
+			MeasureOSDEntry(dc, entry, measuredEntry.align, std::min(bounds_.w * 0.45f, 430.0f), &measuredEntry.w, &measuredEntry.h, &measuredEntry.h1);
 			break;
 		}
 
