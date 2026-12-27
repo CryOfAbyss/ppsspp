@@ -514,23 +514,47 @@ bool CreateSysDirectories() {
 			}
 		}
 
-		// PPSSPP Classic fork: also place the owner's full CWCheat
-		// database (79 games, 235 cheats) in the Cheats folder as
-		// cheat.db - the exact path the cheat screen's "Import from
-		// PSP/Cheats/cheat.db" action reads (GetGlobalCheatFilePath in
-		// UI/CwCheatScreen.cpp), so every game in the database is one
-		// tap away with zero file management. The database ships as
-		// the APK asset assets/cheat.db (the repo assets/ folder is
-		// packaged into the APK); on Android the asset VFS is
-		// registered before NativeInit runs (android/jni/app-android.cpp),
-		// and CreateSysDirectories is only called from NativeInit's
-		// PostLoadConfig onwards, so g_VFS can read it here. On
-		// platforms without the asset this simply skips. Written only
-		// if missing, like the .ini files above: a database the player
-		// downloads in-app lands on this same path and must never be
-		// clobbered.
+		// PPSSPP Classic fork: place the bundled CWCheat database in
+		// the Cheats folder as cheat.db - the exact path the cheat
+		// screen's "Import from PSP/Cheats/cheat.db" action reads
+		// (GetGlobalCheatFilePath in UI/CwCheatScreen.cpp), so every
+		// game in the database is one tap away with zero file
+		// management. Since 2026-12-27 the bundle is USA-only
+		// (ULUS/UCUS/NPUH/NPUG/NPUZ/NPUX, 753 games, 33250 cheats,
+		// all default OFF), filtered from CWCheat-Database-Plus by
+		// Saramagrean - the database PPSSPP's own metadata points
+		// to - plus the USA cheats from the previous bundle. It
+		// ships as the APK asset assets/cheat.db (the repo assets/
+		// folder is packaged into the APK, compressed); on Android
+		// the asset VFS is registered before NativeInit runs
+		// (android/jni/app-android.cpp), and CreateSysDirectories is
+		// only called from NativeInit's PostLoadConfig onwards, so
+		// g_VFS can read it here. On platforms without the asset
+		// this simply skips.
+		//
+		// Install/upgrade rule: write when cheat.db is missing, when
+		// it is still the previous bundled database (exactly 64241
+		// bytes), or when it carries an older
+		// CryOfAbyssTEAM-USA-CHEATDB marker. A database the player
+		// downloaded in-app or edited themselves (no marker, other
+		// size) is never clobbered.
 		const Path cheatDbPath = cheatsDir / "cheat.db";
-		if (!File::Exists(cheatDbPath)) {
+		bool installCheatDb = !File::Exists(cheatDbPath);
+		if (!installCheatDb) {
+			FILE *existing = File::OpenCFile(cheatDbPath, "rb");
+			if (existing) {
+				char head[256] = {};
+				size_t headSize = fread(head, 1, sizeof(head) - 1, existing);
+				fseek(existing, 0, SEEK_END);
+				long existingSize = ftell(existing);
+				fclose(existing);
+				std::string_view headView(head, headSize);
+				const bool hasMarker = headView.find("CryOfAbyssTEAM-USA-CHEATDB") != std::string_view::npos;
+				const bool isCurrent = headView.find("CryOfAbyssTEAM-USA-CHEATDB v1") != std::string_view::npos;
+				installCheatDb = (hasMarker && !isCurrent) || existingSize == 64241;
+			}
+		}
+		if (installCheatDb) {
 			size_t cheatDbSize = 0;
 			uint8_t *cheatDbData = g_VFS.ReadFile("cheat.db", &cheatDbSize);
 			if (cheatDbData) {
