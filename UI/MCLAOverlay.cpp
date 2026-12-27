@@ -131,7 +131,49 @@ MCLAButton::MCLAButton(std::string_view key, const char *label, MCLAShape shape,
 	}
 }
 
-MCLAButton::~MCLAButton() = default;
+namespace {
+
+// PPSSPP Classic fork: shared-key refcount. Several buttons send the
+// same PSP code (every L combo shares CTRL_LTRIGGER with the SHIFT
+// button; BURNOUT shares CTRL_RTRIGGER with handbrake and CTRL_CROSS
+// with the gas pedal; music shares D-Pad up/down with headlights /
+// look back). Without refcounting, releasing one button sent the
+// code UP even while another finger still held it - e.g. tapping
+// hydraulics while holding SHIFT dropped L, and releasing BURNOUT
+// would cut the gas pedal. First holder sends DOWN, last sends UP.
+std::map<int, int> g_mclaKeyRefs;
+
+void MCLAKeyDown(ControlMapper *controlMapper, int code) {
+	if (g_mclaKeyRefs[code]++ == 0) {
+		controlMapper->PSPKey(DEVICE_ID_TOUCH, code, KeyInputFlags::DOWN);
+	}
+}
+
+void MCLAKeyUp(ControlMapper *controlMapper, int code) {
+	auto it = g_mclaKeyRefs.find(code);
+	if (it == g_mclaKeyRefs.end()) {
+		return;
+	}
+	if (--it->second <= 0) {
+		g_mclaKeyRefs.erase(it);
+		controlMapper->PSPKey(DEVICE_ID_TOUCH, code, KeyInputFlags::UP);
+	}
+}
+
+}  // namespace
+
+MCLAButton::~MCLAButton() {
+	// Never leave a code held (or a refcount leaked) if the overlay
+	// is torn down mid-press / mid-combo (layout switch, exit).
+	if (comboStage_ == 1 && keyCodes_.size() == 2) {
+		MCLAKeyUp(controlMapper_, keyCodes_[1]);
+	} else if (comboStage_ == 2 && keyCodes_.size() == 2) {
+		MCLAKeyUp(controlMapper_, keyCodes_[0]);
+		MCLAKeyUp(controlMapper_, keyCodes_[1]);
+	} else if (pointerDownMask_ != 0 && keyCodes_.size() == 1) {
+		MCLAKeyUp(controlMapper_, keyCodes_[0]);
+	}
+}
 
 
 void MCLAButton::ResetStick() {
@@ -228,13 +270,19 @@ bool MCLAButton::Touch(const TouchInput &input) {
 				// modifier down here, main code a few frames later,
 				// and the main code stays down for a minimum span
 				// even if the tap itself is shorter than that.
-				controlMapper_->PSPKey(DEVICE_ID_TOUCH, keyCodes_[1], KeyInputFlags::DOWN);
-				comboStage_ = 1;
-				comboFrames_ = 0;
+				// A re-press while the previous chord is still in
+				// its lead-in / minimum hold just cancels the
+				// pending release; re-acquiring the modifier here
+				// would leak a refcount and stick the key down.
+				if (comboStage_ == 0) {
+					MCLAKeyDown(controlMapper_, keyCodes_[1]);
+					comboStage_ = 1;
+					comboFrames_ = 0;
+				}
 				comboReleased_ = false;
 			} else {
 				for (int code : keyCodes_) {
-					controlMapper_->PSPKey(DEVICE_ID_TOUCH, code, KeyInputFlags::DOWN);
+					MCLAKeyDown(controlMapper_, code);
 				}
 			}
 		} else {
@@ -245,7 +293,7 @@ bool MCLAButton::Touch(const TouchInput &input) {
 				comboReleased_ = true;
 			} else {
 				for (int code : keyCodes_) {
-					controlMapper_->PSPKey(DEVICE_ID_TOUCH, code, KeyInputFlags::UP);
+					MCLAKeyUp(controlMapper_, code);
 				}
 			}
 		}
@@ -275,15 +323,15 @@ void MCLAButton::Update() {
 	// minimum span (a quick tap must still register as a real press).
 	if (comboStage_ == 1) {
 		if (++comboFrames_ >= 3) {
-			controlMapper_->PSPKey(DEVICE_ID_TOUCH, keyCodes_[0], KeyInputFlags::DOWN);
+			MCLAKeyDown(controlMapper_, keyCodes_[0]);
 			comboStage_ = 2;
 			comboFrames_ = 0;
 		}
 	} else if (comboStage_ == 2) {
 		comboFrames_++;
 		if (comboReleased_ && comboFrames_ >= 5) {
-			controlMapper_->PSPKey(DEVICE_ID_TOUCH, keyCodes_[0], KeyInputFlags::UP);
-			controlMapper_->PSPKey(DEVICE_ID_TOUCH, keyCodes_[1], KeyInputFlags::UP);
+			MCLAKeyUp(controlMapper_, keyCodes_[0]);
+			MCLAKeyUp(controlMapper_, keyCodes_[1]);
 			comboStage_ = 0;
 			comboReleased_ = false;
 		}
@@ -440,13 +488,25 @@ const MCLAButtonDef g_raceButtons[] = {
 	{ "MCLA steer right", ">", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::SteerRight, 0.185f, 0.79f, 78.2f, 78.2f, -1, -1 , "mcla_ui/RACE/BUTTON_STEER_RIGHT.png" },
 	{ "MCLA hydraulics left", "HYD <", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.062f, 0.53f, 78.2f, 78.2f, CTRL_LEFT, CTRL_LTRIGGER , "mcla_ui/RACE/BUTTON_HYDRAULICS_LEFT.png" },
 	{ "MCLA hydraulics right", "HYD >", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.168f, 0.53f, 78.2f, 78.2f, CTRL_RIGHT, CTRL_LTRIGGER , "mcla_ui/RACE/BUTTON_HYDRAULICS_RIGHT.png" },
-	{ "MCLA previous track", "<<", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.300f, 0.90f, 78.2f, 78.2f, CTRL_LEFT, CTRL_LTRIGGER , "mcla_ui/RACE/BUTTON_PREVIOUS_MUSIC_TRACK.png" },
+	// Music track per the game's Controls screen (owner screenshot
+	// 2026-12-27): previous = D-Pad DOWN + L, next = D-Pad UP + L.
+	// These were CTRL_LEFT / CTRL_RIGHT + L, which is hydraulics -
+	// that is why track skip never worked. Hydraulics left/right
+	// above are CTRL_LEFT / CTRL_RIGHT + L and were already right.
+	{ "MCLA previous track", "<<", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.300f, 0.90f, 78.2f, 78.2f, CTRL_DOWN, CTRL_LTRIGGER , "mcla_ui/RACE/BUTTON_PREVIOUS_MUSIC_TRACK.png" },
 	{ "MCLA gps", "GPS", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.460f, 0.90f, 78.2f, 78.2f, CTRL_SELECT, -1 , "mcla_ui/RACE/BUTTON_GPS.png" },
 	{ "MCLA fast forward", ">>", MCLAShape::RoundRect, false, MCLAGlyph::None, MCLARole::FastForward, 0.380f, 0.90f, 87.4f, 46.0f, -1, -1, "mcla_ui/MAIN_MENU/BUTTON_FAST_FORWARD.png" },
 	{ "MCLA start", "START", MCLAShape::RoundRect, false, MCLAGlyph::None, MCLARole::Keys, 0.540f, 0.90f, 87.4f, 46.0f, CTRL_START, -1 , "mcla_ui/MAIN_MENU/BUTTON_START.png" },
 	{ "MCLA change camera", "CAM", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.620f, 0.90f, 78.2f, 78.2f, CTRL_CIRCLE, CTRL_LTRIGGER , "mcla_ui/RACE/BUTTON_CHANGE_CAMERA.png" },
-	{ "MCLA next track", ">>", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.700f, 0.90f, 78.2f, 78.2f, CTRL_RIGHT, CTRL_LTRIGGER , "mcla_ui/RACE/BUTTON_NEXT_MUSIC_TRACK.png" },
+	{ "MCLA next track", ">>", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.700f, 0.90f, 78.2f, 78.2f, CTRL_UP, CTRL_LTRIGGER , "mcla_ui/RACE/BUTTON_NEXT_MUSIC_TRACK.png" },
 	{ "MCLA handbrake", "HBRAKE", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.688f, 0.66f, 78.2f, 78.2f, CTRL_RTRIGGER, -1 , "mcla_ui/RACE/BUTTON_HANDBRAKE.png" },
+	// Burnout = R + X held together (owner, 2026-12-27): one combo
+	// button, R (modifier) delivered first, then X (gas), held as
+	// long as the finger stays - no need to pin handbrake + gas
+	// with two fingers. Original size 78.2 like every Layout 2
+	// button; spot 0.600/0.52 keeps >=85dp centre distance from
+	// every neighbour even on narrow screens, editor can move it.
+	{ "MCLA burnout", "BURNOUT", MCLAShape::Circle, true, MCLAGlyph::None, MCLARole::Keys, 0.600f, 0.52f, 78.2f, 78.2f, CTRL_CROSS, CTRL_RTRIGGER , "mcla_ui/RACE/BUTTON_BURNOUT.png" },
 	{ "MCLA nitro", "NOS", MCLAShape::Circle, true, MCLAGlyph::None, MCLARole::Keys, 0.782f, 0.52f, 78.2f, 78.2f, CTRL_SQUARE, -1 , "mcla_ui/RACE/BUTTON_NOS.png" },
 	{ "MCLA special ability", "ABILITY", MCLAShape::Circle, true, MCLAGlyph::None, MCLARole::Keys, 0.898f, 0.48f, 78.2f, 78.2f, CTRL_CIRCLE, -1 , "mcla_ui/RACE/BUTTON_SPECIAL_ABILITY.png" },
 	// PPSSPP Classic fork: pedal bounds are square - the PNG art is
