@@ -89,6 +89,8 @@ using namespace std::placeholders;
 // PPSSPP Classic fork: God of War: Ghost of Sparta overlay (UCUS98737).
 #include "UI/GOWOverlay.h"
 
+#include "Core/ELF/ParamSFO.h"
+
 // PPSSPP Classic fork: Final Fantasy Type-0 (English Patched v2 merged
 // NPJH50443/50444, plus the Japanese ULJM05900/05901 discs it is built
 // from). Layout 2 only gets one L+R combo; Layout 1 stays default.
