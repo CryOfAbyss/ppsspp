@@ -55,6 +55,9 @@
 
 // Colors are 0xAARRGGBB, matching the art package: dark fill at ~70%
 // alpha, near-white symbols/edges, flat ice-blue accent (no glow).
+// Layout 2 race buttons all share the same silver edge (owner
+// 2026-12-27: warna sama semua) - accent flags in g_raceButtons are
+// all false so even the procedural fallback never shows a cyan ring.
 static const uint32_t MCLA_FILL = 0xB818161A;
 static const uint32_t MCLA_FILL_DOWN = 0xD818161A;
 static const uint32_t MCLA_EDGE = 0xFFF5F5F8;
@@ -506,14 +509,14 @@ const MCLAButtonDef g_raceButtons[] = {
 	// with two fingers. Original size 78.2 like every Layout 2
 	// button; spot 0.600/0.52 keeps >=85dp centre distance from
 	// every neighbour even on narrow screens, editor can move it.
-	{ "MCLA burnout", "BURNOUT", MCLAShape::Circle, true, MCLAGlyph::None, MCLARole::Keys, 0.600f, 0.52f, 78.2f, 78.2f, CTRL_CROSS, CTRL_RTRIGGER , "mcla_ui/RACE/BUTTON_BURNOUT.png" },
-	{ "MCLA nitro", "NOS", MCLAShape::Circle, true, MCLAGlyph::None, MCLARole::Keys, 0.782f, 0.52f, 78.2f, 78.2f, CTRL_SQUARE, -1 , "mcla_ui/RACE/BUTTON_NOS.png" },
-	{ "MCLA special ability", "ABILITY", MCLAShape::Circle, true, MCLAGlyph::None, MCLARole::Keys, 0.898f, 0.48f, 78.2f, 78.2f, CTRL_CIRCLE, -1 , "mcla_ui/RACE/BUTTON_SPECIAL_ABILITY.png" },
+	{ "MCLA burnout", "BURNOUT", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.600f, 0.52f, 78.2f, 78.2f, CTRL_CROSS, CTRL_RTRIGGER , "mcla_ui/RACE/BUTTON_BURNOUT.png" },
+	{ "MCLA nitro", "NOS", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.782f, 0.52f, 78.2f, 78.2f, CTRL_SQUARE, -1 , "mcla_ui/RACE/BUTTON_NOS.png" },
+	{ "MCLA special ability", "ABILITY", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.898f, 0.48f, 78.2f, 78.2f, CTRL_CIRCLE, -1 , "mcla_ui/RACE/BUTTON_SPECIAL_ABILITY.png" },
 	// PPSSPP Classic fork: pedal bounds are square - the PNG art is
 	// 512x512, and the old tall 60dp-wide bounds squished it thin
 	// (owner report, run #15). Sizes in dp.
 	{ "MCLA brake pedal", "BRAKE", MCLAShape::Pedal, false, MCLAGlyph::None, MCLARole::Keys, 0.812f, 0.76f, 78.2f, 78.2f, CTRL_TRIANGLE, -1 , "mcla_ui/RACE/BUTTON_REVERSE_BRAKE.png" },
-	{ "MCLA gas pedal", "GAS", MCLAShape::Pedal, true, MCLAGlyph::None, MCLARole::Keys, 0.905f, 0.73f, 78.2f, 78.2f, CTRL_CROSS, -1 , "mcla_ui/RACE/BUTTON_GAS.png" },
+	{ "MCLA gas pedal", "GAS", MCLAShape::Pedal, false, MCLAGlyph::None, MCLARole::Keys, 0.905f, 0.73f, 78.2f, 78.2f, CTRL_CROSS, -1 , "mcla_ui/RACE/BUTTON_GAS.png" },
 };
 
 
