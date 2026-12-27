@@ -369,6 +369,31 @@ bool BoolButton::Touch(const TouchInput &input) {
 	return retval;
 }
 
+// PPSSPP Classic fork: combo buttons (Layout 2 GoW/FF) carry several
+// PSP bits in one PSPButton. The stock visual check lights a button
+// when ANY of its bits is down, so pressing one combo (e.g. L+Circle)
+// also animated every other combo sharing L, plus the L and Circle
+// buttons themselves. Track which bits a touched combo is holding so
+// only the touched combo animates; the constituent single buttons
+// stay still unless touched themselves. Refcounted per bit because
+// several combos share L.
+static int g_comboVisualSuppress[32] = {};
+
+static bool IsComboButton(uint32_t bits) {
+	return (bits & (bits - 1)) != 0;
+}
+
+static void AdjustComboVisualSuppress(uint32_t bits, int delta) {
+	for (int i = 0; i < 32; i++) {
+		if (bits & (1u << i)) {
+			g_comboVisualSuppress[i] += delta;
+			if (g_comboVisualSuppress[i] < 0) {
+				g_comboVisualSuppress[i] = 0;
+			}
+		}
+	}
+}
+
 bool PSPButton::Touch(const TouchInput &input) {
 	bool lastDown = pointerDownMask_ != 0;
 	bool retval = MultiTouchButton::Touch(input);
@@ -377,8 +402,14 @@ bool PSPButton::Touch(const TouchInput &input) {
 		if (g_Config.bHapticFeedback) {
 			System_Vibrate(HAPTIC_VIRTUAL_KEY);
 		}
+		if (IsComboButton(pspButtonBit_)) {
+			AdjustComboVisualSuppress(pspButtonBit_, 1);
+		}
 		__CtrlUpdateButtons(pspButtonBit_, 0);
 	} else if (lastDown && !down) {
+		if (IsComboButton(pspButtonBit_)) {
+			AdjustComboVisualSuppress(pspButtonBit_, -1);
+		}
 		__CtrlUpdateButtons(0, pspButtonBit_);
 	}
 	return retval;
@@ -474,7 +505,23 @@ void CustomButton::Update() {
 }
 
 bool PSPButton::IsDownVisually() const {
-	return (__CtrlPeekButtonsVisual() & pspButtonBit_) != 0;
+	const uint32_t visual = __CtrlPeekButtonsVisual();
+	if (IsComboButton(pspButtonBit_)) {
+		// Only this combo animates: touched itself, or (physical
+		// pad) every one of its bits down together. Sharing one
+		// bit (L) with the pressed combo is not enough.
+		return pointerDownMask_ != 0 || (visual & (uint32_t)pspButtonBit_) == (uint32_t)pspButtonBit_;
+	}
+	if (pointerDownMask_ == 0) {
+		// A touched combo holding this bit must not animate the
+		// single button; touching the button itself still does.
+		for (int i = 0; i < 32; i++) {
+			if ((pspButtonBit_ & (1u << i)) && g_comboVisualSuppress[i] > 0) {
+				return false;
+			}
+		}
+	}
+	return (visual & (uint32_t)pspButtonBit_) != 0;
 }
 
 // PPSSPP Classic fork: shared by PSPDpad::Draw and ::ProcessTouch -
