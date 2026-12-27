@@ -1573,9 +1573,10 @@ public:
 		: UI::AnchorLayout(layoutParams) {
 		using namespace UI;
 		pad1_ = Add(new GamepadEmuView(config1, xres, yres, pause, controlMapper, new LayoutParams(FILL_PARENT, FILL_PARENT)));
-		// Racing specials: Layout 2 is the game's own overlay
-		// (RACE/MENU modes + saved positions kept exactly); Layout 1
-		// above stays the untouched stock default.
+		// Racing specials: Layout 2 is the game's own RACE overlay
+		// only (MENU group deleted 2026-12-27, like GoW; saved RACE
+		// positions kept exactly); Layout 1 above stays the
+		// untouched stock default for game menus.
 		if (special == SpecialLayout2::MCLA) {
 			pad2_ = Add(CreateMCLAOverlay(xres, yres, pause, controlMapper));
 		} else if (special == SpecialLayout2::Juiced2) {

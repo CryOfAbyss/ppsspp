@@ -54,8 +54,4 @@ private:
 	// from the layout the in-game "UI" switch is currently showing.
 	int layoutSlot_ = 0;
 
-	// PPSSPP Classic fork: racing Layout 2 editor group being
-	// edited (0 = Race, 1 = Menu). Race is the special UI, so it
-	// is the one shown first.
-	int racingGroup_ = 0;
 };

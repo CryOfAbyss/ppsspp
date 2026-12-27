@@ -410,7 +410,6 @@ const JEButtonDef g_raceButtons[] = {
 	{ "JE gear", "GEAR", JEShape::Circle, false, JEGlyph::None, JERole::Keys, 0.055f, 0.15f, 68.0f, 68.0f, CTRL_LTRIGGER, -1 , "je_ui/RACE/BUTTON_GEAR.png" },
 	{ "JE driver names", "NAMES", JEShape::Circle, false, JEGlyph::None, JERole::Keys, 0.140f, 0.15f, 54.0f, 54.0f, CTRL_UP, -1 , "je_ui/RACE/BUTTON_DRIVER_NAMES.png" },
 	{ "JE settings", "MENU", JEShape::Circle, false, JEGlyph::None, JERole::Gear, 0.500f, 0.085f, 50.0f, 50.0f, -1, -1 , "je_ui/RACE/BUTTON_SETTINGS.png" },
-	{ "JE layout switch", "UI", JEShape::Circle, false, JEGlyph::None, JERole::LayoutToggle, 0.578f, 0.085f, 50.0f, 50.0f, -1, -1 , "dual_ui/BUTTON_UI.png" },
 	{ "JE view behind", "BEHIND", JEShape::Circle, false, JEGlyph::None, JERole::Keys, 0.862f, 0.15f, 54.0f, 54.0f, CTRL_DOWN, -1 , "je_ui/RACE/BUTTON_VIEW_BEHIND.png" },
 	{ "JE steer left", "<", JEShape::Circle, false, JEGlyph::None, JERole::SteerLeft, 0.085f, 0.79f, 88.0f, 88.0f, -1, -1 , "je_ui/RACE/BUTTON_STEER_LEFT.png" },
 	{ "JE steer right", ">", JEShape::Circle, false, JEGlyph::None, JERole::SteerRight, 0.195f, 0.79f, 88.0f, 88.0f, -1, -1 , "je_ui/RACE/BUTTON_STEER_RIGHT.png" },
@@ -426,27 +425,6 @@ const JEButtonDef g_raceButtons[] = {
 	{ "JE throttle pedal", "GAS", JEShape::Pedal, true, JEGlyph::None, JERole::Keys, 0.905f, 0.73f, 100.0f, 100.0f, CTRL_CROSS, -1 , "je_ui/RACE/BUTTON_THROTTLE.png" },
 };
 
-const JEButtonDef g_menuButtons[] = {
-	// Stock PPSSPP shape/size/position (InitPadLayout landscape),
-	// v3 skin. HOME hidden by default exactly like stock.
-	{ "JE menu dpad up", "^", JEShape::Circle, false, JEGlyph::None, JERole::Keys, 0.090f, 0.60f, 56.0f, 56.0f, CTRL_UP, -1, "je_ui/MAIN_MENU/DPAD_UP.png" },
-	{ "JE menu dpad left", "<", JEShape::Circle, false, JEGlyph::None, JERole::Keys, 0.042f, 0.73f, 56.0f, 56.0f, CTRL_LEFT, -1, "je_ui/MAIN_MENU/DPAD_LEFT.png" },
-	{ "JE menu dpad right", ">", JEShape::Circle, false, JEGlyph::None, JERole::Keys, 0.138f, 0.73f, 56.0f, 56.0f, CTRL_RIGHT, -1, "je_ui/MAIN_MENU/DPAD_RIGHT.png" },
-	{ "JE menu dpad down", "v", JEShape::Circle, false, JEGlyph::None, JERole::Keys, 0.090f, 0.86f, 56.0f, 56.0f, CTRL_DOWN, -1, "je_ui/MAIN_MENU/DPAD_DOWN.png" },
-	{ "JE menu analog stick", "", JEShape::Circle, false, JEGlyph::None, JERole::Stick, 0.090f, 0.90f, 140.0f, 140.0f, -1, -1, "je_ui/MAIN_MENU/STICK_BASE.png", "je_ui/MAIN_MENU/STICK_NUB.png" },
-	{ "JE menu l", "L", JEShape::RoundRect, false, JEGlyph::None, JERole::Keys, 0.060f, 0.30f, 96.0f, 46.0f, CTRL_LTRIGGER, -1, "je_ui/MAIN_MENU/BUTTON_L.png" },
-	{ "JE menu r", "R", JEShape::RoundRect, false, JEGlyph::None, JERole::Keys, 0.940f, 0.30f, 96.0f, 46.0f, CTRL_RTRIGGER, -1, "je_ui/MAIN_MENU/BUTTON_R.png" },
-	{ "JE menu triangle", "TRI", JEShape::Circle, false, JEGlyph::None, JERole::Keys, 0.888f, 0.52f, 68.0f, 68.0f, CTRL_TRIANGLE, -1, "je_ui/MAIN_MENU/BUTTON_TRIANGLE.png" },
-	{ "JE menu square", "", JEShape::Circle, false, JEGlyph::SquareOutline, JERole::Keys, 0.838f, 0.65f, 68.0f, 68.0f, CTRL_SQUARE, -1, "je_ui/MAIN_MENU/BUTTON_SQUARE.png" },
-	{ "JE menu circle", "", JEShape::Circle, false, JEGlyph::CircleRing, JERole::Keys, 0.938f, 0.65f, 68.0f, 68.0f, CTRL_CIRCLE, -1, "je_ui/MAIN_MENU/BUTTON_O.png" },
-	{ "JE menu cross", "X", JEShape::Circle, true, JEGlyph::None, JERole::Keys, 0.888f, 0.78f, 68.0f, 68.0f, CTRL_CROSS, -1, "je_ui/MAIN_MENU/BUTTON_X.png" },
-	{ "JE menu fast forward", ">>", JEShape::RoundRect, false, JEGlyph::None, JERole::FastForward, 0.380f, 0.90f, 76.0f, 40.0f, -1, -1, "je_ui/MAIN_MENU/BUTTON_FAST_FORWARD.png" },
-	{ "JE menu select", "SELECT", JEShape::RoundRect, false, JEGlyph::None, JERole::Keys, 0.440f, 0.90f, 76.0f, 40.0f, CTRL_SELECT, -1, "je_ui/MAIN_MENU/BUTTON_SELECT.png" },
-	{ "JE menu start", "START", JEShape::RoundRect, true, JEGlyph::None, JERole::Keys, 0.560f, 0.90f, 76.0f, 40.0f, CTRL_START, -1, "je_ui/MAIN_MENU/BUTTON_START.png" },
-	{ "JE menu home", "HOME", JEShape::RoundRect, false, JEGlyph::None, JERole::Keys, 0.500f, 0.80f, 76.0f, 40.0f, CTRL_HOME, -1, "je_ui/MAIN_MENU/BUTTON_HOME.png", "", true },
-	{ "JE menu settings", "MENU", JEShape::Circle, false, JEGlyph::None, JERole::Gear, 0.500f, 0.085f, 51.0f, 51.0f, -1, -1, "je_ui/MAIN_MENU/BUTTON_SETTINGS.png" },
-	{ "JE menu layout switch", "UI", JEShape::Circle, false, JEGlyph::None, JERole::LayoutToggle, 0.578f, 0.085f, 50.0f, 50.0f, -1, -1, "dual_ui/BUTTON_UI.png" },
-};
 
 }  // namespace
 
@@ -489,12 +467,16 @@ void JEDefaultCenter(JELayoutGroup group, const JEButtonDef &def,
 }
 
 const JEButtonDef *GetJEButtonDefs(JELayoutGroup group, int &count) {
-	if (group == JELayoutGroup::Race) {
-		count = (int)(sizeof(g_raceButtons) / sizeof(g_raceButtons[0]));
-		return g_raceButtons;
+	// PPSSPP Classic fork: Layout 2 racing is RACE only (owner order
+	// 2026-12-27, like GoW) - the MENU group is deleted, so there
+	// are no menu defs to edit or show. Layout 1 is the stock pad
+	// for navigating game menus.
+	if (group != JELayoutGroup::Race) {
+		count = 0;
+		return nullptr;
 	}
-	count = (int)(sizeof(g_menuButtons) / sizeof(g_menuButtons[0]));
-	return g_menuButtons;
+	count = (int)(sizeof(g_raceButtons) / sizeof(g_raceButtons[0]));
+	return g_raceButtons;
 }
 
 // ---------------------------------------------------------------------------
@@ -663,11 +645,10 @@ void JESetEditorPrefs(bool snap, int gridSize) {
 	g_jeStore.editorGridSize = gridSize;
 }
 
-// Root view of the custom overlay. Holds the RACE and MAIN_MENU button
-// sets as two child AnchorLayouts, exactly one of them visible at a
-// time. The small "UI" button (present in both sets) flips between
-// them; the flip is deferred to Update() so it never happens
-// re-entrantly inside touch dispatch. START only sends CTRL_START.
+// Root view of the custom overlay: the RACE button set only
+// (MENU group deleted 2026-12-27, like GoW). The global "UI"
+// switch flips Layout 1 (stock, for game menus) <-> Layout 2
+// (this RACE set). START only sends CTRL_START.
 class JEOverlayView : public UI::AnchorLayout {
 public:
 	JEOverlayView(float xres, float yres, bool *pause, ControlMapper *controlMapper, UI::LayoutParams *layoutParams);
@@ -675,11 +656,9 @@ public:
 
 	void Update() override;
 
-	void RequestLayoutToggle() { pendingToggle_ = true; }
 
 private:
 	JEButton *AddButton(UI::AnchorLayout *group, JELayoutGroup layoutGroup, const JEButtonDef &def);
-	void DoLayoutToggle();
 	void ReleaseGroup(UI::AnchorLayout *group);
 	void UpdateSteering();
 
@@ -688,9 +667,6 @@ private:
 	float xres_;
 	float yres_;
 	UI::AnchorLayout *raceGroup_ = nullptr;
-	UI::AnchorLayout *menuGroup_ = nullptr;
-	bool menuMode_ = true;  // games boot to their menu first
-	bool pendingToggle_ = false;
 	bool steerLeftDown_ = false;
 	bool steerRightDown_ = false;
 };
@@ -706,14 +682,10 @@ JEOverlayView::JEOverlayView(float xres, float yres, bool *pause, ControlMapper 
 	using namespace UI;
 
 	raceGroup_ = Add(new AnchorLayout(new LayoutParams(FILL_PARENT, FILL_PARENT)));
-	menuGroup_ = Add(new AnchorLayout(new LayoutParams(FILL_PARENT, FILL_PARENT)));
-	raceGroup_->SetVisibility(V_GONE);  // MAIN_MENU layout is the initial one
+	// RACE only: visible from boot, no MENU group to flip to.
 
 	for (const JEButtonDef &def : g_raceButtons) {
 		AddButton(raceGroup_, JELayoutGroup::Race, def);
-	}
-	for (const JEButtonDef &def : g_menuButtons) {
-		AddButton(menuGroup_, JELayoutGroup::Menu, def);
 	}
 }
 
@@ -769,11 +741,7 @@ JEButton *JEOverlayView::AddButton(UI::AnchorLayout *group, JELayoutGroup layout
 		break;
 	case JERole::StartToggle:
 	case JERole::LayoutToggle:
-		button->SetEdgeCallback([this](bool down) {
-			if (down) {
-				RequestLayoutToggle();
-			}
-		});
+		// Deleted with the MENU group; no def uses these roles.
 		break;
 	case JERole::FastForward:
 		button->SetBoolValue(&PSP_CoreParameter().fastForward);
@@ -791,10 +759,6 @@ void JEOverlayView::Update() {
 	AnchorLayout::Update();
 	GamepadUpdateOpacity();
 
-	if (pendingToggle_) {
-		pendingToggle_ = false;
-		DoLayoutToggle();
-	}
 }
 
 void JEOverlayView::UpdateSteering() {
@@ -816,22 +780,6 @@ void JEOverlayView::ReleaseGroup(UI::AnchorLayout *group) {
 	group->Touch(releaseAll);
 }
 
-void JEOverlayView::DoLayoutToggle() {
-	if (!raceGroup_ || !menuGroup_) {
-		return;
-	}
-	// Release everything the outgoing layout may be holding (including
-	// the START button that triggered this) before hiding it, so no
-	// input can get stuck down. Steering is reset for the same reason.
-	ReleaseGroup(menuMode_ ? menuGroup_ : raceGroup_);
-	steerLeftDown_ = false;
-	steerRightDown_ = false;
-	__CtrlSetAnalogXY(CTRL_STICK_LEFT, 0.0f, 0.0f);
-
-	menuMode_ = !menuMode_;
-	raceGroup_->SetVisibility(menuMode_ ? UI::V_GONE : UI::V_VISIBLE);
-	menuGroup_->SetVisibility(menuMode_ ? UI::V_VISIBLE : UI::V_GONE);
-}
 
 bool IsJuicedEliminatorGame() {
 	// PPSSPP Classic fork: this overlay is intentionally enabled on
@@ -850,11 +798,6 @@ bool IsJuicedEliminatorGame() {
 
 void PreloadJEOverlayTextures(Draw::DrawContext *draw) {
 	for (const JEButtonDef &def : g_raceButtons) {
-		if (def.tex && def.tex[0]) {
-			PreloadCachedTouchArtTexture(draw, def.tex);
-		}
-	}
-	for (const JEButtonDef &def : g_menuButtons) {
 		if (def.tex && def.tex[0]) {
 			PreloadCachedTouchArtTexture(draw, def.tex);
 		}

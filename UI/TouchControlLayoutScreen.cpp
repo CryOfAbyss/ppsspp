@@ -485,8 +485,8 @@ static TouchControlConfig &TouchConfigForSlot(int slot, DeviceOrientation orient
 
 class ControlLayoutView : public UI::AnchorLayout {
 public:
-	ControlLayoutView(DeviceOrientation orientation, int layoutSlot, UI::LayoutParams *layoutParams, int racingGroup = 0)
-		: UI::AnchorLayout(layoutParams), deviceOrientation_(orientation), layoutSlot_(layoutSlot), racingGroup_(racingGroup) {
+	ControlLayoutView(DeviceOrientation orientation, int layoutSlot, UI::LayoutParams *layoutParams)
+		: UI::AnchorLayout(layoutParams), deviceOrientation_(orientation), layoutSlot_(layoutSlot) {
 		SetClip(true);
 	}
 
@@ -550,9 +550,6 @@ private:
 
 	DeviceOrientation deviceOrientation_;
 	int layoutSlot_;
-	// PPSSPP Classic fork: racing Layout 2 editor - which overlay
-	// button group is being edited (0 = Race, 1 = Menu).
-	int racingGroup_ = 0;
 	// Scratch positions backing the racing controls. A deque so the
 	// references DragDropButton holds stay valid as controls are added.
 	std::deque<ConfigTouchPos> racingScratch_;
@@ -769,17 +766,18 @@ void ControlLayoutView::CreateViews() {
 	// draggable/resizable, saved to the overlay's layout store -
 	// not the stock pad. Layout 1 stays the stock default pad, and
 	// the pause (gear) button is the overlay's own, exactly as
-	// in-game. One group at a time (Race/Menu strip in the screen).
+	// in-game. RACE only - the MENU group is deleted (owner order
+	// 2026-12-27, like GoW); Layout 1 covers game menus.
 	const int racingKind = layoutSlot_ == 2 ? RacingGameKind() : 0;
 	if (racingKind != 0) {
 		if (racingKind == 1) {
-			CreateRacingViews(racingGroup_ == 1 ? MCLALayoutGroup::Menu : MCLALayoutGroup::Race,
+			CreateRacingViews(MCLALayoutGroup::Race,
 				&GetMCLAButtonDefs, &MCLADefaultCenter, &MCLAGetOverride, &MCLASetOverride, &MCLASaveLayoutStore, &CreateMCLAButton);
 		} else if (racingKind == 2) {
-			CreateRacingViews(racingGroup_ == 1 ? JU2LayoutGroup::Menu : JU2LayoutGroup::Race,
+			CreateRacingViews(JU2LayoutGroup::Race,
 				&GetJU2ButtonDefs, &JU2DefaultCenter, &JU2GetOverride, &JU2SetOverride, &JU2SaveLayoutStore, &CreateJU2Button);
 		} else {
-			CreateRacingViews(racingGroup_ == 1 ? JELayoutGroup::Menu : JELayoutGroup::Race,
+			CreateRacingViews(JELayoutGroup::Race,
 				&GetJEButtonDefs, &JEDefaultCenter, &JEGetOverride, &JESetOverride, &JESaveLayoutStore, &CreateJEButton);
 		}
 		for (size_t i = 0; i < controls_.size(); i++) {
@@ -1121,18 +1119,18 @@ void TouchControlLayoutScreen::OnReset(UI::EventParams &e) {
 		INFO_LOG(Log::G3D, "Resetting touch control layout to default.");
 
 		// PPSSPP Classic fork: racing Layout 2 reset clears the
-		// overlay's stored overrides for the group being edited
-		// (back to the in-game defaults), not the stock profile.
+		// overlay's stored RACE overrides (back to the in-game
+		// defaults), not the stock profile.
 		const int racingKind = layoutSlot_ == 2 ? RacingGameKind() : 0;
 		if (racingKind != 0) {
 			if (racingKind == 1) {
-				MCLAClearGroupOverrides(racingGroup_ == 1 ? MCLALayoutGroup::Menu : MCLALayoutGroup::Race);
+				MCLAClearGroupOverrides(MCLALayoutGroup::Race);
 				MCLASaveLayoutStore();
 			} else if (racingKind == 2) {
-				JU2ClearGroupOverrides(racingGroup_ == 1 ? JU2LayoutGroup::Menu : JU2LayoutGroup::Race);
+				JU2ClearGroupOverrides(JU2LayoutGroup::Race);
 				JU2SaveLayoutStore();
 			} else {
-				JEClearGroupOverrides(racingGroup_ == 1 ? JELayoutGroup::Menu : JELayoutGroup::Race);
+				JEClearGroupOverrides(JELayoutGroup::Race);
 				JESaveLayoutStore();
 			}
 			RecreateViews();
@@ -1232,26 +1230,6 @@ void TouchControlLayoutScreen::CreateViews() {
 
 	leftColumn->Add(layoutStrip_);
 
-	// PPSSPP Classic fork: racing Layout 2 has two overlay groups
-	// (Race / Menu, flipped in-game by the UI button); pick which
-	// one the editor shows. Only in those games on Layout 2 -
-	// Layout 1 is the stock default pad and has no such groups.
-	if (layoutSlot_ == 2 && RacingGameKind() != 0) {
-		auto *racingStrip = new ChoiceStrip(ORIENT_VERTICAL);
-		racingStrip->AddChoice("Race");
-		racingStrip->AddChoice("Menu");
-		racingStrip->SetSelection(racingGroup_, false);
-		racingStrip->OnChoice.Add([this, racingStrip](UI::EventParams &e) {
-			int group = racingStrip->GetSelection();
-			if (group != racingGroup_) {
-				racingGroup_ = group;
-				RecreateViews();
-			}
-		});
-		racingStrip->SetRoundCorners();
-		leftColumn->Add(racingStrip);
-	}
-
 	mode_ = new ChoiceStrip(ORIENT_VERTICAL);
 	mode_->AddChoice(di->T("Move"), ImageID("I_MOVE"));
 	mode_->AddChoice(di->T("Resize"), ImageID("I_RESIZE"));
@@ -1285,5 +1263,5 @@ void TouchControlLayoutScreen::CreateViews() {
 	rightColumn->Add(new TextView(co->T(DeviceOrientationToString(orientation))))->SetTextSize(TextSize::Small);
 	rightColumn->Add(new Spacer(new LinearLayoutParams(1.0)));
 	float previewHeight = bounds.h * layoutAreaScale;
-	layoutView_ = rightColumn->Add(new ControlLayoutView(GetDeviceOrientation(), layoutSlot_, new LinearLayoutParams(FILL_PARENT, previewHeight), racingGroup_));
+	layoutView_ = rightColumn->Add(new ControlLayoutView(GetDeviceOrientation(), layoutSlot_, new LinearLayoutParams(FILL_PARENT, previewHeight)));
 }
