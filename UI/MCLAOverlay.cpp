@@ -440,12 +440,12 @@ const MCLAButtonDef g_raceButtons[] = {
 	{ "MCLA steer right", ">", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::SteerRight, 0.195f, 0.79f, 88.0f, 88.0f, -1, -1 , "mcla_ui/RACE/BUTTON_STEER_RIGHT.png" },
 	{ "MCLA hydraulics left", "HYD <", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.062f, 0.53f, 58.0f, 58.0f, CTRL_LEFT, CTRL_LTRIGGER , "mcla_ui/RACE/BUTTON_HYDRAULICS_LEFT.png" },
 	{ "MCLA hydraulics right", "HYD >", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.168f, 0.53f, 58.0f, 58.0f, CTRL_RIGHT, CTRL_LTRIGGER , "mcla_ui/RACE/BUTTON_HYDRAULICS_RIGHT.png" },
-	{ "MCLA previous track", "<<", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.295f, 0.90f, 48.0f, 48.0f, CTRL_LEFT, CTRL_LTRIGGER , "mcla_ui/RACE/BUTTON_PREVIOUS_MUSIC_TRACK.png" },
-	{ "MCLA gps", "GPS", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.368f, 0.90f, 52.0f, 52.0f, CTRL_SELECT, -1 , "mcla_ui/RACE/BUTTON_GPS.png" },
+	{ "MCLA previous track", "<<", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.300f, 0.90f, 48.0f, 48.0f, CTRL_LEFT, CTRL_LTRIGGER , "mcla_ui/RACE/BUTTON_PREVIOUS_MUSIC_TRACK.png" },
+	{ "MCLA gps", "GPS", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.460f, 0.90f, 52.0f, 52.0f, CTRL_SELECT, -1 , "mcla_ui/RACE/BUTTON_GPS.png" },
 	{ "MCLA fast forward", ">>", MCLAShape::RoundRect, false, MCLAGlyph::None, MCLARole::FastForward, 0.380f, 0.90f, 76.0f, 40.0f, -1, -1, "mcla_ui/MAIN_MENU/BUTTON_FAST_FORWARD.png" },
-	{ "MCLA start", "START", MCLAShape::RoundRect, false, MCLAGlyph::None, MCLARole::Keys, 0.620f, 0.90f, 76.0f, 40.0f, CTRL_START, -1 , "mcla_ui/MAIN_MENU/BUTTON_START.png" },
-	{ "MCLA change camera", "CAM", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.632f, 0.90f, 52.0f, 52.0f, CTRL_CIRCLE, CTRL_LTRIGGER , "mcla_ui/RACE/BUTTON_CHANGE_CAMERA.png" },
-	{ "MCLA next track", ">>", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.705f, 0.90f, 48.0f, 48.0f, CTRL_RIGHT, CTRL_LTRIGGER , "mcla_ui/RACE/BUTTON_NEXT_MUSIC_TRACK.png" },
+	{ "MCLA start", "START", MCLAShape::RoundRect, false, MCLAGlyph::None, MCLARole::Keys, 0.540f, 0.90f, 76.0f, 40.0f, CTRL_START, -1 , "mcla_ui/MAIN_MENU/BUTTON_START.png" },
+	{ "MCLA change camera", "CAM", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.620f, 0.90f, 52.0f, 52.0f, CTRL_CIRCLE, CTRL_LTRIGGER , "mcla_ui/RACE/BUTTON_CHANGE_CAMERA.png" },
+	{ "MCLA next track", ">>", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.700f, 0.90f, 48.0f, 48.0f, CTRL_RIGHT, CTRL_LTRIGGER , "mcla_ui/RACE/BUTTON_NEXT_MUSIC_TRACK.png" },
 	{ "MCLA handbrake", "HBRAKE", MCLAShape::Circle, false, MCLAGlyph::None, MCLARole::Keys, 0.688f, 0.76f, 74.0f, 74.0f, CTRL_RTRIGGER, -1 , "mcla_ui/RACE/BUTTON_HANDBRAKE.png" },
 	{ "MCLA nitro", "NOS", MCLAShape::Circle, true, MCLAGlyph::None, MCLARole::Keys, 0.782f, 0.52f, 78.0f, 78.0f, CTRL_SQUARE, -1 , "mcla_ui/RACE/BUTTON_NOS.png" },
 	{ "MCLA special ability", "ABILITY", MCLAShape::Circle, true, MCLAGlyph::None, MCLARole::Keys, 0.898f, 0.48f, 78.0f, 78.0f, CTRL_CIRCLE, -1 , "mcla_ui/RACE/BUTTON_SPECIAL_ABILITY.png" },
@@ -463,7 +463,21 @@ void MCLADefaultCenter(MCLALayoutGroup group, const MCLAButtonDef &def,
 		float xres, float yres, float &cx, float &cy) {
 	cx = def.x;
 	cy = def.y;
-	if (xres <= 0.0f || yres <= 0.0f || (group != MCLALayoutGroup::Menu && def.role != MCLARole::Gear && def.role != MCLARole::LayoutToggle && def.role != MCLARole::FastForward && std::strcmp(def.key, "MCLA start"))) {
+	// PPSSPP Classic fork: the bottom row is one aligned row of
+	// six - previous track, fast-forward, GPS (SELECT), START,
+	// CAM, next track - centred on the screen at yres - 60, so
+	// GPS can never sit under fast-forward and CAM never under
+	// START again (they used to keep their old 0.368 / 0.632
+	// fractions, exactly where the stock fast-forward / START
+	// spots land). Slot spacing 72 (never below 66) against
+	// widths 48/76/52/76/52/48 leaves a gap between every pair.
+	const bool bottomRow = !std::strcmp(def.key, "MCLA previous track") ||
+		!std::strcmp(def.key, "MCLA fast forward") ||
+		!std::strcmp(def.key, "MCLA gps") ||
+		!std::strcmp(def.key, "MCLA start") ||
+		!std::strcmp(def.key, "MCLA change camera") ||
+		!std::strcmp(def.key, "MCLA next track");
+	if (xres <= 0.0f || yres <= 0.0f || (group != MCLALayoutGroup::Menu && def.role != MCLARole::Gear && def.role != MCLARole::LayoutToggle && !bottomRow)) {
 		return;
 	}
 	// Stock PPSSPP default touch layout (InitPadLayout, landscape).
@@ -473,7 +487,14 @@ void MCLADefaultCenter(MCLALayoutGroup group, const MCLAButtonDef &def,
 	const float actionY = yres - 120.0f;
 	const float bottomSpacing = xres < 750.0f ? 80.0f : 100.0f;
 	float px = -1.0f, py = -1.0f;
-	if (!std::strcmp(def.key, "MCLA menu dpad up")) { px = dpadX; py = dpadY - 50.0f; }
+	const float bottomSlot = std::max(66.0f, std::min(72.0f, xres * 0.115f));
+	if (!std::strcmp(def.key, "MCLA previous track")) { px = xres * 0.5f - bottomSlot * 2.5f; py = yres - 60.0f; }
+	else if (!std::strcmp(def.key, "MCLA fast forward")) { px = xres * 0.5f - bottomSlot * 1.5f; py = yres - 60.0f; }
+	else if (!std::strcmp(def.key, "MCLA gps")) { px = xres * 0.5f - bottomSlot * 0.5f; py = yres - 60.0f; }
+	else if (!std::strcmp(def.key, "MCLA start")) { px = xres * 0.5f + bottomSlot * 0.5f; py = yres - 60.0f; }
+	else if (!std::strcmp(def.key, "MCLA change camera")) { px = xres * 0.5f + bottomSlot * 1.5f; py = yres - 60.0f; }
+	else if (!std::strcmp(def.key, "MCLA next track")) { px = xres * 0.5f + bottomSlot * 2.5f; py = yres - 60.0f; }
+	else if (!std::strcmp(def.key, "MCLA menu dpad up")) { px = dpadX; py = dpadY - 50.0f; }
 	else if (!std::strcmp(def.key, "MCLA menu dpad down")) { px = dpadX; py = dpadY + 50.0f; }
 	else if (!std::strcmp(def.key, "MCLA menu dpad left")) { px = dpadX - 50.0f; py = dpadY; }
 	else if (!std::strcmp(def.key, "MCLA menu dpad right")) { px = dpadX + 50.0f; py = dpadY; }
@@ -533,6 +554,7 @@ struct MCLAStore {
 	std::map<std::string, MCLALayoutOverride> menu;
 	bool editorSnap = false;
 	bool menuStockV3 = false;
+	bool bottomRowV2 = false;
 	int editorGridSize = 32;
 };
 
@@ -567,11 +589,14 @@ void MCLAEnsureStoreLoaded() {
 		return;  // No file yet: all defaults.
 	}
 	int menuStockV3 = 0;
+	int bottomRowV2 = 0;
 	if (const Section *editor = ini.GetSection("Editor")) {
 		editor->Get("SnapToGrid", &g_mclaStore.editorSnap);
 		editor->Get("GridSize", &g_mclaStore.editorGridSize);
 		editor->Get("MenuStockV3", &menuStockV3);
+		editor->Get("BottomRowV2", &bottomRowV2);
 	}
+	const bool menuSectionPresent = ini.GetSection("MENU") != nullptr;
 	// One-time migration (2026-12-25): MENU defaults became the stock
 	// PPSSPP positions. Overrides saved under the old defaults would
 	// hide them forever, so drop stored MENU overrides once; RACE
@@ -604,7 +629,30 @@ void MCLAEnsureStoreLoaded() {
 			}
 		}
 	}
-	if (migrateMenu) {
+	// One-time migration (2026-12-27): the bottom row became one
+	// aligned row (previous track / fast-forward / GPS / START /
+	// CAM / next track, see MCLADefaultCenter) and the gear
+	// levelled with the "UI" switch. Overrides saved under the
+	// old RACE/MENU model for just those buttons would keep GPS
+	// under fast-forward, CAM under START and the gear shifted
+	// forever, so drop only their stored overrides once; every
+	// other saved RACE position is kept exactly. The deleted MENU
+	// group's section is dropped from the file at the same save.
+	// Editor moves made after this migration are kept
+	// (BottomRowV2 flag).
+	const bool migrateBottomRow = bottomRowV2 < 1;
+	g_mclaStore.bottomRowV2 = true;
+	if (migrateBottomRow) {
+		static const char *const kMigratedKeys[] = {
+			"MCLA settings", "MCLA previous track", "MCLA fast forward",
+			"MCLA gps", "MCLA start", "MCLA change camera", "MCLA next track",
+		};
+		for (const char *key : kMigratedKeys) {
+			g_mclaStore.race.erase(key);
+			g_mclaStore.menu.erase(key);
+		}
+	}
+	if (migrateMenu || migrateBottomRow || menuSectionPresent) {
 		MCLASaveLayoutStore();
 	}
 }
@@ -639,6 +687,7 @@ void MCLASaveLayoutStore() {
 	editor->Set("SnapToGrid", g_mclaStore.editorSnap);
 	editor->Set("GridSize", g_mclaStore.editorGridSize);
 	editor->Set("MenuStockV3", 1);
+	editor->Set("BottomRowV2", 1);
 	for (int g = 0; g < 2; g++) {
 		const MCLALayoutGroup group = g == 0 ? MCLALayoutGroup::Race : MCLALayoutGroup::Menu;
 		const auto &map = MCLAStoreMap(group);
@@ -740,8 +789,9 @@ MCLAButton *MCLAOverlayView::AddButton(UI::AnchorLayout *group, MCLALayoutGroup 
 	MCLADefaultCenter(layoutGroup, def, xres_, yres_, defaultCx, defaultCy);
 	// PPSSPP Classic fork: a stored override always wins now that
 	// the Layout 2 editor can move/resize every racing button
-	// (including gear/UI/fast-forward/start); the old snap-to-default
-	// migration would silently undo those editor moves in-game.
+	// (including gear/fast-forward/start/CAM); only the one-time
+	// BottomRowV2 migration in the store load drops overrides
+	// saved under the old RACE/MENU model for those buttons.
 	const float cx = hasOverride ? ov.x : defaultCx;
 	const float cy = hasOverride ? ov.y : defaultCy;
 

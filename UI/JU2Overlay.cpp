@@ -403,7 +403,7 @@ const JU2ButtonDef g_raceButtons[] = {
 	{ "JU2 settings", "MENU", JU2Shape::Circle, false, JU2Glyph::None, JU2Role::Gear, 0.500f, 0.085f, 50.0f, 50.0f, -1, -1 , "ju2_ui/RACE/BUTTON_SETTINGS.png" },
 	{ "JU2 steer left", "<", JU2Shape::Circle, false, JU2Glyph::None, JU2Role::SteerLeft, 0.085f, 0.79f, 88.0f, 88.0f, -1, -1 , "ju2_ui/RACE/BUTTON_STEER_LEFT.png" },
 	{ "JU2 steer right", ">", JU2Shape::Circle, false, JU2Glyph::None, JU2Role::SteerRight, 0.195f, 0.79f, 88.0f, 88.0f, -1, -1 , "ju2_ui/RACE/BUTTON_STEER_RIGHT.png" },
-	{ "JU2 change camera", "CAM", JU2Shape::Circle, false, JU2Glyph::None, JU2Role::Keys, 0.368f, 0.90f, 52.0f, 52.0f, CTRL_SELECT, -1 , "ju2_ui/RACE/BUTTON_CHANGE_CAMERA.png" },
+	{ "JU2 change camera", "CAM", JU2Shape::Circle, false, JU2Glyph::None, JU2Role::Keys, 0.500f, 0.90f, 52.0f, 52.0f, CTRL_SELECT, -1 , "ju2_ui/RACE/BUTTON_CHANGE_CAMERA.png" },
 	{ "JU2 fast forward", ">>", JU2Shape::RoundRect, false, JU2Glyph::None, JU2Role::FastForward, 0.380f, 0.90f, 76.0f, 40.0f, -1, -1, "ju2_ui/MAIN_MENU/BUTTON_FAST_FORWARD.png" },
 	{ "JU2 start", "START", JU2Shape::RoundRect, false, JU2Glyph::None, JU2Role::Keys, 0.620f, 0.90f, 76.0f, 40.0f, CTRL_START, -1 , "ju2_ui/MAIN_MENU/BUTTON_START.png" },
 	{ "JU2 handbrake", "HBRAKE", JU2Shape::Circle, false, JU2Glyph::None, JU2Role::Keys, 0.688f, 0.76f, 74.0f, 74.0f, CTRL_CIRCLE, -1 , "ju2_ui/RACE/BUTTON_HANDBRAKE.png" },
@@ -422,7 +422,17 @@ void JU2DefaultCenter(JU2LayoutGroup group, const JU2ButtonDef &def,
 		float xres, float yres, float &cx, float &cy) {
 	cx = def.x;
 	cy = def.y;
-	if (xres <= 0.0f || yres <= 0.0f || (group != JU2LayoutGroup::Menu && def.role != JU2Role::Gear && def.role != JU2Role::LayoutToggle && def.role != JU2Role::FastForward && std::strcmp(def.key, "JU2 start"))) {
+	// PPSSPP Classic fork: the bottom row is one aligned row -
+	// fast-forward, CAM (SELECT), START - at the stock bottom-key
+	// spots (centre - spacing, centre, centre + spacing, all at
+	// yres - 60), so CAM can never sit under the fast-forward
+	// button again (it used to keep its old 0.368 fraction, exactly
+	// where fast-forward's stock spot lands). Widths 76/52/76 at
+	// spacing 100 (80 on narrow screens) never overlap.
+	const bool bottomRow = !std::strcmp(def.key, "JU2 change camera") ||
+		!std::strcmp(def.key, "JU2 fast forward") ||
+		!std::strcmp(def.key, "JU2 start");
+	if (xres <= 0.0f || yres <= 0.0f || (group != JU2LayoutGroup::Menu && def.role != JU2Role::Gear && def.role != JU2Role::LayoutToggle && !bottomRow)) {
 		return;
 	}
 	// Stock PPSSPP default touch layout (InitPadLayout, landscape),
@@ -433,7 +443,10 @@ void JU2DefaultCenter(JU2LayoutGroup group, const JU2ButtonDef &def,
 	const float actionY = yres - 120.0f;
 	const float bottomSpacing = xres < 750.0f ? 80.0f : 100.0f;
 	float px = -1.0f, py = -1.0f;
-	if (!std::strcmp(def.key, "JU2 menu dpad up")) { px = dpadX; py = dpadY - 50.0f; }
+	if (!std::strcmp(def.key, "JU2 fast forward")) { px = xres * 0.5f - bottomSpacing; py = yres - 60.0f; }
+	else if (!std::strcmp(def.key, "JU2 change camera")) { px = xres * 0.5f; py = yres - 60.0f; }
+	else if (!std::strcmp(def.key, "JU2 start")) { px = xres * 0.5f + bottomSpacing; py = yres - 60.0f; }
+	else if (!std::strcmp(def.key, "JU2 menu dpad up")) { px = dpadX; py = dpadY - 50.0f; }
 	else if (!std::strcmp(def.key, "JU2 menu dpad down")) { px = dpadX; py = dpadY + 50.0f; }
 	else if (!std::strcmp(def.key, "JU2 menu dpad left")) { px = dpadX - 50.0f; py = dpadY; }
 	else if (!std::strcmp(def.key, "JU2 menu dpad right")) { px = dpadX + 50.0f; py = dpadY; }
@@ -493,6 +506,7 @@ struct JU2Store {
 	std::map<std::string, JU2LayoutOverride> menu;
 	bool editorSnap = false;
 	bool menuStockV3 = false;
+	bool bottomRowV2 = false;
 	int editorGridSize = 32;
 };
 
@@ -527,11 +541,14 @@ void JU2EnsureStoreLoaded() {
 		return;  // No file yet: all defaults.
 	}
 	int menuStockV3 = 0;
+	int bottomRowV2 = 0;
 	if (const Section *editor = ini.GetSection("Editor")) {
 		editor->Get("SnapToGrid", &g_ju2Store.editorSnap);
 		editor->Get("GridSize", &g_ju2Store.editorGridSize);
 		editor->Get("MenuStockV3", &menuStockV3);
+		editor->Get("BottomRowV2", &bottomRowV2);
 	}
+	const bool menuSectionPresent = ini.GetSection("MENU") != nullptr;
 	// One-time migration (2026-12-25): MENU defaults became the stock
 	// PPSSPP positions. Overrides saved under the old defaults would
 	// hide them forever, so drop stored MENU overrides once; RACE
@@ -564,7 +581,27 @@ void JU2EnsureStoreLoaded() {
 			}
 		}
 	}
-	if (migrateMenu) {
+	// One-time migration (2026-12-27): the bottom row became one
+	// aligned row (fast-forward / CAM / START, see JU2DefaultCenter)
+	// and the gear levelled with the "UI" switch. Overrides saved
+	// under the old RACE/MENU model for just those buttons would
+	// keep CAM under fast-forward and the gear shifted forever, so
+	// drop only their stored overrides once; every other saved
+	// RACE position is kept exactly. The deleted MENU group's
+	// section is dropped from the file at the same save. Editor
+	// moves made after this migration are kept (BottomRowV2 flag).
+	const bool migrateBottomRow = bottomRowV2 < 1;
+	g_ju2Store.bottomRowV2 = true;
+	if (migrateBottomRow) {
+		static const char *const kMigratedKeys[] = {
+			"JU2 settings", "JU2 fast forward", "JU2 start", "JU2 change camera",
+		};
+		for (const char *key : kMigratedKeys) {
+			g_ju2Store.race.erase(key);
+			g_ju2Store.menu.erase(key);
+		}
+	}
+	if (migrateMenu || migrateBottomRow || menuSectionPresent) {
 		JU2SaveLayoutStore();
 	}
 }
@@ -599,6 +636,7 @@ void JU2SaveLayoutStore() {
 	editor->Set("SnapToGrid", g_ju2Store.editorSnap);
 	editor->Set("GridSize", g_ju2Store.editorGridSize);
 	editor->Set("MenuStockV3", 1);
+	editor->Set("BottomRowV2", 1);
 	for (int g = 0; g < 2; g++) {
 		const JU2LayoutGroup group = g == 0 ? JU2LayoutGroup::Race : JU2LayoutGroup::Menu;
 		const auto &map = JU2StoreMap(group);
@@ -699,8 +737,9 @@ JU2Button *JU2OverlayView::AddButton(UI::AnchorLayout *group, JU2LayoutGroup lay
 	JU2DefaultCenter(layoutGroup, def, xres_, yres_, defaultCx, defaultCy);
 	// PPSSPP Classic fork: a stored override always wins now that
 	// the Layout 2 editor can move/resize every racing button
-	// (including gear/UI/fast-forward/start); the old snap-to-default
-	// migration would silently undo those editor moves in-game.
+	// (including gear/fast-forward/start/CAM); only the one-time
+	// BottomRowV2 migration in the store load drops overrides
+	// saved under the old RACE/MENU model for those buttons.
 	const float cx = hasOverride ? ov.x : defaultCx;
 	const float cy = hasOverride ? ov.y : defaultCy;
 

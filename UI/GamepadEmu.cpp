@@ -1414,7 +1414,9 @@ void InitPadLayout(TouchControlConfig *config, DeviceOrientation orientation, fl
 // switch button. Mirrors InitPadLayout's initTouchPos: only an
 // uninitialized (-1) position is filled, and not before the screen
 // size is real. The default centre is the button's historical fixed
-// spot, (xres/2 + 58, 36), beside the pause button. Scale is not
+// spot, (xres/2 + 64, 36), level with the pause gear at top
+// centre (the same spot DualPadLayoutView snaps a switch still
+// sitting at the historical +58 default to). Scale is not
 // touched here - the persisted value (default 0.92, the pause
 // button's scale) rules.
 void InitLayoutSwitchPos(float xres, float yres) {
@@ -1423,7 +1425,7 @@ void InitLayoutSwitchPos(float xres, float yres) {
 	}
 	ConfigTouchPos &pos = g_Config.touchLayoutSwitchKey;
 	if (pos.x == -1.0f || pos.y == -1.0f) {
-		pos.x = (xres * 0.5f + 58.0f) / xres;
+		pos.x = (xres * 0.5f + 64.0f) / xres;
 		pos.y = std::max(36.0f, 20.0f * 1.15f) / yres;
 	}
 }
@@ -1482,8 +1484,8 @@ static void DrawFilledDisc(UIContext &dc, float cx, float cy, float r, uint32_t 
 // (atlas size * scale) - Draw below is fully custom.
 class LayoutSwitchButton : public MultiTouchButton {
 public:
-	LayoutSwitchButton(bool *switchFlag, float scale, UI::LayoutParams *layoutParams)
-		: MultiTouchButton("Layout switch button", ImageID("I_ROUND"), ImageID("I_ROUND"), ImageID::invalid(), scale, layoutParams), switchFlag_(switchFlag) {
+	LayoutSwitchButton(int *pendingSwitches, float scale, UI::LayoutParams *layoutParams)
+		: MultiTouchButton("Layout switch button", ImageID("I_ROUND"), ImageID("I_ROUND"), ImageID::invalid(), scale, layoutParams), pendingSwitches_(pendingSwitches) {
 	}
 
 	bool Touch(const TouchInput &input) override {
@@ -1494,7 +1496,11 @@ public:
 			if (g_Config.bHapticFeedback) {
 				System_Vibrate(HAPTIC_VIRTUAL_KEY);
 			}
-			*switchFlag_ = true;
+			// Count presses, don't just flag one: two fast taps
+			// inside one frame must flip twice (back to the
+			// layout the user started from), not collapse into
+			// a single flip that leaves the other layout up.
+			(*pendingSwitches_)++;
 		}
 		return retval;
 	}
@@ -1563,14 +1569,14 @@ public:
 	}
 
 private:
-	bool *switchFlag_;
+	int *pendingSwitches_;
 	std::shared_ptr<ManagedTexture> tex_;
 };
 
 class DualPadLayoutView : public UI::AnchorLayout {
 public:
 	DualPadLayoutView(const TouchControlConfig &config1, const TouchControlConfig &config2, float xres, float yres, bool *pause, ControlMapper *controlMapper, UI::LayoutParams *layoutParams, SpecialLayout2 special = SpecialLayout2::None)
-		: UI::AnchorLayout(layoutParams) {
+		: UI::AnchorLayout(layoutParams), special_(special) {
 		using namespace UI;
 		pad1_ = Add(new GamepadEmuView(config1, xres, yres, pause, controlMapper, new LayoutParams(FILL_PARENT, FILL_PARENT)));
 		// Racing specials: Layout 2 is the game's own RACE overlay
@@ -1604,16 +1610,53 @@ public:
 				switchX = xres * 0.5f + 64.0f;
 				switchY = 36.0f;
 			}
-			Add(new LayoutSwitchButton(&pendingSwitch_, pos.scale, new AnchorLayoutParams(switchX, switchY, NONE, NONE, Centering::Both)));
+			Add(new LayoutSwitchButton(&pendingSwitches_, pos.scale, new AnchorLayoutParams(switchX, switchY, NONE, NONE, Centering::Both)));
 		}
 	}
 
 	void Update() override {
 		UI::AnchorLayout::Update();
-		if (pendingSwitch_) {
-			pendingSwitch_ = false;
+		while (pendingSwitches_ > 0) {
+			pendingSwitches_--;
 			DoSwitch();
 		}
+	}
+
+	void Draw(UIContext &dc) override {
+		// PPSSPP Classic fork: racing Layout 2 art is kept warm
+		// while Layout 1 is showing. ManagedTexture decodes
+		// asynchronously and only uploads when GetTexture() is
+		// called again, and the hidden pad never draws - so
+		// without this, a fast Layout 1 -> 2 switch showed the
+		// procedural fallback (or an empty frame) until the PNGs
+		// caught up. Preloading here uploads each texture as
+		// soon as its decode finishes, whichever layout is up.
+		const bool racing = g_Config.bShowTouchControls &&
+			(special_ == SpecialLayout2::MCLA ||
+			special_ == SpecialLayout2::Juiced2 ||
+			special_ == SpecialLayout2::JuicedEliminator);
+		if (racing) {
+			Draw::DrawContext *draw = dc.GetDrawContext();
+			PreloadCachedTouchArtTexture(draw, "dual_ui/BUTTON_UI.png");
+			if (special_ == SpecialLayout2::MCLA) {
+				PreloadMCLAOverlayTextures(draw);
+			} else if (special_ == SpecialLayout2::Juiced2) {
+				PreloadJU2OverlayTextures(draw);
+			} else {
+				PreloadJEOverlayTextures(draw);
+			}
+			// Consume a pending switch before drawing, not only
+			// in Update(): a tap that lands after this frame's
+			// Update would otherwise draw the old layout for one
+			// more frame - the flash of the previous UI on a
+			// fast switch. DoSwitch only releases touches and
+			// flips visibility; no views are created or deleted.
+			while (pendingSwitches_ > 0) {
+				pendingSwitches_--;
+				DoSwitch();
+			}
+		}
+		UI::AnchorLayout::Draw(dc);
 	}
 
 private:
@@ -1637,7 +1680,8 @@ private:
 
 	GamepadEmuView *pad1_ = nullptr;
 	UI::ViewGroup *pad2_ = nullptr;
-	bool pendingSwitch_ = false;
+	SpecialLayout2 special_ = SpecialLayout2::None;
+	int pendingSwitches_ = 0;
 };
 
 UI::ViewGroup *CreateDualPadLayout(const TouchControlConfig &config1, const TouchControlConfig &config2, float xres, float yres, bool *pause, ControlMapper *controlMapper, SpecialLayout2 special) {

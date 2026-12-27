@@ -413,7 +413,7 @@ const JEButtonDef g_raceButtons[] = {
 	{ "JE view behind", "BEHIND", JEShape::Circle, false, JEGlyph::None, JERole::Keys, 0.862f, 0.15f, 54.0f, 54.0f, CTRL_DOWN, -1 , "je_ui/RACE/BUTTON_VIEW_BEHIND.png" },
 	{ "JE steer left", "<", JEShape::Circle, false, JEGlyph::None, JERole::SteerLeft, 0.085f, 0.79f, 88.0f, 88.0f, -1, -1 , "je_ui/RACE/BUTTON_STEER_LEFT.png" },
 	{ "JE steer right", ">", JEShape::Circle, false, JEGlyph::None, JERole::SteerRight, 0.195f, 0.79f, 88.0f, 88.0f, -1, -1 , "je_ui/RACE/BUTTON_STEER_RIGHT.png" },
-	{ "JE change view", "VIEW", JEShape::Circle, false, JEGlyph::None, JERole::Keys, 0.368f, 0.90f, 52.0f, 52.0f, CTRL_SELECT, -1 , "je_ui/RACE/BUTTON_CHANGE_VIEW.png" },
+	{ "JE change view", "VIEW", JEShape::Circle, false, JEGlyph::None, JERole::Keys, 0.500f, 0.90f, 52.0f, 52.0f, CTRL_SELECT, -1 , "je_ui/RACE/BUTTON_CHANGE_VIEW.png" },
 	{ "JE fast forward", ">>", JEShape::RoundRect, false, JEGlyph::None, JERole::FastForward, 0.380f, 0.90f, 76.0f, 40.0f, -1, -1, "je_ui/MAIN_MENU/BUTTON_FAST_FORWARD.png" },
 	{ "JE start", "START", JEShape::RoundRect, false, JEGlyph::None, JERole::Keys, 0.620f, 0.90f, 76.0f, 40.0f, CTRL_START, -1 , "je_ui/MAIN_MENU/BUTTON_START.png" },
 	{ "JE parking brake", "HBRAKE", JEShape::Circle, false, JEGlyph::None, JERole::Keys, 0.688f, 0.76f, 74.0f, 74.0f, CTRL_CIRCLE, -1 , "je_ui/RACE/BUTTON_PARKING_BRAKE.png" },
@@ -432,7 +432,18 @@ void JEDefaultCenter(JELayoutGroup group, const JEButtonDef &def,
 		float xres, float yres, float &cx, float &cy) {
 	cx = def.x;
 	cy = def.y;
-	if (xres <= 0.0f || yres <= 0.0f || (group != JELayoutGroup::Menu && def.role != JERole::Gear && def.role != JERole::LayoutToggle && def.role != JERole::FastForward && std::strcmp(def.key, "JE start"))) {
+	// PPSSPP Classic fork: the bottom row is one aligned row -
+	// fast-forward, VIEW (SELECT, this game's camera button),
+	// START - at the stock bottom-key spots (centre - spacing,
+	// centre, centre + spacing, all at yres - 60), so VIEW can
+	// never sit under the fast-forward button again (it used to
+	// keep its old 0.368 fraction, exactly where fast-forward's
+	// stock spot lands). Widths 76/52/76 at spacing 100 (80 on
+	// narrow screens) never overlap.
+	const bool bottomRow = !std::strcmp(def.key, "JE change view") ||
+		!std::strcmp(def.key, "JE fast forward") ||
+		!std::strcmp(def.key, "JE start");
+	if (xres <= 0.0f || yres <= 0.0f || (group != JELayoutGroup::Menu && def.role != JERole::Gear && def.role != JERole::LayoutToggle && !bottomRow)) {
 		return;
 	}
 	// Stock PPSSPP default touch layout (InitPadLayout, landscape),
@@ -443,7 +454,10 @@ void JEDefaultCenter(JELayoutGroup group, const JEButtonDef &def,
 	const float actionY = yres - 120.0f;
 	const float bottomSpacing = xres < 750.0f ? 80.0f : 100.0f;
 	float px = -1.0f, py = -1.0f;
-	if (!std::strcmp(def.key, "JE menu dpad up")) { px = dpadX; py = dpadY - 50.0f; }
+	if (!std::strcmp(def.key, "JE fast forward")) { px = xres * 0.5f - bottomSpacing; py = yres - 60.0f; }
+	else if (!std::strcmp(def.key, "JE change view")) { px = xres * 0.5f; py = yres - 60.0f; }
+	else if (!std::strcmp(def.key, "JE start")) { px = xres * 0.5f + bottomSpacing; py = yres - 60.0f; }
+	else if (!std::strcmp(def.key, "JE menu dpad up")) { px = dpadX; py = dpadY - 50.0f; }
 	else if (!std::strcmp(def.key, "JE menu dpad down")) { px = dpadX; py = dpadY + 50.0f; }
 	else if (!std::strcmp(def.key, "JE menu dpad left")) { px = dpadX - 50.0f; py = dpadY; }
 	else if (!std::strcmp(def.key, "JE menu dpad right")) { px = dpadX + 50.0f; py = dpadY; }
@@ -503,6 +517,7 @@ struct JEStore {
 	std::map<std::string, JELayoutOverride> menu;
 	bool editorSnap = false;
 	bool menuStockV3 = false;
+	bool bottomRowV2 = false;
 	int editorGridSize = 32;
 };
 
@@ -537,11 +552,14 @@ void JEEnsureStoreLoaded() {
 		return;  // No file yet: all defaults.
 	}
 	int menuStockV3 = 0;
+	int bottomRowV2 = 0;
 	if (const Section *editor = ini.GetSection("Editor")) {
 		editor->Get("SnapToGrid", &g_jeStore.editorSnap);
 		editor->Get("GridSize", &g_jeStore.editorGridSize);
 		editor->Get("MenuStockV3", &menuStockV3);
+		editor->Get("BottomRowV2", &bottomRowV2);
 	}
+	const bool menuSectionPresent = ini.GetSection("MENU") != nullptr;
 	// One-time migration (2026-12-25): MENU defaults became the stock
 	// PPSSPP positions. Overrides saved under the old defaults would
 	// hide them forever, so drop stored MENU overrides once; RACE
@@ -574,7 +592,28 @@ void JEEnsureStoreLoaded() {
 			}
 		}
 	}
-	if (migrateMenu) {
+	// One-time migration (2026-12-27): the bottom row became one
+	// aligned row (fast-forward / VIEW / START, see
+	// JEDefaultCenter) and the gear levelled with the "UI" switch.
+	// Overrides saved under the old RACE/MENU model for just those
+	// buttons would keep VIEW under fast-forward and the gear
+	// shifted forever, so drop only their stored overrides once;
+	// every other saved RACE position is kept exactly. The deleted
+	// MENU group's section is dropped from the file at the same
+	// save. Editor moves made after this migration are kept
+	// (BottomRowV2 flag).
+	const bool migrateBottomRow = bottomRowV2 < 1;
+	g_jeStore.bottomRowV2 = true;
+	if (migrateBottomRow) {
+		static const char *const kMigratedKeys[] = {
+			"JE settings", "JE fast forward", "JE start", "JE change view",
+		};
+		for (const char *key : kMigratedKeys) {
+			g_jeStore.race.erase(key);
+			g_jeStore.menu.erase(key);
+		}
+	}
+	if (migrateMenu || migrateBottomRow || menuSectionPresent) {
 		JESaveLayoutStore();
 	}
 }
@@ -609,6 +648,7 @@ void JESaveLayoutStore() {
 	editor->Set("SnapToGrid", g_jeStore.editorSnap);
 	editor->Set("GridSize", g_jeStore.editorGridSize);
 	editor->Set("MenuStockV3", 1);
+	editor->Set("BottomRowV2", 1);
 	for (int g = 0; g < 2; g++) {
 		const JELayoutGroup group = g == 0 ? JELayoutGroup::Race : JELayoutGroup::Menu;
 		const auto &map = JEStoreMap(group);
@@ -709,8 +749,9 @@ JEButton *JEOverlayView::AddButton(UI::AnchorLayout *group, JELayoutGroup layout
 	JEDefaultCenter(layoutGroup, def, xres_, yres_, defaultCx, defaultCy);
 	// PPSSPP Classic fork: a stored override always wins now that
 	// the Layout 2 editor can move/resize every racing button
-	// (including gear/UI/fast-forward/start); the old snap-to-default
-	// migration would silently undo those editor moves in-game.
+	// (including gear/fast-forward/start/VIEW); only the one-time
+	// BottomRowV2 migration in the store load drops overrides
+	// saved under the old RACE/MENU model for those buttons.
 	const float cx = hasOverride ? ov.x : defaultCx;
 	const float cy = hasOverride ? ov.y : defaultCy;
 

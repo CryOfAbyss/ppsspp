@@ -137,9 +137,14 @@ public:
 
 	void Draw(UIContext &dc) override {
 		if (!tex_) {
-			tex_ = std::make_unique<ManagedTexture>(dc.GetDrawContext(), "dual_ui/BUTTON_UI.png");
+			// Shared touch-art cache, same texture the in-game
+			// switch button uses, so the editor's preload (see
+			// ControlLayoutView::Draw) has it decoded/uploaded
+			// before the first preview frame instead of this
+			// button starting its own decode on first draw.
+			tex_ = GetCachedTouchArtTexture(dc.GetDrawContext(), "dual_ui/BUTTON_UI.png");
 		}
-		Draw::Texture *texture = tex_->GetTexture();
+		Draw::Texture *texture = tex_ ? tex_->GetTexture() : nullptr;
 		if (!texture) {
 			DragDropButton::Draw(dc);
 			return;
@@ -164,7 +169,7 @@ public:
 	}
 
 private:
-	std::unique_ptr<ManagedTexture> tex_;
+	std::shared_ptr<ManagedTexture> tex_;
 };
 
 // PPSSPP Classic fork: a single action button or D-pad arm as its
@@ -550,6 +555,10 @@ private:
 
 	DeviceOrientation deviceOrientation_;
 	int layoutSlot_;
+	// Which racing special UI this game uses as Layout 2 (0 =
+	// none), resolved once so Draw can keep its art preloaded
+	// while Layout 1 is being edited too.
+	int racingKind_ = RacingGameKind();
 	// Scratch positions backing the racing controls. A deque so the
 	// references DragDropButton holds stay valid as controls are added.
 	std::deque<ConfigTouchPos> racingScratch_;
@@ -728,9 +737,24 @@ void ControlLayoutView::Draw(UIContext& dc) {
 		"gow2_ui/LIGHT.png",
 		"gow2_ui/TARTARUS.png",
 		"gow2_ui/THERA.png",
+		// The Dual Layout "UI" switch button, shown under both
+		// layouts (racing Layout 2 included).
+		"dual_ui/BUTTON_UI.png",
 	};
 	for (const char *path : stockArt) {
 		PreloadCachedTouchArtTexture(dc.GetDrawContext(), path);
+	}
+	// Racing Layout 2 art likewise, whichever layout is being
+	// edited: switching the editor to Layout 2 must show the real
+	// overlay art on the first frame, not the procedural fallback
+	// while the PNGs decode. Repeated preload also uploads each
+	// texture as soon as its async decode finishes.
+	if (racingKind_ == 1) {
+		PreloadMCLAOverlayTextures(dc.GetDrawContext());
+	} else if (racingKind_ == 2) {
+		PreloadJU2OverlayTextures(dc.GetDrawContext());
+	} else if (racingKind_ == 3) {
+		PreloadJEOverlayTextures(dc.GetDrawContext());
 	}
 	float opacity = g_Config.iTouchButtonOpacity / 100.0f;
 	GamepadUpdateOpacity(opacity);  // preview exactly the in-game opacity (15% default)
@@ -779,6 +803,29 @@ void ControlLayoutView::CreateViews() {
 		} else {
 			CreateRacingViews(JELayoutGroup::Race,
 				&GetJEButtonDefs, &JEDefaultCenter, &JEGetOverride, &JESetOverride, &JESaveLayoutStore, &CreateJEButton);
+		}
+		// PPSSPP Classic fork: the Dual Layout "UI" switch button
+		// belongs to neither profile and must show (and drag/
+		// resize) under racing Layout 2 exactly as under Layout 1
+		// - it was missing here because this branch returns before
+		// the stock branch adds it. It binds the one global
+		// g_Config.touchLayoutSwitchKey. A switch still sitting at
+		// its historical default (+58, 36) is levelled to the
+		// in-game spot (+64, 36), beside the racing gear at top
+		// centre, so editor and game show the same row; a
+		// deliberately moved switch keeps its stored place.
+		{
+			const float fullW = bounds.w / layoutAreaScale;
+			const float fullH = bounds.h / layoutAreaScale;
+			ConfigTouchPos &switchPos = g_Config.touchLayoutSwitchKey;
+			if (switchPos.x == -1.0f || switchPos.y == -1.0f ||
+					(std::abs(switchPos.x * fullW - (fullW * 0.5f + 58.0f)) < 24.0f &&
+					 std::abs(switchPos.y * fullH - 36.0f) < 24.0f)) {
+				switchPos.x = (fullW * 0.5f + 64.0f) / fullW;
+				switchPos.y = 36.0f / fullH;
+			}
+			const ImageID roundImage = g_Config.iTouchButtonStyle ? ImageID("I_ROUND_LINE") : ImageID("I_ROUND");
+			controls_.push_back(new DragDropLayoutSwitchButton(switchPos, "Layout switch button", roundImage, bounds));
 		}
 		for (size_t i = 0; i < controls_.size(); i++) {
 			Add(controls_[i]);
