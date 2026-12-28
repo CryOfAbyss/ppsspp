@@ -42,6 +42,7 @@
 #include "Core/Config.h"
 #include "Core/Core.h"
 #include "Core/ELF/ParamSFO.h"
+#include "Core/System.h"  // g_paramSFO, DIRECTORY_SYSTEM (PathUtil)
 
 #include "UI/GamepadEmu.h"
 #include "UI/GOWOverlay.h"  // IsGodOfWarGame()
@@ -519,11 +520,14 @@ void DrawTextCenter(UIContext &dc, const std::string &text, float cx, float cy, 
 	dc.SetFontScale(1.0f, 1.0f);
 }
 
-class OpacityLayout2View : public UI::View {
+// ViewGroup (not plain View) because UIScreen::root_ is a ViewGroup*.
+// The preview buttons are not children - they are drawn manually in
+// Draw() - so Measure only sizes this view itself and Layout is empty.
+class OpacityLayout2View : public UI::ViewGroup {
 public:
 	OpacityLayout2View(std::vector<OpacityItem> items, float fullW, float fullH,
 			std::function<void()> onBack, UI::LayoutParams *layoutParams)
-		: UI::View(layoutParams), items_(std::move(items)), fullW_(fullW), fullH_(fullH), onBack_(std::move(onBack)) {
+		: UI::ViewGroup(layoutParams), items_(std::move(items)), fullW_(fullW), fullH_(fullH), onBack_(std::move(onBack)) {
 		// Default selection: GAS where there is one (owner preview),
 		// else Cross, else the first button.
 		selected_ = 0;
@@ -543,6 +547,15 @@ public:
 		for (auto &item : items_) {
 			delete item.view;
 		}
+	}
+
+	void Measure(const UIContext &dc, UI::MeasureSpec horiz, UI::MeasureSpec vert) override {
+		UI::MeasureBySpec(layoutParams_->width, 0.0f, horiz, &measuredWidth_);
+		UI::MeasureBySpec(layoutParams_->height, 0.0f, vert, &measuredHeight_);
+	}
+
+	void Layout() override {
+		// No child views to position; Draw() places everything.
 	}
 
 	bool Touch(const TouchInput &input) override {
