@@ -56,8 +56,15 @@ public:
 	}
 	bool CanBeFocused() const override { return false; }
 
+	// PPSSPP Classic fork: per-button Layout 2 opacity key. Only set
+	// on buttons that belong to a Layout 2 khusus pad (never Layout
+	// 1), so Draw can look up the stored percent for this button.
+	void SetOpacityLayout2Key(const char *key) { opacityLayout2Key_ = key ? key : ""; }
+	const std::string &OpacityLayout2Key() const { return opacityLayout2Key_; }
+
 protected:
 	std::string key_;
+	std::string opacityLayout2Key_;
 };
 
 // PPSSPP Classic fork: a loose PNG shipped inside the APK assets (see
@@ -116,6 +123,8 @@ public:
 
 	bool CanGlide() const;
 	void SetMinimumAlpha(float minAlpha) { minimumAlpha_ = minAlpha; }
+	// Opacity Layout 2 preview only: draw at the preview scale.
+	void SetPreviewScale(float scale) { scale_ = scale; }
 
 protected:
 	uint32_t pointerDownMask_ = 0;
@@ -208,6 +217,7 @@ public:
 	void Draw(UIContext &dc) override;
 	void GetContentDimensions(const UIContext &dc, float &w, float &h) const override;
 	bool IsDownByTouch() const override { return down_ != 0; }
+	void SetPreviewScale(float scale, float spacing) { scale_ = scale; spacing_ = spacing; }
 
 private:
 	void ProcessTouch(float x, float y, bool down, bool ignorePress);
@@ -237,6 +247,7 @@ public:
 	void Draw(UIContext &dc) override;
 	void GetContentDimensions(const UIContext &dc, float &w, float &h) const override;
 	bool IsDownByTouch() const override { return dragPointerId_ != -1; }
+	void SetPreviewScale(float scale) { scale_ = scale; }
 
 protected:
 	int dragPointerId_ = -1;
@@ -537,6 +548,11 @@ namespace GestureKey {
 		CTRL_HOME,
 	};
 }
+
+// PPSSPP Classic fork: per-button Layout 2 opacity (UI/OpacityLayout2.cpp).
+// Returns fallbackOpacity unchanged when the button has no stored
+// percent, so unconfigured buttons and Layout 1 behave exactly as before.
+float OpacityLayout2EffectiveAlpha(const char *key, float fallbackOpacity, float floorOpacity = 0.0f, bool editMode = false);
 
 void GamepadTouch();
 void GamepadResetTouch();

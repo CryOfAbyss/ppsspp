@@ -294,6 +294,10 @@ bool GamepadArtTexture::Draw(UIContext &dc, const char *path, float cx, float cy
 
 void MultiTouchButton::Draw(UIContext &dc) {
 	float opacity = std::max(g_gamepadOpacity, minimumAlpha_);
+	if (!opacityLayout2Key_.empty()) {
+		// Layout 2 khusus button with a stored per-button percent.
+		opacity = OpacityLayout2EffectiveAlpha(opacityLayout2Key_.c_str(), opacity, minimumAlpha_);
+	}
 	if (opacity <= 0.0f)
 		return;
 
@@ -819,7 +823,7 @@ void PSPDpad::ProcessTouch(float x, float y, bool down, bool ignorePress) {
 
 void PSPDpad::Draw(UIContext &dc) {
 	float opacity = g_gamepadOpacity;
-	if (opacity <= 0.0f)
+	if (opacity <= 0.0f && opacityLayout2Key_.empty())
 		return;
 	// from control mapper.cpp
 	const int rotations = TouchDPadRotations();
@@ -854,6 +858,14 @@ void PSPDpad::Draw(UIContext &dc) {
 		float angle = i * (M_PI / 2.0f);
 		float imgScale = isDown ? armScale * TOUCH_SCALE_FACTOR : armScale;
 		float imgOpacity = opacity;
+		if (!opacityLayout2Key_.empty()) {
+			// Per-arm Layout 2 opacity (right, down, left, up).
+			static const char *armKeys[4] = { "D-pad right", "D-pad down", "D-pad left", "D-pad up" };
+			imgOpacity = OpacityLayout2EffectiveAlpha(armKeys[i], opacity);
+			if (imgOpacity <= 0.0f) {
+				continue;
+			}
+		}
 
 		if (isDown && g_Config.iTouchButtonStyle == 2) {
 			imgScale = armScale;
@@ -901,6 +913,9 @@ void PSPStick::GetContentDimensions(const UIContext &dc, float &w, float &h) con
 
 void PSPStick::Draw(UIContext &dc) {
 	float opacity = g_gamepadOpacity;
+	if (!opacityLayout2Key_.empty()) {
+		opacity = OpacityLayout2EffectiveAlpha(opacityLayout2Key_.c_str(), opacity);
+	}
 	if (opacity <= 0.0f)
 		return;
 
@@ -1033,6 +1048,9 @@ PSPCustomStick::PSPCustomStick(ImageID bgImg, const char *key, ImageID stickImg,
 
 void PSPCustomStick::Draw(UIContext &dc) {
 	float opacity = g_gamepadOpacity;
+	if (!opacityLayout2Key_.empty()) {
+		opacity = OpacityLayout2EffectiveAlpha(opacityLayout2Key_.c_str(), opacity);
+	}
 	if (opacity <= 0.0f)
 		return;
 
@@ -1486,8 +1504,8 @@ static void DrawFilledDisc(UIContext &dc, float cx, float cy, float r, uint32_t 
 // (atlas size * scale) - Draw below is fully custom.
 class LayoutSwitchButton : public MultiTouchButton {
 public:
-	LayoutSwitchButton(int *pendingSwitches, float scale, UI::LayoutParams *layoutParams)
-		: MultiTouchButton("Layout switch button", ImageID("I_ROUND"), ImageID("I_ROUND"), ImageID::invalid(), scale, layoutParams), pendingSwitches_(pendingSwitches) {
+	LayoutSwitchButton(int *pendingSwitches, float scale, UI::LayoutParams *layoutParams, bool opacityLayout2 = false)
+		: MultiTouchButton("Layout switch button", ImageID("I_ROUND"), ImageID("I_ROUND"), ImageID::invalid(), scale, layoutParams), pendingSwitches_(pendingSwitches), opacityLayout2_(opacityLayout2) {
 	}
 
 	bool Touch(const TouchInput &input) override {
@@ -1513,6 +1531,12 @@ public:
 		// Same 0.1 opacity floor as the pause button, so the switch
 		// stays findable when the other controls have faded out.
 		float opacity = std::max(GamepadGetOpacity(), 0.1f);
+		if (opacityLayout2_ && g_Config.iActiveTouchLayout == 2) {
+			// Per-button opacity applies to the UI switch only
+			// while Layout 2 khusus is showing; in Layout 1 it
+			// keeps the global opacity exactly as before.
+			opacity = OpacityLayout2EffectiveAlpha("Layout switch button", opacity, 0.1f);
+		}
 		if (opacity <= 0.0f) {
 			return;
 		}
@@ -1572,6 +1596,7 @@ public:
 
 private:
 	int *pendingSwitches_;
+	bool opacityLayout2_ = false;
 	std::shared_ptr<ManagedTexture> tex_;
 };
 
@@ -1616,7 +1641,7 @@ public:
 				switchX = xres * 0.5f + 64.0f;
 				switchY = 36.0f;
 			}
-			Add(new LayoutSwitchButton(&pendingSwitches_, pos.scale, new AnchorLayoutParams(switchX, switchY, NONE, NONE, Centering::Both)));
+			Add(new LayoutSwitchButton(&pendingSwitches_, pos.scale, new AnchorLayoutParams(switchX, switchY, NONE, NONE, Centering::Both), special_ != SpecialLayout2::None));
 		}
 	}
 
@@ -1771,6 +1796,9 @@ GamepadEmuView::GamepadEmuView(const TouchControlConfig &config, float xres, flo
 	auto addPSPButton = [this, buttonLayoutParams, special](int buttonBit, const char *key, ImageID bgImg, ImageID bgDownImg, ImageID img, const ConfigTouchPos &touch, ButtonOffset off = { 0, 0 }) -> PSPButton * {
 		if (touch.show) {
 			auto *button = Add(new PSPButton(buttonBit, key, bgImg, bgDownImg, img, touch.scale, buttonLayoutParams(touch, off)));
+			if (special != SpecialLayout2::None) {
+				button->SetOpacityLayout2Key(key);
+			}
 			if (const char *art = SpecialArtForKey(special, key)) {
 				button->SetArtImage(art);
 			}
@@ -1778,9 +1806,12 @@ GamepadEmuView::GamepadEmuView(const TouchControlConfig &config, float xres, flo
 		}
 		return nullptr;
 	};
-	auto addBoolButton = [this, buttonLayoutParams](bool *value, const char *key, ImageID bgImg, ImageID bgDownImg, ImageID img, const ConfigTouchPos &touch) -> BoolButton * {
+	auto addBoolButton = [this, buttonLayoutParams, special](bool *value, const char *key, ImageID bgImg, ImageID bgDownImg, ImageID img, const ConfigTouchPos &touch) -> BoolButton * {
 		if (touch.show) {
 			auto *button = Add(new BoolButton(value, key, bgImg, bgDownImg, img, touch.scale, buttonLayoutParams(touch)));
+			if (special != SpecialLayout2::None) {
+				button->SetOpacityLayout2Key(key);
+			}
 			if (const char *art = StockArtForKey(key)) {
 				button->SetArtImage(art);
 			}
@@ -1788,7 +1819,7 @@ GamepadEmuView::GamepadEmuView(const TouchControlConfig &config, float xres, flo
 		}
 		return nullptr;
 	};
-	auto addCustomButton = [this, buttonLayoutParams, controlMapper](const ConfigCustomButton& cfg, const char *key, const ConfigTouchPos &touch) -> CustomButton * {
+	auto addCustomButton = [this, buttonLayoutParams, controlMapper, special](const ConfigCustomButton& cfg, const char *key, const ConfigTouchPos &touch) -> CustomButton * {
 		using namespace CustomKeyData;
 		if (touch.show) {
 			_dbg_assert_(cfg.shape < ARRAY_SIZE(customKeyShapes));
@@ -1800,6 +1831,9 @@ GamepadEmuView::GamepadEmuView(const TouchControlConfig &config, float xres, flo
 					customKeyImages[cfg.image].i, touch.scale, customKeyShapes[cfg.shape].d, buttonLayoutParams(touch)));
 			aux->SetAngle(customKeyImages[cfg.image].r, customKeyShapes[cfg.shape].r);
 			aux->FlipImageH(customKeyShapes[cfg.shape].f);
+			if (special != SpecialLayout2::None) {
+				aux->SetOpacityLayout2Key(key);
+			}
 			return aux;
 		}
 		return nullptr;
@@ -1889,17 +1923,27 @@ GamepadEmuView::GamepadEmuView(const TouchControlConfig &config, float xres, flo
 			}
 		}
 		dpad->SetArmOverrides(armOverrides);
+		if (special != SpecialLayout2::None) {
+			dpad->SetOpacityLayout2Key("D-pad");
+		}
 	}
 
 	if (config.touchAnalogStick.show) {
-		Add(new PSPStick(stickBg, "Left analog stick", stickImage, ImageID("I_STICK"), 0, config.touchAnalogStick.scale, buttonLayoutParams(config.touchAnalogStick)));
+		auto *stick = Add(new PSPStick(stickBg, "Left analog stick", stickImage, ImageID("I_STICK"), 0, config.touchAnalogStick.scale, buttonLayoutParams(config.touchAnalogStick)));
+		if (special != SpecialLayout2::None) {
+			stick->SetOpacityLayout2Key("Left analog stick");
+		}
 	}
 
 	if (config.touchRightAnalogStick.show) {
+		PSPStick *stick = nullptr;
 		if (g_Config.bRightAnalogCustom) {
-			Add(new PSPCustomStick(stickBg, "Right analog stick", stickImage, ImageID("I_STICK"), 1, config.touchRightAnalogStick.scale, buttonLayoutParams(config.touchRightAnalogStick)));
+			stick = Add(new PSPCustomStick(stickBg, "Right analog stick", stickImage, ImageID("I_STICK"), 1, config.touchRightAnalogStick.scale, buttonLayoutParams(config.touchRightAnalogStick)));
 		} else {
-			Add(new PSPStick(stickBg, "Right analog stick", stickImage, ImageID("I_STICK"), 1, config.touchRightAnalogStick.scale, buttonLayoutParams(config.touchRightAnalogStick)));
+			stick = Add(new PSPStick(stickBg, "Right analog stick", stickImage, ImageID("I_STICK"), 1, config.touchRightAnalogStick.scale, buttonLayoutParams(config.touchRightAnalogStick)));
+		}
+		if (special != SpecialLayout2::None) {
+			stick->SetOpacityLayout2Key("Right analog stick");
 		}
 	}
 
@@ -1918,11 +1962,14 @@ GamepadEmuView::GamepadEmuView(const TouchControlConfig &config, float xres, flo
 	// the combo in the touch layout editor (stored x != -1); until
 	// then it sits at the built-in default spot below, exactly as
 	// before editor support existed.
-	auto addComboButton = [this, roundImage, xres, yres](int bits, const char *key, const char *art, const ConfigTouchPos &pos, float defX, float defY) {
+	auto addComboButton = [this, roundImage, xres, yres, special](int bits, const char *key, const char *art, const ConfigTouchPos &pos, float defX, float defY) {
 		const bool moved = pos.x != -1.0f;
 		auto *combo = Add(new PSPButton(bits, key, roundImage, ImageID("I_ROUND"), ImageID::invalid(), moved ? pos.scale : 1.15f,
 			new AnchorLayoutParams(xres * (moved ? pos.x : defX), yres * (moved ? pos.y : defY), NONE, NONE, Centering::Both)));
 		combo->SetArtImage(art);
+		if (special != SpecialLayout2::None) {
+			combo->SetOpacityLayout2Key(key);
+		}
 	};
 	if (special == SpecialLayout2::FFType0) {
 		addComboButton(CTRL_LTRIGGER | CTRL_RTRIGGER, "FF Type-0 L+R combo", "ff_ui/COMBO_LR.png", config.touchFFComboLR, 0.655f, 0.52f);

@@ -1574,7 +1574,7 @@ std::string EmuScreen::TouchControlsSignature() {
 	// files; include their contents so an editor session still
 	// recreates (and applies) on return from pause.
 	const char *overlayLayoutFiles[] = {
-		"mcla_layout.ini", "ju2_layout.ini", "je_layout.ini", "gow_layout.ini", "sr_layout.ini", "gt_layout.ini",
+		"mcla_layout.ini", "ju2_layout.ini", "je_layout.ini", "gow_layout.ini", "sr_layout.ini", "gt_layout.ini", "opacity_layout2.ini",
 	};
 	for (const char *name : overlayLayoutFiles) {
 		size_t size = 0;

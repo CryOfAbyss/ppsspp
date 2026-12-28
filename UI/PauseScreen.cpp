@@ -72,6 +72,7 @@
 #include "UI/DisplayLayoutScreen.h"
 #include "UI/RetroAchievementScreens.h"
 #include "UI/TouchControlLayoutScreen.h"
+#include "UI/OpacityLayout2.h"
 #include "UI/BackgroundAudio.h"
 #include "UI/MiscViews.h"
 #include "UI/AdhocServerScreen.h"
@@ -862,6 +863,13 @@ void GamePauseScreen::CreateViews() {
 		mainGroup->Add(new Choice(co->T("Edit touch control layout"), ImageID("I_CONTROLLER")))->OnClick.Add([this](UI::EventParams &) -> void {
 			screenManager()->push(new TouchControlLayoutScreen(gamePath_));
 		});
+		// PPSSPP Classic fork: per-button opacity, Layout 2 khusus
+		// games only, right below the touch layout editor.
+		if (IsOpacityLayout2Game()) {
+			mainGroup->Add(new Choice("Opacity Layout 2", ImageID("I_CONTROLLER")))->OnClick.Add([this](UI::EventParams &) -> void {
+				screenManager()->push(new OpacityLayout2Screen(gamePath_));
+			});
+		}
 	}
 
 	if (g_Config.bEnableCheats && PSP_CoreParameter().fileType != IdentifiedFileType::PPSSPP_GE_DUMP) {

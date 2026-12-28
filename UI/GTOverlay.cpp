@@ -271,10 +271,20 @@ void GTButton::Draw(UIContext &dc) {
 	if (editMode_) {
 		// PPSSPP Classic fork: in the layout editor the game is not
 		// driving the touch-control fade, so use fixed opacities;
-		// edit-hidden buttons stay findable at 25%.
+		// edit-hidden buttons stay findable at 25%. A stored
+		// per-button Layout 2 opacity replaces the global percent
+		// (the Opacity Layout 2 preview relies on this live).
 		opacity = editHidden_ ? 0.25f : g_Config.iTouchButtonOpacity / 100.0f;
+		if (!editHidden_ && def_) {
+			opacity = OpacityLayout2EffectiveAlpha(def_->key, opacity, opacityFloor_, true);
+		}
 	} else {
 		opacity = std::max(GamepadGetOpacity(), opacityFloor_);
+		if (def_) {
+			// Per-button Layout 2 opacity; no stored value keeps
+			// the global opacity exactly as before.
+			opacity = OpacityLayout2EffectiveAlpha(def_->key, opacity, opacityFloor_);
+		}
 		if (opacity <= 0.0f) {
 			return;
 		}
@@ -655,13 +665,13 @@ void GTEnsureStoreLoaded() {
 		}
 	}
 	if (migrateMenu || migrateBottomRow || migrateOrigSize || menuSectionPresent) {
-		SRSaveLayoutStore();
+		GTSaveLayoutStore();
 	}
 }
 
 }  // namespace
 
-bool SRGetOverride(GTLayoutGroup group, const char *key, GTLayoutOverride &out) {
+bool GTGetOverride(GTLayoutGroup group, const char *key, GTLayoutOverride &out) {
 	GTEnsureStoreLoaded();
 	const auto &map = GTStoreMap(group);
 	auto it = map.find(key);
@@ -672,17 +682,17 @@ bool SRGetOverride(GTLayoutGroup group, const char *key, GTLayoutOverride &out) 
 	return true;
 }
 
-void SRSetOverride(GTLayoutGroup group, const char *key, const GTLayoutOverride &ov) {
+void GTSetOverride(GTLayoutGroup group, const char *key, const GTLayoutOverride &ov) {
 	GTEnsureStoreLoaded();
 	GTStoreMap(group)[key] = ov;
 }
 
-void SRClearGroupOverrides(GTLayoutGroup group) {
+void GTClearGroupOverrides(GTLayoutGroup group) {
 	GTEnsureStoreLoaded();
 	GTStoreMap(group).clear();
 }
 
-void SRSaveLayoutStore() {
+void GTSaveLayoutStore() {
 	GTEnsureStoreLoaded();
 	IniFile ini;
 	Section *editor = ini.GetOrCreateSection("Editor");
@@ -712,17 +722,17 @@ void SRSaveLayoutStore() {
 	}
 }
 
-bool SRGetEditorSnap() {
+bool GTGetEditorSnap() {
 	GTEnsureStoreLoaded();
 	return g_gtStore.editorSnap;
 }
 
-int SRGetEditorGridSize() {
+int GTGetEditorGridSize() {
 	GTEnsureStoreLoaded();
 	return g_gtStore.editorGridSize;
 }
 
-void SRSetEditorPrefs(bool snap, int gridSize) {
+void GTSetEditorPrefs(bool snap, int gridSize) {
 	GTEnsureStoreLoaded();
 	g_gtStore.editorSnap = snap;
 	g_gtStore.editorGridSize = gridSize;
@@ -784,7 +794,7 @@ GTButton *GTOverlayView::AddButton(UI::AnchorLayout *group, GTLayoutGroup layout
 	// PPSSPP Classic fork: apply the layout editor's stored override
 	// (position / size / hidden) for this button, if any.
 	GTLayoutOverride ov;
-	const bool hasOverride = SRGetOverride(layoutGroup, def.key, ov);
+	const bool hasOverride = GTGetOverride(layoutGroup, def.key, ov);
 	if ((hasOverride && ov.hidden) || (!hasOverride && def.hiddenByDefault)) {
 		return nullptr;
 	}

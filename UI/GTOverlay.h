@@ -204,13 +204,13 @@ struct GTLayoutOverride {
 };
 
 // Returns true and fills out when an override exists for the button.
-bool SRGetOverride(GTLayoutGroup group, const char *key, GTLayoutOverride &out);
-void SRSetOverride(GTLayoutGroup group, const char *key, const GTLayoutOverride &ov);
-void SRClearGroupOverrides(GTLayoutGroup group);
-void SRSaveLayoutStore();
+bool GTGetOverride(GTLayoutGroup group, const char *key, GTLayoutOverride &out);
+void GTSetOverride(GTLayoutGroup group, const char *key, const GTLayoutOverride &ov);
+void GTClearGroupOverrides(GTLayoutGroup group);
+void GTSaveLayoutStore();
 
 // PPSSPP Classic fork: the layout editor's own preferences, stored in
 // the same file.
-bool SRGetEditorSnap();
-int SRGetEditorGridSize();
-void SRSetEditorPrefs(bool snap, int gridSize);
+bool GTGetEditorSnap();
+int GTGetEditorGridSize();
+void GTSetEditorPrefs(bool snap, int gridSize);

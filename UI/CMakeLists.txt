@@ -106,6 +106,8 @@ list(APPEND UISource
 	TiltAnalogSettingsScreen.cpp
 	TouchControlLayoutScreen.h
 	TouchControlLayoutScreen.cpp
+	OpacityLayout2.h
+	OpacityLayout2.cpp
 	TouchControlVisibilityScreen.h
 	TouchControlVisibilityScreen.cpp
 	GamepadEmu.h
