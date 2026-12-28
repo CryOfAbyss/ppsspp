@@ -888,7 +888,7 @@ bool IsGTASAGame() {
 	}
 	// Homebrew EBOOT.PBP (PS2RC conversion): no DISC_ID in PARAM.SFO,
 	// so detect by game path + companion files in the game folder.
-	const std::string origPath = PSP_CoreParameter().fileToStart;
+	const std::string origPath = PSP_CoreParameter().fileToStart.ToString();
 	std::string path = origPath;
 	for (char &ch : path) {
 		if (ch >= 'A' && ch <= 'Z') ch = (char)(ch - 'A' + 'a');
@@ -901,12 +901,8 @@ bool IsGTASAGame() {
 		|| path.find("san andreas") != std::string::npos) {
 		return true;
 	}
-	const size_t slash = path.rfind('/');
-	if (slash != std::string::npos) {
-		const Path dir(origPath.substr(0, slash));
-		return File::Exists(dir / "ps2rc.cfg") && File::Exists(dir / "SLES_525.41");
-	}
-	return false;
+	const Path dir = PSP_CoreParameter().fileToStart.NavigateUp();
+	return File::Exists(dir / "ps2rc.cfg") && File::Exists(dir / "SLES_525.41");
 }
 
 void PreloadGTAOverlayTextures(Draw::DrawContext *draw) {
