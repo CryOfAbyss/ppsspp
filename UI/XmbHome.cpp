@@ -32,16 +32,11 @@
 #include <string>
 #include <string_view>
 #include <vector>
-#include <atomic>
 #include <memory>
-#include <mutex>
-#include <condition_variable>
 #include <utility>
-#include <thread>
 
 #include "Common/Common.h"
 #include "Common/Data/Text/I18n.h"
-#include "Common/Thread/ThreadUtil.h"  // AndroidJNIThreadContext
 #include "Common/File/FileUtil.h"
 #include "Common/GPU/thin3d.h"
 #include "Common/Log.h"
@@ -63,20 +58,6 @@
 #include "Core/System.h"
 #include "Core/Util/RecentFiles.h"
 #include "UI/GameInfoCache.h"
-#include "Core/FileSystems/ISOFileSystem.h"
-#include "Core/FileSystems/VirtualDiscFileSystem.h"
-#include "Core/Loaders.h"
-// Bundled ffmpeg is always linked on Android; do NOT guard on
-// USE_FFMPEG here: that macro is not defined for this TU (proven
-// run #93: decode log strings absent from the .so, intro never
-// decoded, Waves only), while MediaEngine.cpp gets it.
-extern "C" {
-#include "libavcodec/avcodec.h"
-#include "libavformat/avformat.h"
-#include "libavutil/frame.h"
-#include "libavutil/imgutils.h"
-#include "libswscale/swscale.h"
-}
 #include "UI/GameSettingsScreen.h"
 #include "UI/XmbHome.h"
 
@@ -420,396 +401,7 @@ XmbView::XmbView(XmbHomeState *state, XmbHomeCallbacks callbacks, ScreenManager 
 
 
 
-// ---------------------------------------------------------------------------
-// Home intro-video background (PS5-style). Finds INTRO*.PMF (then
-// MENU*.PMF) inside the selected game's ISO automatically, decodes it
-// muted on a worker thread with the stock MediaEngine (ffmpeg), and
-// hands RGBA frames to the UI thread through a double buffer. The UI
-// thread only uploads a 480x272 texture when a new frame lands, so
-// cover animation stays wall-clock smooth (150 Hz displays included)
-// and decode never blocks input. No PIC1 is ever used here; a game
-// without an intro simply leaves the stock Waves background.
-// ---------------------------------------------------------------------------
-namespace {
-
-struct HomeVideo {
-	std::thread worker;
-	std::atomic<bool> stop{false};
-	std::atomic<uint64_t> generation{0};
-	std::mutex mutex;
-	std::condition_variable cv;
-	std::string gameKey;
-	Path pendingPath;
-	bool hasPending = false;
-	std::vector<uint8_t> frame;
-	int frameW = 0, frameH = 0;
-	uint64_t frameSeq = 0;
-	bool failed = false;
-	// PMF bytes cache (last 3 games): swiping back is instant.
-	std::vector<std::pair<std::string, std::vector<uint8_t>>> cache;
-
-	HomeVideo() { worker = std::thread([this]() { WorkerLoop(); }); }
-	~HomeVideo() { Shutdown(); }
-	void Shutdown() {
-		stop = true; generation++;
-		cv.notify_all();
-		if (worker.joinable()) worker.join();
-	}
-	bool Alive(uint64_t gen) const { return !stop && generation.load() == gen; }
-	// UI thread: never joins/blocks. Latest selection wins; the
-	// worker abandons stale loads/decodes at the next checkpoint.
-	// Returns true when the selection changed (UI drops old texture).
-	bool Request(const Path &gamePath) {
-		std::string key = gamePath.ToString();
-		{
-			std::lock_guard<std::mutex> lock(mutex);
-			if (key == gameKey) return false;
-			gameKey = key;
-			pendingPath = gamePath;
-			hasPending = true;
-			frame.clear(); frameW = frameH = 0; failed = false;
-		}
-		generation++;
-		cv.notify_all();
-		return true;
-	}
-	void WorkerLoop() {
-		AndroidJNIThreadContext jniContext;
-		while (!stop) {
-			Path path; uint64_t gen;
-			{
-				std::unique_lock<std::mutex> lock(mutex);
-				cv.wait(lock, [&]() { return stop.load() || hasPending; });
-				if (stop) return;
-				// Short settle: fast swipes skip intermediate games,
-				// but 70ms never feels left behind.
-				uint64_t g0 = generation.load();
-				cv.wait_for(lock, std::chrono::milliseconds(70),
-					[&]() { return stop.load() || generation.load() != g0; });
-				if (stop) return;
-				path = pendingPath; hasPending = false;
-				gen = generation.load();
-			}
-			if (path.ToString().empty()) continue;
-			Run(path, gen);
-		}
-	}
-	static std::string Upper(std::string v) {
-		for (char &c : v) c = (char)std::toupper((unsigned char)c);
-		return v;
-	}
-	// Broad PMF hunt: score every PMF in the disc. Intro-like
-	// names win, then menu/title/movie, else the largest PMF
-	// (many games name theirs e.g. OPENING.PMF / MOVIE01.PMF).
-	static int PmfScore(const std::string &name) {
-		// ICON1.PMF (the XMB animated icon, PSP_GAME/ICON1.PMF or
-		// SYSDIR) is the last-resort background for games with no
-		// real intro/menu PMF: score 1 loses to every named PMF,
-		// but still beats Waves. Fullscreen cover-crop already
-		// upscales its small frame edge to edge.
-		if (name == "ICON1.PMF") return 1;
-		if (name.find("INTRO") != std::string::npos) return 100;
-		if (name.find("OPENING") != std::string::npos) return 95;
-		if (name.find("ATTRACT") != std::string::npos) return 90;
-		if (name.find("MENU") != std::string::npos) return 80;
-		if (name.find("TITLE") != std::string::npos) return 75;
-		if (name.find("DEMO") != std::string::npos) return 70;
-		if (name.find("MOVIE") != std::string::npos) return 60;
-		if (name.find("VIDEO") != std::string::npos) return 55;
-		if (name.rfind("OP", 0) == 0) return 50;
-		return 10;
-	}
-	static void FindPmf(IFileSystem &umd, const std::string &dir, int depth,
-			std::string *best, int *bestScore, int64_t *bestSize,
-			std::string *icon1 = nullptr) {
-		if (depth > 10) return;
-		for (const PSPFileInfo &info : umd.GetDirListing(dir)) {
-			std::string name = Upper(info.name);
-			std::string full = dir + info.name;
-			if (info.type == FILETYPE_DIRECTORY) {
-				if (name != "." && name != "..")
-					FindPmf(umd, full + "/", depth + 1, best, bestScore, bestSize, icon1);
-			} else if (name.size() > 4 && name.compare(name.size() - 4, 4, ".PMF") == 0) {
-				int score = PmfScore(name);
-				if (name == "ICON1.PMF" && icon1 && icon1->empty()) *icon1 = full;
-				if (score > *bestScore || (score == *bestScore && score > 0 && info.size > *bestSize)) {
-					*best = full; *bestScore = score; *bestSize = info.size;
-				}
-			}
-		}
-	}
-	void Run(Path gamePath, uint64_t gen) {
-		// The ISO usually lives behind a SAF content:// URI: opening
-		// it bottoms out in JNI, which asserts (FC) on a thread that
-		// was never attached. Attach for the whole worker lifetime.
-		std::vector<uint8_t> data;
-		{
-			std::lock_guard<std::mutex> lock(mutex);
-			for (auto &kv : cache) if (kv.first == gamePath.ToString()) data = kv.second;
-		}
-		if (data.empty()) {
-		{
-			// ISO/CSO games must go through ISOFileSystem over a
-			// BlockDevice (the stock GameInfoCache pattern).
-			// VirtualDiscFileSystem treats its base path as an
-			// extracted-disc DIRECTORY, so listing an ISO file
-			// through it always came back empty and no intro was
-			// ever found. Extracted folders keep the virtual disc.
-			SequentialHandleAllocator handles;
-			std::unique_ptr<FileLoader> loader(ConstructFileLoader(gamePath));
-			std::string bdError;
-			std::shared_ptr<BlockDevice> bd;
-			if (loader) bd.reset(ConstructBlockDevice(loader.get(), &bdError));
-			std::unique_ptr<IFileSystem> umd;
-			if (bd) {
-				umd = std::make_unique<ISOFileSystem>(&handles, bd);
-			} else {
-				umd = std::make_unique<VirtualDiscFileSystem>(&handles, gamePath);
-			}
-			NOTICE_LOG(Log::System, "[HOME-VIDEO] game='%s' loader=%d blockDevice=%d bdError='%s'",
-				gamePath.ToVisualString().c_str(), loader ? 1 : 0, bd ? 1 : 0, bdError.c_str());
-			std::string pick; int pickScore = -1; int64_t pickSize = 0;
-			std::string icon1;
-			FindPmf(*umd, "/", 0, &pick, &pickScore, &pickSize, &icon1);
-			// No big/named PMF (only a tiny generic clip): the
-			// animated ICON1 is the better background.
-			if (!icon1.empty() && pick != icon1 &&
-					(pick.empty() || (pickScore <= 10 && pickSize < 2 * 1024 * 1024))) {
-				pick = icon1; pickScore = 1;
-			}
-			NOTICE_LOG(Log::System, "[HOME-VIDEO] pick='%s' score=%d", pick.c_str(), pickScore);
-			if (pick.empty() || !Alive(gen)) { if (Alive(gen)) MarkFailed(); return; }
-			PSPFileInfo info = umd->GetFileInfo(pick);
-			NOTICE_LOG(Log::System, "[HOME-VIDEO] pick exists=%d size=%lld",
-				info.exists ? 1 : 0, (long long)info.size);
-			if (!info.exists || info.size < 2048 || info.size > 96 * 1024 * 1024) { MarkFailed(); return; }
-			int handle = umd->OpenFile(pick, FILEACCESS_READ);
-			if (handle < 0) { MarkFailed(); return; }
-			data.resize((size_t)info.size);
-			size_t got = 0;
-			while (got < data.size() && Alive(gen)) {
-				size_t chunk = umd->ReadFile(handle, data.data() + got, (s64)(data.size() - got));
-				if (chunk == 0) break;
-				got += chunk;
-			}
-			umd->CloseFile(handle);
-			data.resize(got);
-			NOTICE_LOG(Log::System, "[HOME-VIDEO] read %zu/%lld magic=%.4s",
-				got, (long long)info.size, got >= 4 ? (const char *)data.data() : "????");
-			if (got < 2048 || std::memcmp(data.data(), "PSMF", 4) != 0) { MarkFailed(); return; }
-		}
-			if (!data.empty()) {
-				std::lock_guard<std::mutex> lock(mutex);
-				cache.erase(std::remove_if(cache.begin(), cache.end(),
-					[&](const std::pair<std::string, std::vector<uint8_t>> &kv) { return kv.first == gamePath.ToString(); }), cache.end());
-				cache.push_back({gamePath.ToString(), data});
-				while (cache.size() > 3) cache.erase(cache.begin());
-			}
-		}
-		if (!Alive(gen)) return;
-		// Decode loop with restart-on-end (looping background).
-		// Direct ffmpeg over the in-memory stream (skipping the
-		// 2048-byte PSMF header, offset at +8): MediaEngine's
-		// openContext failure path double-frees its IO context in
-		// closeContext, which FC'd the app when a PMF would not
-		// open (FlatOut INTROIPA, run #92). Here every failure
-		// path frees exactly once and falls back to Waves.
-		// The bundled old ffmpeg needs explicit registration, which
-		// stock only does inside sceMpeg (in-game). At home nothing
-		// had registered the demuxers/codecs yet, so
-		// avformat_open_input always failed and Waves showed
-		// (run #96). Register once here.
-		static std::once_flag ffmpegOnce;
-		std::call_once(ffmpegOnce, []() {
-			avcodec_register_all();
-			av_register_all();
-		});
-		int header = 2048;
-		if (data.size() > 12) {
-			int off = (int)((data[8] << 24) | (data[9] << 16) | (data[10] << 8) | data[11]);
-			if (off >= 0 && off < (int)data.size()) header = off;
-		}
-		while (Alive(gen)) {
-			bool anyFrame = false;
-			struct MemIO { const uint8_t *data; size_t size; size_t pos; };
-			MemIO mem{data.data() + header, data.size() - header, 0};
-			auto readCb = [](void *opaque, uint8_t *buf, int bufSize) -> int {
-				MemIO *m = (MemIO *)opaque;
-				size_t left = m->size - m->pos;
-				if (left == 0) return AVERROR_EOF;
-				size_t n = std::min<size_t>(left, (size_t)bufSize);
-				std::memcpy(buf, m->data + m->pos, n);
-				m->pos += n;
-				return (int)n;
-			};
-			auto seekCb = [](void *opaque, int64_t offset, int whence) -> int64_t {
-				MemIO *m = (MemIO *)opaque;
-				if (whence == AVSEEK_SIZE) return (int64_t)m->size;
-				int64_t base = whence == SEEK_SET ? 0 : whence == SEEK_CUR ? (int64_t)m->pos : (int64_t)m->size;
-				int64_t np = base + offset;
-				if (np < 0 || np > (int64_t)m->size) return -1;
-				m->pos = (size_t)np;
-				return np;
-			};
-			uint8_t *ioBuf = (uint8_t *)av_malloc(64 * 1024);
-			AVIOContext *io = ioBuf ? avio_alloc_context(ioBuf, 64 * 1024, 0, &mem, readCb, nullptr, seekCb) : nullptr;
-			AVFormatContext *fmt = io ? avformat_alloc_context() : nullptr;
-			if (fmt) fmt->pb = io;
-			int openRes = fmt ? avformat_open_input(&fmt, nullptr, nullptr, nullptr) : -1;
-			if (openRes != 0) {
-				NOTICE_LOG(Log::System, "[HOME-VIDEO] avformat_open_input failed %d, Waves fallback", openRes);
-				if (io) { av_freep(&io->buffer); av_freep(&io); }
-				if (Alive(gen)) MarkFailed(); return;
-			}
-			AVCodecContext *codec = nullptr;
-			SwsContext *sws = nullptr;
-			AVFrame *frame = av_frame_alloc();
-			AVFrame *rgb = av_frame_alloc();
-			AVPacket *pkt = av_packet_alloc();
-			std::vector<uint8_t> rgbBuf;
-			int vstream = -1;
-			if (avformat_find_stream_info(fmt, nullptr) >= 0) {
-				vstream = av_find_best_stream(fmt, AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);
-			}
-			bool codecOwned = false;
-			if (vstream >= 0) {
-				// Bundled ffmpeg is the old API (run #94 RED: no
-				// codecpar/send/receive, same guards as MediaEngine).
-#if LIBAVFORMAT_VERSION_INT >= AV_VERSION_INT(57, 33, 100)
-				const AVCodec *dec = avcodec_find_decoder(fmt->streams[vstream]->codecpar->codec_id);
-				codec = dec ? avcodec_alloc_context3(dec) : nullptr;
-				codecOwned = codec != nullptr;
-				if (codec && (avcodec_parameters_to_context(codec, fmt->streams[vstream]->codecpar) < 0 ||
-						avcodec_open2(codec, dec, nullptr) < 0)) {
-					avcodec_free_context(&codec);
-				}
-#else
-				codec = fmt->streams[vstream]->codec;
-				AVCodec *dec = codec ? avcodec_find_decoder(codec->codec_id) : nullptr;
-				if (!dec || avcodec_open2(codec, dec, nullptr) < 0) {
-					codec = nullptr;  // owned by fmt, freed on close
-				}
-#endif
-			}
-			NOTICE_LOG(Log::System, "[HOME-VIDEO] decode setup vstream=%d codec=%d %dx%d",
-				vstream, codec ? 1 : 0, codec ? codec->width : 0, codec ? codec->height : 0);
-			if (codec && frame && rgb && pkt) {
-				double start = time_now_d();
-				double firstPts = -1;
-				auto processFrame = [&]() {
-					int w = frame->width, hgt = frame->height;
-					if (w <= 0 || hgt <= 0 || w > 1920 || hgt > 1080) return;
-					if (!sws) {
-						sws = sws_getContext(w, hgt, (AVPixelFormat)frame->format, w, hgt,
-							AV_PIX_FMT_RGBA, SWS_BILINEAR, nullptr, nullptr, nullptr);
-						rgbBuf.resize((size_t)w * hgt * 4);
-						av_image_fill_arrays(rgb->data, rgb->linesize, rgbBuf.data(), AV_PIX_FMT_RGBA, w, hgt, 1);
-					}
-					if (!sws) return;
-					sws_scale(sws, frame->data, frame->linesize, 0, hgt, rgb->data, rgb->linesize);
-					// Old swscale can leave alpha 0 for YUV sources,
-					// which would blend the video invisibly over
-					// Waves. Force opaque.
-					for (size_t i = 3; i < rgbBuf.size(); i += 4) rgbBuf[i] = 255;
-					anyFrame = true;
-					int64_t bestPts = av_frame_get_best_effort_timestamp(frame);
-					double pts = bestPts == AV_NOPTS_VALUE ? -1 :
-						bestPts * av_q2d(fmt->streams[vstream]->time_base);
-					if (pts >= 0) {
-						if (firstPts < 0) { firstPts = pts; start = time_now_d(); }
-						// Real PTS pacing: sleep the FULL wait (the
-						// old 50ms cap published frames early and
-						// the video ran sped up), in small chunks
-						// so a selection change cancels instantly.
-						double wait = start + (pts - firstPts) - time_now_d();
-						while (wait > 0.001 && Alive(gen)) {
-							std::this_thread::sleep_for(std::chrono::duration<double>(std::min(wait, 0.01)));
-							wait = start + (pts - firstPts) - time_now_d();
-						}
-					}
-					if (!Alive(gen)) return;
-					{
-						// Swap buffers instead of copying 522KB per
-						// frame; the old UI buffer becomes the next
-						// decode target (capacity retained).
-						std::lock_guard<std::mutex> lock(mutex);
-						this->frame.swap(rgbBuf);
-						frameW = w; frameH = hgt; frameSeq++;
-					}
-					if (rgbBuf.size() != (size_t)w * hgt * 4) {
-						rgbBuf.resize((size_t)w * hgt * 4);
-						av_image_fill_arrays(rgb->data, rgb->linesize, rgbBuf.data(), AV_PIX_FMT_RGBA, w, hgt, 1);
-					}
-				};
-				bool eof = false;
-				while (Alive(gen) && !eof) {
-					int rr = av_read_frame(fmt, pkt);
-					if (rr < 0) {
-						eof = true;
-#if LIBAVCODEC_VERSION_INT >= AV_VERSION_INT(57, 48, 101)
-						avcodec_send_packet(codec, nullptr);
-						while (avcodec_receive_frame(codec, frame) == 0) processFrame();
-#else
-						AVPacket empty;
-						av_init_packet(&empty);
-						empty.data = nullptr;
-						empty.size = 0;
-						int got = 0;
-						do {
-							got = 0;
-							avcodec_decode_video2(codec, frame, &got, &empty);
-							if (got) processFrame();
-						} while (got && Alive(gen));
-#endif
-						break;
-					}
-					if (pkt->stream_index != vstream) { av_packet_unref(pkt); continue; }
-#if LIBAVCODEC_VERSION_INT >= AV_VERSION_INT(57, 48, 101)
-					avcodec_send_packet(codec, pkt);
-					av_packet_unref(pkt);
-					while (avcodec_receive_frame(codec, frame) == 0) {
-						processFrame();
-						if (!Alive(gen)) break;
-					}
-#else
-					AVPacket tmp = *pkt;
-					while (tmp.size > 0 && Alive(gen)) {
-						int got = 0;
-						int consumed = avcodec_decode_video2(codec, frame, &got, &tmp);
-						if (consumed < 0) break;
-						if (got) processFrame();
-						if (consumed == 0) break;
-						tmp.data += consumed;
-						tmp.size -= consumed;
-					}
-					av_packet_unref(pkt);
-#endif
-				}
-			}
-			NOTICE_LOG(Log::System, "[HOME-VIDEO] decode anyFrame=%d", anyFrame ? 1 : 0);
-			if (sws) sws_freeContext(sws);
-			av_packet_free(&pkt);
-			av_frame_free(&rgb);
-			av_frame_free(&frame);
-			if (codec && codecOwned) avcodec_free_context(&codec);
-			avformat_close_input(&fmt);
-			if (io) { av_freep(&io->buffer); av_freep(&io); }
-			if (!anyFrame) { if (Alive(gen)) MarkFailed(); return; }
-			// Loop: replay from the top.
-		}
-	}
-	void MarkFailed() {
-		std::lock_guard<std::mutex> lock(mutex);
-		failed = true;
-	}
-};
-
-}  // namespace
-
-// Defined after HomeVideo so the delete sees the complete type.
 XmbView::~XmbView() {
-	if (homeVideo_) { delete (HomeVideo *)homeVideo_; homeVideo_ = nullptr; }
-	if (videoTex_) { ((Draw::Texture *)videoTex_)->Release(); videoTex_ = nullptr; }
 	// Mirror GameSettingsScreen's teardown: if settings pages were
 	// hosted here, apply the reporting choice and persist the config.
 	if (state_->settingsTouched) {
@@ -1969,96 +1561,41 @@ bool XmbView::IsPs5Home() const {
 		state_->category == (int)XmbCategory::Games;
 }
 
-// Intro-video background for the PS5 home: the selected game's
-// INTRO/MENU PMF plays muted fullscreen. A game with no video
-// falls back to its PIC1 image fullscreen in Terbaru only (user
-// order 2026-12-27, "gambar aja seperti dulu"); in Game it leaves
-// the stock Waves background. Frames arrive from the decoder
-// thread; this only uploads when a new frame landed.
+// Terbaru background: the selected game's PIC1 image fullscreen
+// (user order 2026-12-28: animated home background removed -
+// heavy, and when nothing showed it looked broken). Game keeps
+// the stock Waves background underneath; More and every other
+// category are untouched.
 void XmbView::DrawPic1Background(UIContext &dc, double now) {
 	(void)now;
-	if (!IsPs5Home()) {
-		if (homeVideo_) ((HomeVideo *)homeVideo_)->Request(Path());
+	if (state_->category != (int)XmbCategory::Recent) {
 		return;
 	}
-	int cat = state_->category;
-	int sel = state_->rowSel[cat];
-	Path desired;
-	if (sel >= 0 && sel < (int)rows_[cat].size() && rows_[cat][sel].kind == Row::Kind::Game) {
-		desired = rows_[cat][sel].gamePath;
+	int sel = state_->rowSel[(int)XmbCategory::Recent];
+	if (sel < 0 || sel >= (int)rows_[(int)XmbCategory::Recent].size() ||
+			rows_[(int)XmbCategory::Recent][sel].kind != Row::Kind::Game) {
+		return;
 	}
-	if (!homeVideo_) homeVideo_ = new HomeVideo();
-	HomeVideo *video = (HomeVideo *)homeVideo_;
-	if (video->Request(desired)) videoTexSeq_ = 0;  // drop previous game's frame at once
-	std::vector<uint8_t> frame;
-	int fw = 0, fh = 0;
-	uint64_t seq = 0;
-	bool videoFailed = false;
-	{
-		std::lock_guard<std::mutex> lock(video->mutex);
-		videoFailed = video->failed;
-		if (video->frameSeq != videoTexSeq_ && !video->frame.empty()) {
-			frame.swap(video->frame);  // no 522KB copy per UI frame
-			fw = video->frameW; fh = video->frameH; seq = video->frameSeq;
-		}
+	Path desired = rows_[(int)XmbCategory::Recent][sel].gamePath;
+	std::shared_ptr<GameInfo> ginfo = g_gameInfoCache->GetInfo(
+		dc.GetDrawContext(), desired, GameInfoFlags::PIC1);
+	if (!ginfo || !ginfo->Ready(GameInfoFlags::PIC1) || !ginfo->pic1.texture) {
+		return;
 	}
-	if (!frame.empty()) {
-		Draw::Texture *tex = (Draw::Texture *)videoTex_;
-		if (!tex || videoTexW_ != fw || videoTexH_ != fh) {
-			if (tex) tex->Release();
-			Draw::TextureDesc desc{};
-			desc.type = Draw::TextureType::LINEAR2D;
-			desc.format = Draw::DataFormat::R8G8B8A8_UNORM;
-			desc.width = fw; desc.height = fh; desc.depth = 1;
-			desc.mipLevels = 1; desc.generateMips = false;
-			desc.swizzle = Draw::TextureSwizzle::DEFAULT;
-			desc.tag = "HomeIntroVideo";
-			tex = dc.GetDrawContext()->CreateTexture(desc);
-			videoTex_ = tex; videoTexW_ = fw; videoTexH_ = fh;
-		}
-		if (tex) {
-			const uint8_t *data = frame.data();
-			dc.GetDrawContext()->UpdateTextureLevels(tex, &data, nullptr, 1);
-			videoTexSeq_ = seq;
-		}
-	}
-	Draw::Texture *tex = (Draw::Texture *)videoTex_;
-	if (!tex || videoTexSeq_ == 0) {
-		// No video for this game (worker gave up): Terbaru falls
-		// back to the PIC1 image fullscreen like before; Game
-		// keeps the Waves default underneath.
-		if (cat == (int)XmbCategory::Recent && videoFailed && !desired.ToString().empty()) {
-			std::shared_ptr<GameInfo> ginfo = g_gameInfoCache->GetInfo(
-				dc.GetDrawContext(), desired, GameInfoFlags::PIC1);
-			if (ginfo && ginfo->Ready(GameInfoFlags::PIC1) && ginfo->pic1.texture) {
-				Draw::Texture *pic = ginfo->pic1.texture;
-				float tw = (float)pic->Width(), th = (float)pic->Height();
-				if (tw > 0 && th > 0) {
-					const Bounds screen = dc.GetBounds();
-					float aspect = tw / th;
-					float w = screen.w, h = screen.h;
-					if (aspect > screen.AspectRatio()) w = screen.h * aspect;
-					else h = screen.w / aspect;
-					Bounds b = Bounds::FromCenterWH(screen.centerX(), screen.centerY(), w, h);
-					dc.Draw()->Flush();
-					dc.GetDrawContext()->BindTexture(0, pic);
-					dc.Draw()->DrawTexRect(b, 0.0f, 0.0f, 1.0f, 1.0f, 0xFFD8D8D8);
-					dc.Draw()->Flush();
-					dc.RebindTexture();
-				}
-			}
-		}
+	Draw::Texture *pic = ginfo->pic1.texture;
+	float tw = (float)pic->Width(), th = (float)pic->Height();
+	if (tw <= 0 || th <= 0) {
 		return;
 	}
 	// Fullscreen cover-crop, edge to edge, slight dim for legibility.
 	const Bounds screen = dc.GetBounds();
-	float aspect = (float)videoTexW_ / (float)std::max(1, videoTexH_);
+	float aspect = tw / th;
 	float w = screen.w, h = screen.h;
 	if (aspect > screen.AspectRatio()) w = screen.h * aspect;
 	else h = screen.w / aspect;
 	Bounds b = Bounds::FromCenterWH(screen.centerX(), screen.centerY(), w, h);
 	dc.Draw()->Flush();
-	dc.GetDrawContext()->BindTexture(0, tex);
+	dc.GetDrawContext()->BindTexture(0, pic);
 	dc.Draw()->DrawTexRect(b, 0.0f, 0.0f, 1.0f, 1.0f, 0xFFD8D8D8);
 	dc.Draw()->Flush();
 	dc.RebindTexture();
@@ -2237,7 +1774,7 @@ void XmbView::DrawPs5Home(UIContext &dc, double now) {
 		}
 		// Unselected covers fade a little toward black; the cover at
 		// the selector point (dist 0) stays fully bright. Black
-		// overlay, not alpha, so the video/Waves behind cannot wash
+		// overlay, not alpha, so the background behind cannot wash
 		// the cover out. Fades smoothly as covers slide through.
 		if (dist > 0.0f) {
 			dc.Draw()->DrawRoundRect(cover, 10.0f, ScaleAlpha(0xFF000000, 0.43f * dist), RoundRectStyle::Filled);
