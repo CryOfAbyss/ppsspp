@@ -1677,7 +1677,7 @@ void EmuScreen::PreloadSpecialOverlayTextures() {
 		PreloadJEOverlayTextures(draw);
 	} else if (gameId == "ULUS10311") {
 		PreloadSROverlayTextures(draw);
-	 else if (IsGTASAGame()) {
+	} else if (IsGTASAGame()) {
 		PreloadGTAOverlayTextures(draw);
 	}
 }
