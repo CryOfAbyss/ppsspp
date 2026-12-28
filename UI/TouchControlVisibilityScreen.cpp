@@ -27,6 +27,7 @@
 
 #include "UI/TouchControlVisibilityScreen.h"
 #include "UI/CustomButtonMappingScreen.h"
+#include "UI/GamepadEmu.h"  // IsTheWarriorsGame()
 
 static const int leftColumnWidth = 140;
 
@@ -114,6 +115,19 @@ void TouchControlVisibilityScreen::CreateDialogViews(UI::ViewGroup *parent) {
 	// dual layout and in every special overlay (RACE/MENU) alike.
 	// The layout editor still shows it so it can be moved/resized.
 	toggles_.push_back({ "UI", &g_Config.touchLayoutSwitchKey.show, ImageID::invalid(), nullptr });
+	// PPSSPP Classic fork: The Warriors Layout 2 combos each get a
+	// visibility toggle (Layout 2 of that game only); a hidden
+	// combo is not created in-game and not shown in the opacity
+	// example, and this screen brings it back.
+	if (layoutSlot_ == 2 && IsTheWarriorsGame()) {
+		toggles_.push_back({ "Warriors Dive L+Square", &touch.touchWarriorsDive.show, ImageID::invalid(), nullptr });
+		toggles_.push_back({ "Warriors Strong Square+Cross", &touch.touchWarriorsStrong.show, ImageID::invalid(), nullptr });
+		toggles_.push_back({ "Warriors Hold Circle", &touch.touchWarriorsHoldCircle.show, ImageID::invalid(), nullptr });
+		toggles_.push_back({ "Warriors Rage L+R", &touch.touchWarriorsRage.show, ImageID::invalid(), nullptr });
+		toggles_.push_back({ "Warriors Shoulder L+Cross", &touch.touchWarriorsShoulder.show, ImageID::invalid(), nullptr });
+		toggles_.push_back({ "Warriors Spray Triangle+Circle", &touch.touchWarriorsSpray.show, ImageID::invalid(), nullptr });
+		toggles_.push_back({ "Warriors Grapple Cross+Circle", &touch.touchWarriorsGrapple.show, ImageID::invalid(), nullptr });
+	}
 
 	for (int i = 0; i < TouchControlConfig::CUSTOM_BUTTON_COUNT; i++) {
 		char temp[256];
@@ -182,6 +196,9 @@ void TouchControlVisibilityScreen::CreateDialogViews(UI::ViewGroup *parent) {
 	addGroup(mc->T("Shoulder & System"), {"L", "R", "Start", "Select", "Home", "Pause", "UI"});
 	addGroup(mc->T("D-Pad"), {"Dpad", "Dpad Up", "Dpad Down", "Dpad Left", "Dpad Right"});
 	addGroup(mc->T("Analog & More"), {"Analog Stick", "Right Analog Stick", "Fast-forward", "Custom 1", "Custom 2", "Custom 3"});
+	if (layoutSlot_ == 2 && IsTheWarriorsGame()) {
+		addGroup("The Warriors Combo", {"Warriors Dive L+Square", "Warriors Strong Square+Cross", "Warriors Hold Circle", "Warriors Rage L+R", "Warriors Shoulder L+Cross", "Warriors Spray Triangle+Circle", "Warriors Grapple Cross+Circle"});
+	}
 }
 
 void TouchControlVisibilityScreen::onFinish(DialogResult result) {

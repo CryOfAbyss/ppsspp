@@ -35,7 +35,13 @@ class ControlMapper;
 
 // PPSSPP Classic fork: per-game Layout 2 specials. Layout 1 is always
 // the untouched stock default; only Layout 2 gets these.
-enum class SpecialLayout2 { None, FFType0, GodOfWar, MCLA, Juiced2, JuicedEliminator, SegaRally, GranTurismo };
+enum class SpecialLayout2 { None, FFType0, GodOfWar, MCLA, Juiced2, JuicedEliminator, SegaRally, GranTurismo, TheWarriors };
+
+// PPSSPP Classic fork: The Warriors (USA ULUS10213, EU ULES00483, as
+// reported by paramSFO's DISC_ID, which has no dash). Layout 2 is
+// the stock pad exactly as-is plus 7 combo buttons (see
+// GamepadEmu.cpp); Layout 1 stays the untouched stock default.
+bool IsTheWarriorsGame();
 
 class GamepadEmuView : public UI::AnchorLayout {
 public:
@@ -165,6 +171,15 @@ public:
 	bool IsDownVisually() const override;
 	// PPSSPP Classic fork: drives the staged combo delivery below.
 	void Update() override;
+	// PPSSPP Classic fork: the modifier bit that goes down first in a
+	// staged combo (The Warriors Square+Cross / Cross+Circle, where
+	// the lowest set bit is not the modifier). 0 = default rule
+	// (L when present, else the lowest set bit) - GoW/FF unchanged.
+	void SetComboFirstBit(int bit) { comboFirstBit_ = bit; }
+	// PPSSPP Classic fork: hold button (The Warriors Circle-tahan):
+	// one tap holds the single bit for at least this many frames,
+	// then releases it by itself. 0 = normal button.
+	void SetHoldFrames(int frames) { holdFrames_ = frames; }
 
 private:
 	int pspButtonBit_;
@@ -178,6 +193,8 @@ private:
 	int comboStage_ = 0;
 	int comboFrames_ = 0;
 	bool comboReleased_ = false;
+	int comboFirstBit_ = 0;
+	int holdFrames_ = 0;
 };
 
 class PSPDpad : public GamepadComponent {

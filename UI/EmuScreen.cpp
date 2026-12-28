@@ -526,6 +526,7 @@ void EmuScreen::bootComplete() {
 		stockLayoutCreatedPreBoot_ = false;
 
 		const char *touchUi = IsGodOfWarGame() ? "Dual Layout: GoW Layout 2 khusus"
+			: IsTheWarriorsGame() ? "Dual Layout: The Warriors Layout 2 khusus"
 			: IsFFType0Game() ? "Dual Layout: FF Type-0 Layout 2 combo L+R"
 			: IsSegaRallyGame() ? "Dual Layout: SEGA Rally Revo Layout 2 khusus"
 			: IsJuicedEliminatorGame() ? "Dual Layout: Juiced Eliminator Layout 2 khusus"
@@ -1494,6 +1495,13 @@ std::string EmuScreen::TouchControlsSignature() {
 			&config.touchLKey, &config.touchRKey,
 			&config.touchAnalogStick, &config.touchRightAnalogStick,
 			&config.touchPauseKey,
+			// The Warriors Layout 2 combos: position/scale/show are
+			// baked into the pad, so an editor/visibility change must
+			// recreate it on return from pause.
+			&config.touchWarriorsDive, &config.touchWarriorsStrong,
+			&config.touchWarriorsHoldCircle, &config.touchWarriorsRage,
+			&config.touchWarriorsShoulder, &config.touchWarriorsSpray,
+			&config.touchWarriorsGrapple,
 		};
 		for (const ConfigTouchPos *pos : positions) {
 			addPos(*pos);
@@ -1667,6 +1675,11 @@ void EmuScreen::PreloadSpecialOverlayTextures() {
 				"gow2_ui/GRAB.png", "gow2_ui/JUMP.png", "gow2_ui/HYPERION.png", "gow2_ui/CYCLONE.png", "gow2_ui/TARTARUS.png"}) {
 			PreloadCachedTouchArtTexture(draw, path);
 		}
+	} else if (gameId == "ULUS10213" || gameId == "ULES00483") {
+		for (const char *path : {"warriors_ui/DIVE.png", "warriors_ui/STRONG.png", "warriors_ui/HOLD_CIRCLE.png",
+				"warriors_ui/RAGE.png", "warriors_ui/SHOULDER.png", "warriors_ui/SPRAY.png", "warriors_ui/GRAPPLE.png"}) {
+			PreloadCachedTouchArtTexture(draw, path);
+		}
 	} else if (gameId == "NPJH50443" || gameId == "NPJH50444" || gameId == "ULJM05900" || gameId == "ULJM05901") {
 		PreloadCachedTouchArtTexture(draw, "ff_ui/COMBO_LR.png");
 	} else if (gameId == "ULUS10383" || gameId == "ULES01144" || gameId == "ULJS00180") {
@@ -1721,12 +1734,13 @@ void EmuScreen::CreateViews() {
 		PreloadSpecialOverlayTextures();
 		touchUiKind = "deferred (boot pending, no controls yet)";
 		root_ = new AnchorLayout(new LayoutParams(FILL_PARENT, FILL_PARENT));
-	} else if (IsGodOfWarGame() || IsFFType0Game() || IsMCLARemixGame() || IsJuiced2Game() || IsJuicedEliminatorGame() || IsSegaRallyGame() || IsGranTurismoGame()) {
+	} else if (IsGodOfWarGame() || IsFFType0Game() || IsMCLARemixGame() || IsJuiced2Game() || IsJuicedEliminatorGame() || IsSegaRallyGame() || IsGranTurismoGame() || IsTheWarriorsGame()) {
 		// PPSSPP Classic fork: Layout 1 = stock default untouched,
 		// Layout 2 = per-game special (GoW icons + combos, FF Type-0
 		// combo L+R, MCLA/Juiced 2/Juiced Eliminator own overlay).
 		// UI button flips. Pause menu stays original for all.
 		const SpecialLayout2 special = IsGodOfWarGame() ? SpecialLayout2::GodOfWar
+			: IsTheWarriorsGame() ? SpecialLayout2::TheWarriors
 			: IsFFType0Game() ? SpecialLayout2::FFType0
 			: IsMCLARemixGame() ? SpecialLayout2::MCLA
 			: IsJuiced2Game() ? SpecialLayout2::Juiced2
@@ -1734,6 +1748,7 @@ void EmuScreen::CreateViews() {
 			: IsGranTurismoGame() ? SpecialLayout2::GranTurismo
 			: SpecialLayout2::JuicedEliminator;
 		touchUiKind = special == SpecialLayout2::GodOfWar ? "Dual Layout: GoW Layout 2 khusus"
+			: special == SpecialLayout2::TheWarriors ? "Dual Layout: The Warriors Layout 2 khusus"
 			: special == SpecialLayout2::FFType0 ? "Dual Layout: FF Type-0 Layout 2 combo L+R"
 			: special == SpecialLayout2::MCLA ? "Dual Layout: MCLA Layout 2 khusus"
 			: special == SpecialLayout2::Juiced2 ? "Dual Layout: Juiced 2 Layout 2 khusus"

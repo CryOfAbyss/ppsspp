@@ -173,7 +173,7 @@ android {
 		// com.cryofabyssteam.ppsspp in the same release - version codes
 		// only ever compete within a single package name.
 		versionName = "1.2"
-		versionCode = 113
+		versionCode = 114
 	}
 	buildTypes {
 		getByName("debug") {
@@ -683,6 +683,35 @@ tasks.register("unpackFontUiAssets") {
 }
 
 
+// PPSSPP Classic fork: The Warriors Layout 2 combo icon art
+// (warriors_ui/pack.b64) - unpacked into assets/warriors_ui.
+tasks.register("unpackWarriorsUiAssets") {
+	doLast {
+		val repoRoot = projectDir.parentFile
+		val packFile = File(repoRoot, "warriors_ui/pack.b64")
+		if (!packFile.exists()) {
+			throw GradleException("unpackWarriorsUiAssets: pack not found at ${packFile.absolutePath}")
+		}
+		val zipBytes = Base64.getMimeDecoder().decode(packFile.readText())
+		val destDir = File(repoRoot, "assets")
+		var count = 0
+		ZipInputStream(zipBytes.inputStream()).use { zip ->
+			var entry = zip.nextEntry
+			while (entry != null) {
+				if (!entry.isDirectory) {
+					val outFile = File(destDir, entry.name)
+					outFile.parentFile.mkdirs()
+					outFile.outputStream().use { out -> zip.copyTo(out) }
+					count++
+				}
+				zip.closeEntry()
+				entry = zip.nextEntry
+			}
+		}
+		println("unpackWarriorsUiAssets: unpacked $count files into ${destDir.absolutePath}")
+	}
+}
+
 // PPSSPP Classic fork: FF Type-0 + GoW Layout 2 icon art
 // (layout2_ui/pack.b64) - unpacked into assets/ff_ui + assets/gow2_ui.
 tasks.register("unpackLayout2UiAssets") {
@@ -773,7 +802,7 @@ tasks.register("unpackAppIconAssets") {
 	}
 }
 
-tasks.named("preBuild") { dependsOn("unpackMclaUiAssets", "unpackJu2UiAssets", "unpackJeUiAssets", "unpackSrUiAssets", "unpackGtUiAssets", "unpackGowUiAssets", "unpackSupportUiAssets", "unpackDualUiAssets", "unpackOrigUiAssets", "unpackFontUiAssets", "unpackLayout2UiAssets", "unpackCheatDbAssets", "unpackAppIconAssets") }
+tasks.named("preBuild") { dependsOn("unpackMclaUiAssets", "unpackJu2UiAssets", "unpackJeUiAssets", "unpackSrUiAssets", "unpackGtUiAssets", "unpackGowUiAssets", "unpackSupportUiAssets", "unpackDualUiAssets", "unpackOrigUiAssets", "unpackFontUiAssets", "unpackLayout2UiAssets", "unpackWarriorsUiAssets", "unpackCheatDbAssets", "unpackAppIconAssets") }
 
 // PPSSPP Classic fork: name the built APK file after the rebuild,
 // so downloads are recognizable (the workflow packages *.apk by

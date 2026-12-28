@@ -1345,6 +1345,22 @@ void TouchControlConfig::ResetLayout() {
 	reset(&touchGoWHyperion);
 	reset(&touchGoWCyclone);
 	reset(&touchGoWTartarus);
+	// PPSSPP Classic fork: The Warriors combos back to their default
+	// spots, shown again (reset restores the whole Layout 2 pad).
+	reset(&touchWarriorsDive);
+	reset(&touchWarriorsStrong);
+	reset(&touchWarriorsHoldCircle);
+	reset(&touchWarriorsRage);
+	reset(&touchWarriorsShoulder);
+	reset(&touchWarriorsSpray);
+	reset(&touchWarriorsGrapple);
+	touchWarriorsDive.show = true;
+	touchWarriorsStrong.show = true;
+	touchWarriorsHoldCircle.show = true;
+	touchWarriorsRage.show = true;
+	touchWarriorsShoulder.show = true;
+	touchWarriorsSpray.show = true;
+	touchWarriorsGrapple.show = true;
 	reset(&touchStartKey);
 	reset(&touchSelectKey);
 	reset(&touchHomeKey);
@@ -1446,6 +1462,16 @@ static constexpr ConfigSetting touchControlSettings[] = {
 	ConfigSetting("GoWHyperionX", "GoWHyperionY", "GoWHyperionScale", nullptr, SETTING(g_Config.touchControlsLandscape, touchGoWHyperion), defaultTouchPosShow, CfgFlag::PER_GAME),
 	ConfigSetting("GoWCycloneX", "GoWCycloneY", "GoWCycloneScale", nullptr, SETTING(g_Config.touchControlsLandscape, touchGoWCyclone), defaultTouchPosShow, CfgFlag::PER_GAME),
 	ConfigSetting("GoWTartarusX", "GoWTartarusY", "GoWTartarusScale", nullptr, SETTING(g_Config.touchControlsLandscape, touchGoWTartarus), defaultTouchPosShow, CfgFlag::PER_GAME),
+	// PPSSPP Classic fork: The Warriors Layout 2 combos. Unlike the
+	// GoW/FF combos these carry a show key, so each combo can be
+	// hidden/shown from the visibility screen (default shown).
+	ConfigSetting("WarriorsDiveX", "WarriorsDiveY", "WarriorsDiveScale", "ShowWarriorsDive", SETTING(g_Config.touchControlsLandscape, touchWarriorsDive), defaultTouchPosShow, CfgFlag::PER_GAME),
+	ConfigSetting("WarriorsStrongX", "WarriorsStrongY", "WarriorsStrongScale", "ShowWarriorsStrong", SETTING(g_Config.touchControlsLandscape, touchWarriorsStrong), defaultTouchPosShow, CfgFlag::PER_GAME),
+	ConfigSetting("WarriorsHoldCircleX", "WarriorsHoldCircleY", "WarriorsHoldCircleScale", "ShowWarriorsHoldCircle", SETTING(g_Config.touchControlsLandscape, touchWarriorsHoldCircle), defaultTouchPosShow, CfgFlag::PER_GAME),
+	ConfigSetting("WarriorsRageX", "WarriorsRageY", "WarriorsRageScale", "ShowWarriorsRage", SETTING(g_Config.touchControlsLandscape, touchWarriorsRage), defaultTouchPosShow, CfgFlag::PER_GAME),
+	ConfigSetting("WarriorsShoulderX", "WarriorsShoulderY", "WarriorsShoulderScale", "ShowWarriorsShoulder", SETTING(g_Config.touchControlsLandscape, touchWarriorsShoulder), defaultTouchPosShow, CfgFlag::PER_GAME),
+	ConfigSetting("WarriorsSprayX", "WarriorsSprayY", "WarriorsSprayScale", "ShowWarriorsSpray", SETTING(g_Config.touchControlsLandscape, touchWarriorsSpray), defaultTouchPosShow, CfgFlag::PER_GAME),
+	ConfigSetting("WarriorsGrappleX", "WarriorsGrappleY", "WarriorsGrappleScale", "ShowWarriorsGrapple", SETTING(g_Config.touchControlsLandscape, touchWarriorsGrapple), defaultTouchPosShow, CfgFlag::PER_GAME),
 	ConfigSetting("StartKeyX", "StartKeyY", "StartKeyScale", "ShowTouchStart", SETTING(g_Config.touchControlsLandscape, touchStartKey), defaultTouchPosShow, CfgFlag::PER_GAME),
 	ConfigSetting("SelectKeyX", "SelectKeyY", "SelectKeyScale", "ShowTouchSelect", SETTING(g_Config.touchControlsLandscape, touchSelectKey), defaultTouchPosShow, CfgFlag::PER_GAME),
 	ConfigSetting("HomeKeyX", "HomeKeyY", "HomeKeyScale", "ShowTouchHome", SETTING(g_Config.touchControlsLandscape, touchHomeKey), defaultTouchPosHide, CfgFlag::PER_GAME),

@@ -547,7 +547,7 @@ private:
 	// else the combo's built-in default spot - same seeding/
 	// write-back rule as the individual buttons above, so merely
 	// opening the editor stores nothing.
-	ConfigTouchPos comboScratch_[5];
+	ConfigTouchPos comboScratch_[7];
 
 	// Touch down state for dragging
 	float startObjectX_ = -1.0f;
@@ -762,6 +762,15 @@ void ControlLayoutView::Draw(UIContext& dc) {
 		PreloadSROverlayTextures(dc.GetDrawContext());
 	} else if (racingKind_ == 5) {
 		PreloadGTOverlayTextures(dc.GetDrawContext());
+	} else if (IsTheWarriorsGame()) {
+		static const char *warriorsArt[] = {
+			"warriors_ui/DIVE.png", "warriors_ui/STRONG.png", "warriors_ui/HOLD_CIRCLE.png",
+			"warriors_ui/RAGE.png", "warriors_ui/SHOULDER.png", "warriors_ui/SPRAY.png",
+			"warriors_ui/GRAPPLE.png",
+		};
+		for (const char *path : warriorsArt) {
+			PreloadCachedTouchArtTexture(dc.GetDrawContext(), path);
+		}
 	} else if (IsFFType0GameForEditor()) {
 		PreloadCachedTouchArtTexture(dc.GetDrawContext(), "ff_ui/COMBO_LR.png");
 	} else if (IsGodOfWarGame()) {
@@ -821,6 +830,10 @@ void ControlLayoutView::CreateViews() {
 	// Layout 1 (and every other game) previews exactly as before.
 	const bool gowLayout2 = layoutSlot_ == 2 && IsGodOfWarGame();
 	const bool ffLayout2 = layoutSlot_ == 2 && IsFFType0GameForEditor();
+	// The Warriors Layout 2 is the stock pad plus its 7 combos, so
+	// the editor preview is the stock preview (original art/places)
+	// with the combos as draggable/resizable controls.
+	const bool warriorsLayout2 = layoutSlot_ == 2 && IsTheWarriorsGame();
 
 	// PPSSPP Classic fork: Layout 2 of the racing games IS the
 	// per-game special overlay (MCLA / Juiced 2 / Juiced
@@ -1024,7 +1037,7 @@ void ControlLayoutView::CreateViews() {
 	// FF Type-0 combo = L+R; GoW Evade = L+R, Hyperion = L+Circle,
 	// Cyclone = L+Square, Tartarus = L+Triangle. Default spots/scales match
 	// GamepadEmuView exactly; a stored position (x != -1) wins.
-	if (ffLayout2 || gowLayout2) {
+	if (ffLayout2 || gowLayout2 || warriorsLayout2) {
 		struct ComboDef {
 			ConfigTouchPos &pos;
 			const char *key;
@@ -1039,6 +1052,20 @@ void ControlLayoutView::CreateViews() {
 			{ touch.touchGoWHyperion, "GoW Hyperion L+Circle combo", "gow2_ui/HYPERION.png", 0.395f, 0.68f, 1 },
 			{ touch.touchGoWCyclone, "GoW Cyclone L+Square combo", "gow2_ui/CYCLONE.png", 0.50f, 0.68f, 2 },
 			{ touch.touchGoWTartarus, "GoW Tartarus L+Triangle combo", "gow2_ui/TARTARUS.png", 0.605f, 0.68f, 3 },
+		};
+		// The Warriors combos, same default grid as GamepadEmuView
+		// (preview centres 1110/1270/1430 x 335/505/675 on
+		// 2048x907). A hidden combo still shows here so it can be
+		// moved/resized and brought back from the visibility
+		// screen; SavePosition never touches its show flag.
+		const ComboDef warriorsCombos[7] = {
+			{ touch.touchWarriorsDive, "Warriors Dive L+Square combo", "warriors_ui/DIVE.png", 0.5420f, 0.3694f, 0 },
+			{ touch.touchWarriorsStrong, "Warriors Strong Square+Cross combo", "warriors_ui/STRONG.png", 0.6201f, 0.3694f, 1 },
+			{ touch.touchWarriorsHoldCircle, "Warriors Hold Circle combo", "warriors_ui/HOLD_CIRCLE.png", 0.6982f, 0.3694f, 2 },
+			{ touch.touchWarriorsRage, "Warriors Rage L+R combo", "warriors_ui/RAGE.png", 0.5420f, 0.5568f, 3 },
+			{ touch.touchWarriorsShoulder, "Warriors Shoulder L+Cross combo", "warriors_ui/SHOULDER.png", 0.6201f, 0.5568f, 4 },
+			{ touch.touchWarriorsSpray, "Warriors Spray Triangle+Circle combo", "warriors_ui/SPRAY.png", 0.6982f, 0.5568f, 5 },
+			{ touch.touchWarriorsGrapple, "Warriors Grapple Cross+Circle combo", "warriors_ui/GRAPPLE.png", 0.6201f, 0.7442f, 6 },
 		};
 		auto addComboControl = [&](const ComboDef &def) {
 			ConfigTouchPos &scratch = comboScratch_[def.scratchIndex];
@@ -1056,6 +1083,10 @@ void ControlLayoutView::CreateViews() {
 		};
 		if (ffLayout2) {
 			addComboControl(ffCombo);
+		} else if (warriorsLayout2) {
+			for (const ComboDef &def : warriorsCombos) {
+				addComboControl(def);
+			}
 		} else {
 			for (const ComboDef &def : gowCombos) {
 				addComboControl(def);

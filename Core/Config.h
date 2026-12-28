@@ -153,6 +153,18 @@ struct TouchControlConfig : public ConfigBlock {
 	ConfigTouchPos touchGoWHyperion;
 	ConfigTouchPos touchGoWCyclone;
 	ConfigTouchPos touchGoWTartarus;
+	// PPSSPP Classic fork: The Warriors Layout 2 combo buttons (stock
+	// pad + 7 combos, see GamepadEmu.cpp). Same sentinel rule, plus a
+	// persisted show flag per combo (visibility screen / editor), so
+	// a combo can be hidden and brought back. Only ever read for
+	// The Warriors' Layout 2.
+	ConfigTouchPos touchWarriorsDive;
+	ConfigTouchPos touchWarriorsStrong;
+	ConfigTouchPos touchWarriorsHoldCircle;
+	ConfigTouchPos touchWarriorsRage;
+	ConfigTouchPos touchWarriorsShoulder;
+	ConfigTouchPos touchWarriorsSpray;
+	ConfigTouchPos touchWarriorsGrapple;
 
 	ConfigTouchPos touchStartKey;
 	ConfigTouchPos touchSelectKey;

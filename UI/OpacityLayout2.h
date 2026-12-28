@@ -22,7 +22,7 @@
 
 // PPSSPP Classic fork: per-button opacity for the Layout 2 khusus
 // pads only (MCLA, Juiced 2, Juiced Eliminator, God of War,
-// FF Type-0, SEGA Rally Revo, Gran Turismo), gear and the "UI"
+// FF Type-0, SEGA Rally Revo, Gran Turismo, The Warriors), gear and the "UI"
 // switch button included. Layout 1 is never touched: buttons only
 // carry an opacity key when they belong to a Layout 2 pad (see
 // GamepadEmu.cpp), and the racing overlays only exist as Layout 2.

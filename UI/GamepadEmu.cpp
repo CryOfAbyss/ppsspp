@@ -37,6 +37,7 @@
 #include "Core/System.h"
 #include "Core/HLE/sceCtrl.h"
 #include "Core/ControlMapper.h"
+#include "Core/ELF/ParamSFO.h"  // IsTheWarriorsGame() DISC_ID check
 #include "UI/GamepadEmu.h"
 #include "UI/MCLAOverlay.h"
 #include "UI/JU2Overlay.h"
@@ -45,6 +46,13 @@
 #include "UI/GTOverlay.h"  // SEGA Rally Revo Layout 2 khusus
 
 const float TOUCH_SCALE_FACTOR = 1.5f;
+
+// PPSSPP Classic fork: The Warriors detection (see GamepadEmu.h).
+bool IsTheWarriorsGame() {
+	if (!g_paramSFO.IsValid()) return false;
+	const std::string id = g_paramSFO.GetValueString("DISC_ID");
+	return id == "ULUS10213" || id == "ULES00483";
+}
 
 static uint32_t usedPointerMask = 0;
 static uint32_t analogPointerMask = 0;
@@ -412,9 +420,15 @@ static constexpr int COMBO_LEAD_IN_FRAMES = 3;
 static constexpr int COMBO_MIN_HOLD_FRAMES = 5;
 static constexpr int COMBO_RELEASE_FRAMES = 3;
 
-static uint32_t ComboFirstBit(uint32_t bits) {
-	// L is the modifier in every Layout 2 combo; fall back to the
-	// lowest set bit for any future combo without L.
+static uint32_t ComboFirstBit(uint32_t bits, uint32_t explicitFirst = 0) {
+	// The Warriors combos name their modifier explicitly (Square in
+	// Square+Cross, Cross in Cross+Circle): the lowest set bit is
+	// the wrong button there. Every other combo keeps the old rule:
+	// L is the modifier in every GoW/FF Layout 2 combo; fall back to
+	// the lowest set bit for any combo without L.
+	if (explicitFirst != 0 && (bits & explicitFirst) == explicitFirst) {
+		return explicitFirst;
+	}
 	if (bits & CTRL_LTRIGGER) {
 		return CTRL_LTRIGGER;
 	}
@@ -426,7 +440,12 @@ bool PSPButton::Touch(const TouchInput &input) {
 	bool retval = MultiTouchButton::Touch(input);
 	bool down = pointerDownMask_ != 0;
 	const bool combo = IsComboButton(pspButtonBit_);
-	if (combo && (input.flags & TouchInputFlags::RELEASE_ALL)) {
+	// PPSSPP Classic fork: hold button (The Warriors Circle-tahan):
+	// a single bit that stays down for a minimum span after one tap
+	// (Update releases it), sequenced like a combo so only this
+	// button animates and the stock Circle button stays still.
+	const bool hold = holdFrames_ > 0 && !combo;
+	if ((combo || hold) && (input.flags & TouchInputFlags::RELEASE_ALL)) {
 		// Layout switch / focus loss: never leave a staged combo
 		// half-held (Update may not run while this pad is hidden).
 		if (comboStage_ != 0) {
@@ -442,16 +461,26 @@ bool PSPButton::Touch(const TouchInput &input) {
 		if (g_Config.bHapticFeedback) {
 			System_Vibrate(HAPTIC_VIRTUAL_KEY);
 		}
-		if (combo) {
+		if (hold) {
 			if (comboStage_ == 0) {
 				AdjustComboVisualSuppress(pspButtonBit_, 1);
-				__CtrlUpdateButtons(ComboFirstBit(pspButtonBit_), 0);
+				__CtrlUpdateButtons(pspButtonBit_, 0);
+			}
+			// (Re-)press starts a fresh minimum hold.
+			comboStage_ = 2;
+			comboFrames_ = 0;
+			comboReleased_ = false;
+		} else if (combo) {
+			const uint32_t firstBit = ComboFirstBit(pspButtonBit_, comboFirstBit_);
+			if (comboStage_ == 0) {
+				AdjustComboVisualSuppress(pspButtonBit_, 1);
+				__CtrlUpdateButtons(firstBit, 0);
 				comboStage_ = 1;
 				comboFrames_ = 0;
 			} else if (comboStage_ == 3) {
-				// Re-pressed during the release stagger: L is still
-				// down, so the second button lands right away.
-				__CtrlUpdateButtons(pspButtonBit_ & ~ComboFirstBit(pspButtonBit_), 0);
+				// Re-pressed during the release stagger: the modifier
+				// is still down, so the second button lands right away.
+				__CtrlUpdateButtons(pspButtonBit_ & ~firstBit, 0);
 				comboStage_ = 2;
 				comboFrames_ = COMBO_MIN_HOLD_FRAMES;
 			}
@@ -460,9 +489,10 @@ bool PSPButton::Touch(const TouchInput &input) {
 			__CtrlUpdateButtons(pspButtonBit_, 0);
 		}
 	} else if (lastDown && !down) {
-		if (combo) {
+		if (combo || hold) {
 			// Update() finishes the sequence (second button up
-			// first, then L) once the minimum hold has elapsed.
+			// first, then the modifier; the hold button up once its
+			// minimum hold has elapsed).
 			comboReleased_ = true;
 		} else {
 			__CtrlUpdateButtons(0, pspButtonBit_);
@@ -473,22 +503,34 @@ bool PSPButton::Touch(const TouchInput &input) {
 
 void PSPButton::Update() {
 	MultiTouchButton::Update();
+	const uint32_t firstBit = ComboFirstBit(pspButtonBit_, comboFirstBit_);
 	if (comboStage_ == 1) {
 		if (++comboFrames_ >= COMBO_LEAD_IN_FRAMES) {
-			__CtrlUpdateButtons(pspButtonBit_ & ~ComboFirstBit(pspButtonBit_), 0);
+			__CtrlUpdateButtons(pspButtonBit_ & ~firstBit, 0);
 			comboStage_ = 2;
 			comboFrames_ = 0;
 		}
 	} else if (comboStage_ == 2) {
 		comboFrames_++;
-		if (comboReleased_ && comboFrames_ >= COMBO_MIN_HOLD_FRAMES) {
-			__CtrlUpdateButtons(0, pspButtonBit_ & ~ComboFirstBit(pspButtonBit_));
+		if (holdFrames_ > 0 && !IsComboButton(pspButtonBit_)) {
+			// Hold button: up by itself once the minimum hold has
+			// elapsed and the finger is off (holding the finger down
+			// longer keeps it down, like a real held button).
+			if (comboReleased_ && comboFrames_ >= holdFrames_) {
+				__CtrlUpdateButtons(0, pspButtonBit_);
+				AdjustComboVisualSuppress(pspButtonBit_, -1);
+				comboStage_ = 0;
+				comboFrames_ = 0;
+				comboReleased_ = false;
+			}
+		} else if (comboReleased_ && comboFrames_ >= COMBO_MIN_HOLD_FRAMES) {
+			__CtrlUpdateButtons(0, pspButtonBit_ & ~firstBit);
 			comboStage_ = 3;
 			comboFrames_ = 0;
 		}
 	} else if (comboStage_ == 3) {
 		if (++comboFrames_ >= COMBO_RELEASE_FRAMES) {
-			__CtrlUpdateButtons(0, ComboFirstBit(pspButtonBit_));
+			__CtrlUpdateButtons(0, firstBit);
 			AdjustComboVisualSuppress(pspButtonBit_, -1);
 			comboStage_ = 0;
 			comboFrames_ = 0;
@@ -588,6 +630,12 @@ void CustomButton::Update() {
 
 bool PSPButton::IsDownVisually() const {
 	const uint32_t visual = __CtrlPeekButtonsVisual();
+	if (holdFrames_ > 0 && !IsComboButton(pspButtonBit_)) {
+		// Hold button: only this button animates, for the whole
+		// held span; the stock button of the same bit stays still
+		// (visual suppress, set in Touch).
+		return pointerDownMask_ != 0 || comboStage_ != 0;
+	}
 	if (IsComboButton(pspButtonBit_)) {
 		// Only this combo animates: touched itself, or (physical
 		// pad) every one of its bits down together. Sharing one
@@ -1962,11 +2010,20 @@ GamepadEmuView::GamepadEmuView(const TouchControlConfig &config, float xres, flo
 	// the combo in the touch layout editor (stored x != -1); until
 	// then it sits at the built-in default spot below, exactly as
 	// before editor support existed.
-	auto addComboButton = [this, roundImage, xres, yres, special](int bits, const char *key, const char *art, const ConfigTouchPos &pos, float defX, float defY) {
+	auto addComboButton = [this, roundImage, xres, yres, special](int bits, const char *key, const char *art, const ConfigTouchPos &pos, float defX, float defY, int firstBit = 0, int holdFrames = 0) {
+		// The Warriors combos carry a persisted show flag; a hidden
+		// combo is not created in-game at all (the editor and the
+		// visibility screen still show it, so it can come back).
+		// GoW/FF combo entries have no show key and always show.
+		if (special == SpecialLayout2::TheWarriors && !pos.show) {
+			return;
+		}
 		const bool moved = pos.x != -1.0f;
 		auto *combo = Add(new PSPButton(bits, key, roundImage, ImageID("I_ROUND"), ImageID::invalid(), moved ? pos.scale : 1.15f,
 			new AnchorLayoutParams(xres * (moved ? pos.x : defX), yres * (moved ? pos.y : defY), NONE, NONE, Centering::Both)));
 		combo->SetArtImage(art);
+		combo->SetComboFirstBit(firstBit);
+		combo->SetHoldFrames(holdFrames);
 		if (special != SpecialLayout2::None) {
 			combo->SetOpacityLayout2Key(key);
 		}
@@ -1978,6 +2035,27 @@ GamepadEmuView::GamepadEmuView(const TouchControlConfig &config, float xres, flo
 		addComboButton(CTRL_LTRIGGER | CTRL_CIRCLE, "GoW Hyperion L+Circle combo", "gow2_ui/HYPERION.png", config.touchGoWHyperion, 0.395f, 0.68f);
 		addComboButton(CTRL_LTRIGGER | CTRL_SQUARE, "GoW Cyclone L+Square combo", "gow2_ui/CYCLONE.png", config.touchGoWCyclone, 0.50f, 0.68f);
 		addComboButton(CTRL_LTRIGGER | CTRL_TRIANGLE, "GoW Tartarus L+Triangle combo", "gow2_ui/TARTARUS.png", config.touchGoWTartarus, 0.605f, 0.68f);
+	} else if (special == SpecialLayout2::TheWarriors) {
+		// PPSSPP Classic fork: The Warriors Layout 2 = the stock pad
+		// exactly as-is (analog move, L+analog camera, L sprint,
+		// R lock-on, Square light, Cross heavy, Circle grab,
+		// Triangle action, D-Pad up camera / down block, SELECT
+		// commands, START pause) plus these 7 combos only, at the
+		// owner's approved preview grid (2048x907 centres
+		// x 1110/1270/1430, y 335/505/675 -> the fractions below),
+		// original combo size (scale 1.15, like GoW/FF). Staged
+		// delivery, modifier first, checked one by one:
+		// Dive L+Square, Strong Square+Cross (Square first),
+		// Circle-tahan (one tap holds Circle ~40 frames by itself),
+		// Rage L+R, Shoulder L+Cross, Spray Triangle+Circle
+		// (Triangle first), Grapple Cross+Circle (Cross first).
+		addComboButton(CTRL_LTRIGGER | CTRL_SQUARE, "Warriors Dive L+Square combo", "warriors_ui/DIVE.png", config.touchWarriorsDive, 0.5420f, 0.3694f, CTRL_LTRIGGER);
+		addComboButton(CTRL_SQUARE | CTRL_CROSS, "Warriors Strong Square+Cross combo", "warriors_ui/STRONG.png", config.touchWarriorsStrong, 0.6201f, 0.3694f, CTRL_SQUARE);
+		addComboButton(CTRL_CIRCLE, "Warriors Hold Circle combo", "warriors_ui/HOLD_CIRCLE.png", config.touchWarriorsHoldCircle, 0.6982f, 0.3694f, 0, 40);
+		addComboButton(CTRL_LTRIGGER | CTRL_RTRIGGER, "Warriors Rage L+R combo", "warriors_ui/RAGE.png", config.touchWarriorsRage, 0.5420f, 0.5568f, CTRL_LTRIGGER);
+		addComboButton(CTRL_LTRIGGER | CTRL_CROSS, "Warriors Shoulder L+Cross combo", "warriors_ui/SHOULDER.png", config.touchWarriorsShoulder, 0.6201f, 0.5568f, CTRL_LTRIGGER);
+		addComboButton(CTRL_TRIANGLE | CTRL_CIRCLE, "Warriors Spray Triangle+Circle combo", "warriors_ui/SPRAY.png", config.touchWarriorsSpray, 0.6982f, 0.5568f, CTRL_TRIANGLE);
+		addComboButton(CTRL_CROSS | CTRL_CIRCLE, "Warriors Grapple Cross+Circle combo", "warriors_ui/GRAPPLE.png", config.touchWarriorsGrapple, 0.6201f, 0.7442f, CTRL_CROSS);
 	}
 
 	// Add the two gesture zones.

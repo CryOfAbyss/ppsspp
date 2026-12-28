@@ -146,7 +146,7 @@ bool IsFFType0GameForOpacity() {
 bool IsOpacityLayout2Game() {
 	return IsGodOfWarGame() || IsFFType0GameForOpacity() || IsMCLARemixGame() ||
 		IsJuiced2Game() || IsJuicedEliminatorGame() || IsSegaRallyGame() ||
-		IsGranTurismoGame();
+		IsGranTurismoGame() || IsTheWarriorsGame();
 }
 
 int OpacityLayout2GetPercent(const char *key) {
@@ -293,7 +293,7 @@ void AddStockItem(std::vector<OpacityItem> &items, const char *key, const char *
 // GoW / FF Type-0: Layout 2 is the stock pad shape with special art
 // and combo buttons, positions from the Layout 2 config profile -
 // the same sources GamepadEmuView and the layout editor use.
-void AddStockLayout2Items(std::vector<OpacityItem> &items, bool gow,
+void AddStockLayout2Items(std::vector<OpacityItem> &items, bool gow, bool warriors,
 		const TouchControlConfig &touch, float fullW, float fullH) {
 	const ImageID roundImage = g_Config.iTouchButtonStyle ? ImageID("I_ROUND_LINE") : ImageID("I_ROUND");
 	const ImageID rectImage = g_Config.iTouchButtonStyle ? ImageID("I_RECT_LINE") : ImageID("I_RECT");
@@ -428,11 +428,24 @@ void AddStockLayout2Items(std::vector<OpacityItem> &items, bool gow,
 	// Combo buttons (same defaults as GamepadEmuView).
 	auto addCombo = [&](const ConfigTouchPos &pos, const char *key, const char *label,
 			const char *art, float defX, float defY) {
+		// A hidden Warriors combo is not in game, so it is not in
+		// the opacity example either (example = in-game pad).
+		if (warriors && !pos.show) {
+			return;
+		}
 		const bool moved = pos.x != -1.0f;
 		AddStockItem(items, key, label, moved ? pos.x : defX, moved ? pos.y : defY,
 			moved ? pos.scale : 1.15f, roundImage, ImageID::invalid(), art);
 	};
-	if (gow) {
+	if (warriors) {
+		addCombo(touch.touchWarriorsDive, "Warriors Dive L+Square combo", "Dive L+Square", "warriors_ui/DIVE.png", 0.5420f, 0.3694f);
+		addCombo(touch.touchWarriorsStrong, "Warriors Strong Square+Cross combo", "Strong Square+Cross", "warriors_ui/STRONG.png", 0.6201f, 0.3694f);
+		addCombo(touch.touchWarriorsHoldCircle, "Warriors Hold Circle combo", "Circle tahan", "warriors_ui/HOLD_CIRCLE.png", 0.6982f, 0.3694f);
+		addCombo(touch.touchWarriorsRage, "Warriors Rage L+R combo", "Rage L+R", "warriors_ui/RAGE.png", 0.5420f, 0.5568f);
+		addCombo(touch.touchWarriorsShoulder, "Warriors Shoulder L+Cross combo", "Shoulder L+Cross", "warriors_ui/SHOULDER.png", 0.6201f, 0.5568f);
+		addCombo(touch.touchWarriorsSpray, "Warriors Spray Triangle+Circle combo", "Spray Triangle+Circle", "warriors_ui/SPRAY.png", 0.6982f, 0.5568f);
+		addCombo(touch.touchWarriorsGrapple, "Warriors Grapple Cross+Circle combo", "Grapple Cross+Circle", "warriors_ui/GRAPPLE.png", 0.6201f, 0.7442f);
+	} else if (gow) {
 		addCombo(touch.touchGoWEvade, "GoW Evade L+R combo", "Evade L+R", "gow2_ui/EVADE.png", 0.29f, 0.68f);
 		addCombo(touch.touchGoWHyperion, "GoW Hyperion L+Circle combo", "Hyperion L+Circle", "gow2_ui/HYPERION.png", 0.395f, 0.68f);
 		addCombo(touch.touchGoWCyclone, "GoW Cyclone L+Square combo", "Cyclone L+Square", "gow2_ui/CYCLONE.png", 0.50f, 0.68f);
@@ -815,6 +828,15 @@ private:
 			PreloadSROverlayTextures(draw);
 		} else if (IsGranTurismoGame()) {
 			PreloadGTOverlayTextures(draw);
+		} else if (IsTheWarriorsGame()) {
+			static const char *warriorsArt[] = {
+				"warriors_ui/DIVE.png", "warriors_ui/STRONG.png", "warriors_ui/HOLD_CIRCLE.png",
+				"warriors_ui/RAGE.png", "warriors_ui/SHOULDER.png", "warriors_ui/SPRAY.png",
+				"warriors_ui/GRAPPLE.png",
+			};
+			for (const char *path : warriorsArt) {
+				PreloadCachedTouchArtTexture(draw, path);
+			}
 		} else if (IsFFType0GameForOpacity()) {
 			PreloadCachedTouchArtTexture(draw, "ff_ui/COMBO_LR.png");
 		} else if (IsGodOfWarGame()) {
@@ -948,7 +970,7 @@ void OpacityLayout2Screen::CreateViews() {
 		// same way the game and the layout editor do.
 		TouchControlConfig &touch2 = g_Config.GetTouchControlsConfig2(orientation);
 		InitPadLayout(&touch2, orientation, bounds.w, bounds.h);
-		AddStockLayout2Items(items, IsGodOfWarGame(), touch2, bounds.w, bounds.h);
+		AddStockLayout2Items(items, IsGodOfWarGame(), IsTheWarriorsGame(), touch2, bounds.w, bounds.h);
 	}
 	AddUISwitchItem(items, bounds.w, bounds.h);
 
