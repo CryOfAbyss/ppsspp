@@ -42,7 +42,8 @@
 #include "UI/MCLAOverlay.h"  // IsMCLARemixGame() + racing Layout 2 editor
 #include "UI/JU2Overlay.h"  // IsJuiced2Game()
 #include "UI/JEOverlay.h"  // IsJuicedEliminatorGame()
-#include "UI/SROverlay.h"  // IsSegaRallyGame()
+#include "UI/SROverlay.h"
+#include "UI/GTAOverlay.h"  // IsSegaRallyGame()
 #include "UI/TouchControlLayoutScreen.h"
 #include "UI/TouchControlVisibilityScreen.h"
 
@@ -68,6 +69,7 @@ static int RacingGameKind() {
 	if (IsJuiced2Game()) return 2;
 	if (IsJuicedEliminatorGame()) return 3;
 	if (IsSegaRallyGame()) return 4;
+	if (IsGTASAGame()) return 5;
 	return 0;
 }
 
@@ -758,6 +760,8 @@ void ControlLayoutView::Draw(UIContext& dc) {
 		PreloadJEOverlayTextures(dc.GetDrawContext());
 	} else if (racingKind_ == 4) {
 		PreloadSROverlayTextures(dc.GetDrawContext());
+	} else if (racingKind_ == 5) {
+		PreloadGTAOverlayTextures(dc.GetDrawContext());
 	} else if (IsFFType0GameForEditor()) {
 		PreloadCachedTouchArtTexture(dc.GetDrawContext(), "ff_ui/COMBO_LR.png");
 	} else if (IsGodOfWarGame()) {
@@ -837,9 +841,12 @@ void ControlLayoutView::CreateViews() {
 		} else if (racingKind == 3) {
 			CreateRacingViews(JELayoutGroup::Race,
 				&GetJEButtonDefs, &JEDefaultCenter, &JEGetOverride, &JESetOverride, &JESaveLayoutStore, &CreateJEButton);
-		} else {
+		} else if (racingKind == 4) {
 			CreateRacingViews(SRLayoutGroup::Race,
 				&GetSRButtonDefs, &SRDefaultCenter, &SRGetOverride, &SRSetOverride, &SRSaveLayoutStore, &CreateSRButton);
+		} else if (racingKind == 5) {
+			CreateRacingViews(GTALayoutGroup::Race,
+				&GetGTAButtonDefs, &GTADefaultCenter, &GTAGetOverride, &GTASetOverride, &GTASaveLayoutStore, &CreateGTAButton);
 		}
 		// PPSSPP Classic fork: the Dual Layout "UI" switch button
 		// belongs to neither profile and must show (and drag/
@@ -1217,9 +1224,12 @@ void TouchControlLayoutScreen::OnReset(UI::EventParams &e) {
 			} else if (racingKind == 3) {
 				JEClearGroupOverrides(JELayoutGroup::Race);
 				JESaveLayoutStore();
-			} else {
+			} else if (racingKind == 4) {
 				SRClearGroupOverrides(SRLayoutGroup::Race);
 				SRSaveLayoutStore();
+			} else if (racingKind == 5) {
+				GTAClearGroupOverrides(GTALayoutGroup::Race);
+				GTASaveLayoutStore();
 			}
 			RecreateViews();
 			return;

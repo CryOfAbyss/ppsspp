@@ -173,7 +173,7 @@ android {
 		// com.cryofabyssteam.ppsspp in the same release - version codes
 		// only ever compete within a single package name.
 		versionName = "1.2"
-		versionCode = 102
+		versionCode = 103
 	}
 	buildTypes {
 		getByName("debug") {
@@ -480,6 +480,35 @@ tasks.register("unpackSrUiAssets") {
 	}
 }
 
+tasks.register("unpackGtaUiAssets") {
+	doLast {
+		// Anchor on this module's own directory (android/), whose parent
+		// is the repo root (same fix as unpackMclaUiAssets).
+		val repoRoot = projectDir.parentFile
+		val packFile = File(repoRoot, "gta_ui/pack.b64")
+		if (!packFile.exists()) {
+			throw GradleException("unpackGtaUiAssets: pack not found at ${packFile.absolutePath}")
+		}
+		val zipBytes = Base64.getMimeDecoder().decode(packFile.readText())
+		val destDir = File(repoRoot, "assets")
+		var count = 0
+		ZipInputStream(zipBytes.inputStream()).use { zip ->
+			var entry = zip.nextEntry
+			while (entry != null) {
+				if (!entry.isDirectory) {
+					val outFile = File(destDir, entry.name)
+					outFile.parentFile.mkdirs()
+					outFile.outputStream().use { out -> zip.copyTo(out) }
+					count++
+				}
+				zip.closeEntry()
+				entry = zip.nextEntry
+			}
+		}
+		println("unpackGtaUiAssets: unpacked $count files into ${destDir.absolutePath}")
+	}
+}
+
 // PPSSPP Classic fork: same treatment for the God of War: Ghost of
 // Sparta button art (gow_ui/pack.b64 in the repo root) - unpacked
 // into assets/gow_ui/ so the God of War overlay can load the PNGs
@@ -744,7 +773,7 @@ tasks.register("unpackAppIconAssets") {
 	}
 }
 
-tasks.named("preBuild") { dependsOn("unpackMclaUiAssets", "unpackJu2UiAssets", "unpackJeUiAssets", "unpackSrUiAssets", "unpackGowUiAssets", "unpackSupportUiAssets", "unpackDualUiAssets", "unpackOrigUiAssets", "unpackFontUiAssets", "unpackLayout2UiAssets", "unpackCheatDbAssets", "unpackAppIconAssets") }
+tasks.named("preBuild") { dependsOn("unpackMclaUiAssets", "unpackJu2UiAssets", "unpackJeUiAssets", "unpackSrUiAssets", "unpackGtaUiAssets", "unpackGowUiAssets", "unpackSupportUiAssets", "unpackDualUiAssets", "unpackOrigUiAssets", "unpackFontUiAssets", "unpackLayout2UiAssets", "unpackCheatDbAssets", "unpackAppIconAssets") }
 
 // PPSSPP Classic fork: name the built APK file after the rebuild,
 // so downloads are recognizable (the workflow packages *.apk by

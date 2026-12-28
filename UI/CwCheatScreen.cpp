@@ -42,6 +42,7 @@
 #endif
 #include "Common/DbgNew.h"
 #include "UI/GameInfoCache.h"
+#include "UI/GTAOverlay.h"
 #include "UI/CwCheatScreen.h"
 #include "UI/MiscViews.h"
 
@@ -375,6 +376,19 @@ void CwCheatScreen::CreateContentViews(UI::ViewGroup *parent) {
 	}
 
 	rightColumn->Add(new ItemHeader(cw->T("Cheats")));
+	if (IsGTASAGame()) {
+		rightColumn->Add(new ItemHeader("Cheat GTA San Andreas"));
+		int gtaCount = 0;
+		const GTACheatDef *gtaDefs = GetGTACheatDefs(gtaCount);
+		for (int i = 0; i < gtaCount; i++) {
+			std::string label = std::string(gtaDefs[i].name) + (gtaDefs[i].oneShot ? "  [+]" : "  [ ]");
+			Choice *c = rightColumn->Add(new Choice(label));
+			c->OnClick.Add([this, i](UI::EventParams &) {
+				QueueGTACheat(i);
+				finishDialog(DR_OK);
+			});
+		}
+	}
 
 	bool prevIsTitle = false;
 	CheckBox *prev = nullptr;
