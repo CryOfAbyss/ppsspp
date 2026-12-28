@@ -420,16 +420,16 @@ const GTAButtonDef g_raceButtons[] = {
 	{ "GTA R2", "R2", GTAShape::RoundRect, false, GTAGlyph::None, GTARole::Keys, 0.893f, 0.132f, 110.0f, 40.0f, CTRL_RTRIGGER, CTRL_SELECT, "gta_ui/BUTTON_R2.png" },
 	{ "GTA R1", "R1", GTAShape::RoundRect, false, GTAGlyph::None, GTARole::Keys, 0.893f, 0.231f, 110.0f, 40.0f, CTRL_RTRIGGER, -1, "gta_ui/BUTTON_R1.png" },
 	{ "GTA settings", "", GTAShape::Circle, false, GTAGlyph::None, GTARole::Gear, 0.500f, 0.085f, 62.6f, 62.6f, -1, -1, "orig_ui/BUTTON_SETTINGS.png" },
-	{ "GTA dpad up", "", GTAShape::RoundRect, false, GTAGlyph::None, GTARole::Keys, 0.151f, 0.413f, 40.0f, 55.0f, CTRL_UP, -1, "orig_ui/DPAD_UP.png" },
-	{ "GTA dpad down", "", GTAShape::RoundRect, false, GTAGlyph::None, GTARole::Keys, 0.151f, 0.590f, 40.0f, 55.0f, CTRL_DOWN, -1, "orig_ui/DPAD_DOWN.png" },
-	{ "GTA dpad left", "", GTAShape::RoundRect, false, GTAGlyph::None, GTARole::Keys, 0.110f, 0.502f, 55.0f, 40.0f, CTRL_LEFT, -1, "orig_ui/DPAD_LEFT.png" },
-	{ "GTA dpad right", "", GTAShape::RoundRect, false, GTAGlyph::None, GTARole::Keys, 0.193f, 0.502f, 55.0f, 40.0f, CTRL_RIGHT, -1, "orig_ui/DPAD_RIGHT.png" },
+	{ "GTA dpad up", "", GTAShape::Circle, false, GTAGlyph::None, GTARole::Keys, 0.115f, 0.400f, 78.2f, 78.2f, CTRL_UP, -1, "gta_ui/DPAD_UP.png" },
+	{ "GTA dpad down", "", GTAShape::Circle, false, GTAGlyph::None, GTARole::Keys, 0.115f, 0.625f, 78.2f, 78.2f, CTRL_DOWN, -1, "gta_ui/DPAD_DOWN.png" },
+	{ "GTA dpad left", "", GTAShape::Circle, false, GTAGlyph::None, GTARole::Keys, 0.065f, 0.512f, 78.2f, 78.2f, CTRL_LEFT, -1, "gta_ui/DPAD_LEFT.png" },
+	{ "GTA dpad right", "", GTAShape::Circle, false, GTAGlyph::None, GTARole::Keys, 0.165f, 0.512f, 78.2f, 78.2f, CTRL_RIGHT, -1, "gta_ui/DPAD_RIGHT.png" },
 	{ "GTA analog stick", "", GTAShape::Circle, false, GTAGlyph::None, GTARole::Stick, 0.146f, 0.805f, 120.0f, 120.0f, -1, -1, "orig_ui/STICK_BASE.png", "orig_ui/STICK_NUB.png" },
-	{ "GTA camera stick", "", GTAShape::Circle, false, GTAGlyph::None, GTARole::Stick, 0.708f, 0.805f, 120.0f, 120.0f, -1, -1, "orig_ui/STICK_BASE.png", "orig_ui/STICK_NUB.png" },
-	{ "GTA triangle", "", GTAShape::Circle, false, GTAGlyph::None, GTARole::Keys, 0.894f, 0.518f, 62.5f, 62.5f, CTRL_TRIANGLE, -1, "orig_ui/BUTTON_TRIANGLE.png" },
-	{ "GTA circle", "", GTAShape::Circle, false, GTAGlyph::None, GTARole::Keys, 0.952f, 0.651f, 62.5f, 62.5f, CTRL_CIRCLE, -1, "orig_ui/BUTTON_O.png" },
-	{ "GTA cross", "", GTAShape::Circle, false, GTAGlyph::None, GTARole::Keys, 0.894f, 0.783f, 62.5f, 62.5f, CTRL_CROSS, -1, "orig_ui/BUTTON_X.png" },
-	{ "GTA square", "", GTAShape::Circle, false, GTAGlyph::None, GTARole::Keys, 0.835f, 0.651f, 62.5f, 62.5f, CTRL_SQUARE, -1, "orig_ui/BUTTON_SQUARE.png" },
+	{ "GTA camera stick", "", GTAShape::Circle, false, GTAGlyph::None, GTARole::Stick, 0.855f, 0.805f, 120.0f, 120.0f, -1, -1, "orig_ui/STICK_BASE.png", "orig_ui/STICK_NUB.png" },
+	{ "GTA triangle", "", GTAShape::Circle, false, GTAGlyph::None, GTARole::Keys, 0.930f, 0.500f, 62.5f, 62.5f, CTRL_TRIANGLE, -1, "orig_ui/BUTTON_TRIANGLE.png" },
+	{ "GTA circle", "", GTAShape::Circle, false, GTAGlyph::None, GTARole::Keys, 0.967f, 0.605f, 62.5f, 62.5f, CTRL_CIRCLE, -1, "orig_ui/BUTTON_O.png" },
+	{ "GTA cross", "", GTAShape::Circle, false, GTAGlyph::None, GTARole::Keys, 0.930f, 0.710f, 62.5f, 62.5f, CTRL_CROSS, -1, "orig_ui/BUTTON_X.png" },
+	{ "GTA square", "", GTAShape::Circle, false, GTAGlyph::None, GTARole::Keys, 0.893f, 0.605f, 62.5f, 62.5f, CTRL_SQUARE, -1, "orig_ui/BUTTON_SQUARE.png" },
 	{ "GTA fast forward", ">>", GTAShape::RoundRect, false, GTAGlyph::None, GTARole::FastForward, 0.415f, 0.904f, 87.4f, 46.0f, -1, -1, "orig_ui/BUTTON_FAST_FORWARD.png" },
 	{ "GTA select", "SELECT", GTAShape::RoundRect, false, GTAGlyph::None, GTARole::Keys, 0.500f, 0.904f, 87.4f, 46.0f, CTRL_SELECT, -1, "orig_ui/BUTTON_SELECT.png" },
 	{ "GTA start", "START", GTAShape::RoundRect, false, GTAGlyph::None, GTARole::Keys, 0.585f, 0.904f, 87.4f, 46.0f, CTRL_START, -1, "orig_ui/BUTTON_START.png" },
@@ -897,7 +897,7 @@ UI::ViewGroup *CreateGTAOverlay(float xres, float yres, bool *pause, ControlMapp
 	return new GTAOverlayView(xres, yres, pause, controlMapper, new UI::LayoutParams(UI::FILL_PARENT, UI::FILL_PARENT));
 }
 
-// --- GTA SA PS2 cheats (9 implemented, structure ready to extend to 89) ---
+// --- GTA SA PS2 cheats (10 implemented, structure ready to extend to 89) ---
 namespace {
 enum GTAKey { GK_L1, GK_L2, GK_R1, GK_R2, GK_UP, GK_DOWN, GK_LEFT, GK_RIGHT, GK_TRI, GK_CIR, GK_CRO, GK_SQU };
 struct GTACheatSeq { const char *name; bool oneShot; GTAKey seq[14]; int len; };
@@ -911,6 +911,7 @@ const GTACheatSeq g_gtaCheats[] = {
 	{ "Wanted Level Hilang", true, { GK_R1,GK_R1,GK_CIR,GK_R2,GK_UP,GK_DOWN,GK_UP,GK_DOWN,GK_UP,GK_DOWN }, 10 },
 	{ "Jetpack", true, { GK_LEFT,GK_RIGHT,GK_L1,GK_L2,GK_R1,GK_R2,GK_UP,GK_DOWN,GK_LEFT,GK_RIGHT }, 10 },
 	{ "Parasut", true, { GK_LEFT,GK_RIGHT,GK_L1,GK_L2,GK_R1,GK_R2,GK_R2,GK_UP,GK_DOWN,GK_RIGHT,GK_L1 }, 11 },
+	{ "Polisi Tidak Mengejar", false, { GK_CIR,GK_RIGHT,GK_CIR,GK_RIGHT,GK_LEFT,GK_SQU,GK_TRI,GK_UP }, 8 },
 };
 int g_cheatIndex = -1; int g_cheatStep = 0; int g_cheatFrame = 0; bool g_cheatDown = false;
 void SendGTAKey(ControlMapper *m, GTAKey k, bool down) {

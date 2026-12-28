@@ -173,7 +173,7 @@ android {
 		// com.cryofabyssteam.ppsspp in the same release - version codes
 		// only ever compete within a single package name.
 		versionName = "1.2"
-		versionCode = 103
+		versionCode = 104
 	}
 	buildTypes {
 		getByName("debug") {
