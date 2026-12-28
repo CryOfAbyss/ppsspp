@@ -271,20 +271,10 @@ void GTButton::Draw(UIContext &dc) {
 	if (editMode_) {
 		// PPSSPP Classic fork: in the layout editor the game is not
 		// driving the touch-control fade, so use fixed opacities;
-		// edit-hidden buttons stay findable at 25%. A stored
-		// per-button Layout 2 opacity replaces the global percent
-		// (the Opacity Layout 2 preview relies on this live).
+		// edit-hidden buttons stay findable at 25%.
 		opacity = editHidden_ ? 0.25f : g_Config.iTouchButtonOpacity / 100.0f;
-		if (!editHidden_ && def_) {
-			opacity = OpacityLayout2EffectiveAlpha(def_->key, opacity, opacityFloor_, true);
-		}
 	} else {
 		opacity = std::max(GamepadGetOpacity(), opacityFloor_);
-		if (def_) {
-			// Per-button Layout 2 opacity; no stored value keeps
-			// the global opacity exactly as before.
-			opacity = OpacityLayout2EffectiveAlpha(def_->key, opacity, opacityFloor_);
-		}
 		if (opacity <= 0.0f) {
 			return;
 		}
@@ -421,7 +411,7 @@ const GTButtonDef g_raceButtons[] = {
 	// L look back, D-Pad up shift down, D-Pad down shift up, SELECT
 	// camera, D-Pad steer, triangle reverse, R handbrake, square
 	// brake, cross gas, START pause. Layout 2 khusus only.
-	{ "GT look back", "", GTShape::Circle, false, GTGlyph::None, GTRole::Keys, 0.055f, 0.15f, 78.2f, 78.2f, CTRL_LTRIGGER, -1 , "gt_ui/RACE/BUTTON_LOOK_BACK.png" },
+	{ "GT look back", "", GTShape::Circle, false, GTGlyph::None, GTRole::Keys, 0.055f, 0.27f, 78.2f, 78.2f, CTRL_LTRIGGER, -1 , "gt_ui/RACE/BUTTON_LOOK_BACK.png" },
 	{ "GT shift down", "", GTShape::Circle, false, GTGlyph::None, GTRole::Keys, 0.155f, 0.15f, 78.2f, 78.2f, CTRL_UP, -1 , "gt_ui/RACE/BUTTON_SHIFT_DOWN.png" },
 	{ "GT settings", "", GTShape::Circle, false, GTGlyph::None, GTRole::Gear, 0.500f, 0.085f, 62.6f, 62.6f, -1, -1 , "gt_ui/RACE/BUTTON_SETTINGS.png" },
 	{ "GT shift up", "", GTShape::Circle, false, GTGlyph::None, GTRole::Keys, 0.852f, 0.15f, 78.2f, 78.2f, CTRL_DOWN, -1 , "gt_ui/RACE/BUTTON_SHIFT_UP.png" },
@@ -665,13 +655,13 @@ void GTEnsureStoreLoaded() {
 		}
 	}
 	if (migrateMenu || migrateBottomRow || migrateOrigSize || menuSectionPresent) {
-		GTSaveLayoutStore();
+		SRSaveLayoutStore();
 	}
 }
 
 }  // namespace
 
-bool GTGetOverride(GTLayoutGroup group, const char *key, GTLayoutOverride &out) {
+bool SRGetOverride(GTLayoutGroup group, const char *key, GTLayoutOverride &out) {
 	GTEnsureStoreLoaded();
 	const auto &map = GTStoreMap(group);
 	auto it = map.find(key);
@@ -682,17 +672,17 @@ bool GTGetOverride(GTLayoutGroup group, const char *key, GTLayoutOverride &out) 
 	return true;
 }
 
-void GTSetOverride(GTLayoutGroup group, const char *key, const GTLayoutOverride &ov) {
+void SRSetOverride(GTLayoutGroup group, const char *key, const GTLayoutOverride &ov) {
 	GTEnsureStoreLoaded();
 	GTStoreMap(group)[key] = ov;
 }
 
-void GTClearGroupOverrides(GTLayoutGroup group) {
+void SRClearGroupOverrides(GTLayoutGroup group) {
 	GTEnsureStoreLoaded();
 	GTStoreMap(group).clear();
 }
 
-void GTSaveLayoutStore() {
+void SRSaveLayoutStore() {
 	GTEnsureStoreLoaded();
 	IniFile ini;
 	Section *editor = ini.GetOrCreateSection("Editor");
@@ -722,17 +712,17 @@ void GTSaveLayoutStore() {
 	}
 }
 
-bool GTGetEditorSnap() {
+bool SRGetEditorSnap() {
 	GTEnsureStoreLoaded();
 	return g_gtStore.editorSnap;
 }
 
-int GTGetEditorGridSize() {
+int SRGetEditorGridSize() {
 	GTEnsureStoreLoaded();
 	return g_gtStore.editorGridSize;
 }
 
-void GTSetEditorPrefs(bool snap, int gridSize) {
+void SRSetEditorPrefs(bool snap, int gridSize) {
 	GTEnsureStoreLoaded();
 	g_gtStore.editorSnap = snap;
 	g_gtStore.editorGridSize = gridSize;
@@ -794,7 +784,7 @@ GTButton *GTOverlayView::AddButton(UI::AnchorLayout *group, GTLayoutGroup layout
 	// PPSSPP Classic fork: apply the layout editor's stored override
 	// (position / size / hidden) for this button, if any.
 	GTLayoutOverride ov;
-	const bool hasOverride = GTGetOverride(layoutGroup, def.key, ov);
+	const bool hasOverride = SRGetOverride(layoutGroup, def.key, ov);
 	if ((hasOverride && ov.hidden) || (!hasOverride && def.hiddenByDefault)) {
 		return nullptr;
 	}

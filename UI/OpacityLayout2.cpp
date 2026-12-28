@@ -471,21 +471,29 @@ void AddUISwitchItem(std::vector<OpacityItem> &items, float fullW, float fullH) 
 // ---------------------------------------------------------------------------
 namespace {
 
-const uint32_t COL_BG = 0xFF07111D;
-const uint32_t COL_PANEL = 0xFF10263C;
-const uint32_t COL_BORDER = 0xFF2E5F86;
-const uint32_t COL_ACCENT = 0xFF7DD3FC;
+// PPSSPP colours are ABGR (alpha, blue, green, red), NOT ARGB:
+// writing navy as 0xFF0D223A rendered brown on device (R/B swapped).
+// Values below are the house navy/ice-blue (PauseScreen panels +
+// owner preview), byte-swapped: BG #071426, panel #0D223A,
+// border #2D5F8C, ice accent #7DD3FC, muted #9FB6C9, track #1C466E.
+const uint32_t COL_BG = 0xFF261407;
+const uint32_t COL_PANEL = 0xFF3A220D;
+const uint32_t COL_BORDER = 0xFF8C5F2D;
+const uint32_t COL_ACCENT = 0xFFFCD37D;
 const uint32_t COL_TEXT = 0xFFFFFFFF;
-const uint32_t COL_MUTED = 0xFF9FB6C9;
-const uint32_t COL_TRACK = 0xFF1D3A54;
+const uint32_t COL_MUTED = 0xFFC9B69F;
+const uint32_t COL_TRACK = 0xFF6E461C;
+const uint32_t COL_TAG = 0xFF6E4A10;  // #104A6E
 
 void FillRectColor(UIContext &dc, uint32_t color, const Bounds &b) {
 	dc.FillRect(UI::Drawable(color), b);
 }
 
 void DrawPanel(UIContext &dc, const Bounds &b) {
-	FillRectColor(dc, COL_BORDER, b);
-	FillRectColor(dc, COL_PANEL, Bounds(b.x + 1.5f, b.y + 1.5f, b.w - 3.0f, b.h - 3.0f));
+	// Rounded navy panel + border, same style as PauseScreen.
+	const float radius = std::min(16.0f, b.h * 0.22f);
+	dc.Draw()->DrawRoundRect(b, radius, COL_PANEL, RoundRectStyle::Filled);
+	dc.Draw()->DrawRoundRect(b, radius, COL_BORDER, RoundRectStyle::OutlineThin);
 }
 
 void DrawDisc(UIContext &dc, float cx, float cy, float r, uint32_t color) {
@@ -518,6 +526,21 @@ void DrawTextCenter(UIContext &dc, const std::string &text, float cx, float cy, 
 	dc.SetFontScale(scale, scale);
 	dc.DrawText(dc.GetTheme().uiFont, text, cx, cy, color, ALIGN_CENTER);
 	dc.SetFontScale(1.0f, 1.0f);
+}
+
+// Largest scale <= desired whose measured text fits maxW x maxH, so
+// no label can spill past its panel edge on any screen height.
+float FitTextScale(UIContext &dc, const std::string &text, float desired, float maxW, float maxH) {
+	float tw = 0.0f, th = 0.0f;
+	dc.MeasureText(dc.GetTheme().uiFont, 1.0f, 1.0f, text, &tw, &th);
+	float scale = desired;
+	if (tw > 0.0f && maxW > 0.0f) {
+		scale = std::min(scale, maxW / tw);
+	}
+	if (th > 0.0f && maxH > 0.0f) {
+		scale = std::min(scale, maxH / th);
+	}
+	return std::max(0.3f, scale);
 }
 
 // ViewGroup (not plain View) because UIScreen::root_ is a ViewGroup*.
@@ -618,6 +641,11 @@ public:
 
 	void Draw(UIContext &dc) override {
 		const Rects r = ComputeRects();
+		// Font unit follows screen height (preview proportions), so
+		// text and panels scale together instead of fixed dp sizes
+		// overflowing a shorter screen.
+		const float k = std::min(1.1f, std::max(0.7f, bounds_.h / 480.0f));
+		const float pad = std::max(16.0f * k, bounds_.w * 0.014f);
 		// Preview exactly the in-game percent: unstored buttons at
 		// the global opacity, stored ones at their own (the button
 		// Draw code applies the per-button value on top of this).
@@ -626,42 +654,54 @@ public:
 
 		FillRectColor(dc, COL_BG, bounds_);
 
-		// Header: back, title, percent badge.
+		// Header: back, title, percent badge. Every label is fitted
+		// to its box (FitTextScale) with padding on all sides.
 		DrawPanel(dc, r.back);
-		DrawTextCenter(dc, "< Kembali", r.back.centerX(), r.back.centerY(), 0.95f, COL_TEXT);
-		DrawTextLeft(dc, "Opacity Layout 2", r.back.x2() + 18.0f, bounds_.y + 26.0f, 1.55f, COL_TEXT);
-		DrawTextLeft(dc, "Berlaku untuk semua game Layout 2 khusus", r.back.x2() + 18.0f, bounds_.y + 52.0f, 0.8f, COL_MUTED);
+		DrawTextCenter(dc, "< Kembali", r.back.centerX(), r.back.centerY(),
+			FitTextScale(dc, "< Kembali", 0.95f * k, r.back.w - 14.0f * k, r.back.h * 0.62f), COL_TEXT);
+		const float titleX = r.back.x2() + 18.0f * k;
+		const float titleW = r.badge.x - 14.0f * k - titleX;
+		DrawTextLeft(dc, "Opacity Layout 2", titleX, r.back.y + r.back.h * 0.36f,
+			FitTextScale(dc, "Opacity Layout 2", 1.55f * k, titleW, r.back.h * 0.66f), COL_TEXT);
+		DrawTextLeft(dc, "Berlaku untuk semua game Layout 2 khusus", titleX, r.back.y + r.back.h * 0.84f,
+			FitTextScale(dc, "Berlaku untuk semua game Layout 2 khusus", 0.8f * k, titleW, r.back.h * 0.32f), COL_MUTED);
 		DrawPanel(dc, r.badge);
 		char badge[16];
 		snprintf(badge, sizeof(badge), "%d%%", percent_);
-		DrawTextCenter(dc, badge, r.badge.centerX(), r.badge.centerY(), 1.25f, COL_ACCENT);
+		DrawTextCenter(dc, badge, r.badge.centerX(), r.badge.centerY(),
+			FitTextScale(dc, badge, 1.25f * k, r.badge.w - 14.0f * k, r.badge.h * 0.62f), COL_ACCENT);
 
 		// Preview panel + buttons.
 		DrawPanel(dc, r.preview);
-		DrawTextLeft(dc, "TAP TOMBOL BUAT ATUR SENDIRI-SENDIRI", r.preview.x + 16.0f, r.preview.y + 18.0f, 0.75f, COL_MUTED);
+		DrawTextLeft(dc, "TAP TOMBOL BUAT ATUR SENDIRI-SENDIRI", r.preview.x + pad, r.preview.y + r.preview.h * 0.055f,
+			FitTextScale(dc, "TAP TOMBOL BUAT ATUR SENDIRI-SENDIRI", 0.75f * k, r.preview.w - pad * 2.0f, r.preview.h * 0.09f), COL_MUTED);
 		DrawItems(dc, r);
 
-		// Slider panel.
+		// Slider panel: title/sub/slider/labels all inside the panel
+		// with bottom padding (fractions of panel height, fitted).
 		DrawPanel(dc, r.bottom);
 		const std::string &label = items_.empty() ? std::string() : items_[selected_].label;
-		DrawTextLeft(dc, "Opacity " + label, r.bottom.x + 20.0f, r.bottom.y + 30.0f, 1.2f, COL_TEXT);
-		{
-			const std::string sub = "Slider ini mengatur tombol " + label + " saja - tap tombol lain, termasuk gear/UI, buat atur sendiri";
-			float tw = 0.0f, th = 0.0f;
-			dc.MeasureText(dc.GetTheme().uiFont, 1.0f, 1.0f, sub, &tw, &th);
-			const float avail = r.reset.x - 16.0f - (r.bottom.x + 20.0f);
-			const float scale = tw > 0.0f ? std::min(0.78f, avail / tw) : 0.78f;
-			DrawTextLeft(dc, sub, r.bottom.x + 20.0f, r.bottom.y + 56.0f, scale, COL_MUTED);
-		}
-		FillRectColor(dc, COL_TRACK, Bounds(r.slider.x, r.slider.centerY() - 3.0f, r.slider.w, 6.0f));
+		const std::string title = "Opacity " + label;
+		DrawTextLeft(dc, title, r.bottom.x + pad, r.bottom.y + r.bottom.h * 0.21f,
+			FitTextScale(dc, title, 1.2f * k, r.reset.x - pad * 1.6f - (r.bottom.x + pad), r.bottom.h * 0.34f), COL_TEXT);
+		const std::string sub = "Slider ini mengatur tombol " + label + " saja - tap tombol lain, termasuk gear/UI, buat atur sendiri";
+		DrawTextLeft(dc, sub, r.bottom.x + pad, r.bottom.y + r.bottom.h * 0.43f,
+			FitTextScale(dc, sub, 0.78f * k, r.reset.x - pad * 1.6f - (r.bottom.x + pad), r.bottom.h * 0.24f), COL_MUTED);
+		const float trackH = std::max(5.0f, 6.0f * k);
+		FillRectColor(dc, COL_TRACK, Bounds(r.slider.x, r.slider.centerY() - trackH * 0.5f, r.slider.w, trackH));
 		const float frac = (percent_ - 10) / 90.0f;
-		FillRectColor(dc, COL_ACCENT, Bounds(r.slider.x, r.slider.centerY() - 3.0f, r.slider.w * frac, 6.0f));
-		DrawDisc(dc, r.slider.x + r.slider.w * frac, r.slider.centerY(), 11.0f, COL_TEXT);
-		DrawTextLeft(dc, "10%", r.slider.x, r.slider.centerY() + 24.0f, 0.75f, COL_MUTED);
-		DrawTextCenter(dc, "100%", r.slider.x2() - 18.0f, r.slider.centerY() + 24.0f, 0.75f, COL_MUTED);
+		FillRectColor(dc, COL_ACCENT, Bounds(r.slider.x, r.slider.centerY() - trackH * 0.5f, r.slider.w * frac, trackH));
+		DrawDisc(dc, r.slider.x + r.slider.w * frac, r.slider.centerY(), 11.0f * k, COL_TEXT);
+		const float labelCy = r.bottom.y2() - r.bottom.h * 0.12f;
+		DrawTextLeft(dc, "10%", r.slider.x, labelCy,
+			FitTextScale(dc, "10%", 0.75f * k, 60.0f * k, r.bottom.h * 0.18f), COL_MUTED);
+		DrawTextCenter(dc, "100%", r.slider.x2() - 20.0f * k, labelCy,
+			FitTextScale(dc, "100%", 0.75f * k, 64.0f * k, r.bottom.h * 0.18f), COL_MUTED);
 		DrawPanel(dc, r.reset);
-		DrawTextCenter(dc, "Reset semua", r.reset.centerX(), r.reset.centerY() - 12.0f, 1.05f, COL_TEXT);
-		DrawTextCenter(dc, "semua kembali 45%", r.reset.centerX(), r.reset.centerY() + 14.0f, 0.75f, COL_MUTED);
+		DrawTextCenter(dc, "Reset semua", r.reset.centerX(), r.reset.y + r.reset.h * 0.36f,
+			FitTextScale(dc, "Reset semua", 1.05f * k, r.reset.w - 16.0f * k, r.reset.h * 0.42f), COL_TEXT);
+		DrawTextCenter(dc, "semua kembali 45%", r.reset.centerX(), r.reset.y + r.reset.h * 0.73f,
+			FitTextScale(dc, "semua kembali 45%", 0.75f * k, r.reset.w - 16.0f * k, r.reset.h * 0.34f), COL_MUTED);
 	}
 
 private:
@@ -669,18 +709,31 @@ private:
 		Bounds back, badge, preview, bottom, slider, sliderHit, reset;
 	};
 
+	// Preview proportions (owner Preview-Opacity-Fix): header ~13%
+	// of height, preview panel ~56%, slider panel ~24%. The old
+	// fixed 68+138dp chrome left the preview only ~40% tall, which
+	// shrank every example button to ~1/3 of its in-game size.
 	Rects ComputeRects() const {
 		Rects r;
-		const float margin = 12.0f;
-		r.back = Bounds(bounds_.x + margin, bounds_.y + 12.0f, 118.0f, 42.0f);
-		r.badge = Bounds(bounds_.x2() - margin - 118.0f, bounds_.y + 12.0f, 118.0f, 42.0f);
-		const float bottomH = 138.0f;
-		r.bottom = Bounds(bounds_.x + margin, bounds_.y2() - margin - bottomH, bounds_.w - margin * 2.0f, bottomH);
-		r.preview = Bounds(bounds_.x + margin, bounds_.y + 68.0f, bounds_.w - margin * 2.0f,
-			r.bottom.y - 10.0f - (bounds_.y + 68.0f));
-		r.reset = Bounds(r.bottom.x2() - 20.0f - 176.0f, r.bottom.y + 22.0f, 176.0f, 72.0f);
-		r.slider = Bounds(r.bottom.x + 20.0f, r.bottom.y + 92.0f, r.reset.x - 28.0f - (r.bottom.x + 20.0f), 8.0f);
-		r.sliderHit = r.slider.Expand(14.0f, 22.0f);
+		const float W = bounds_.w;
+		const float H = bounds_.h;
+		const float k = std::min(1.1f, std::max(0.7f, H / 480.0f));
+		const float margin = std::max(12.0f * k, W * 0.017f);
+		const float pad = std::max(16.0f * k, W * 0.014f);
+		const float headerH = H * 0.105f;
+		const float headW = std::min(W * 0.14f, std::max(112.0f * k, W * 0.096f));
+		r.back = Bounds(bounds_.x + margin, bounds_.y + H * 0.028f, headW, headerH);
+		r.badge = Bounds(bounds_.x2() - margin - headW, bounds_.y + H * 0.028f, headW, headerH);
+		const float bottomH = H * 0.243f;
+		r.bottom = Bounds(bounds_.x + margin, bounds_.y2() - H * 0.025f - bottomH, W - margin * 2.0f, bottomH);
+		const float previewY = bounds_.y + H * 0.152f;
+		r.preview = Bounds(bounds_.x + margin, previewY, W - margin * 2.0f,
+			r.bottom.y - H * 0.017f - previewY);
+		const float resetW = std::min(W * 0.20f, std::max(160.0f * k, W * 0.145f));
+		r.reset = Bounds(r.bottom.x2() - pad - resetW, r.bottom.y + bottomH * 0.10f, resetW, bottomH * 0.54f);
+		r.slider = Bounds(r.bottom.x + pad, r.bottom.y + bottomH * 0.66f,
+			r.reset.x - pad * 1.4f - (r.bottom.x + pad), 8.0f * k);
+		r.sliderHit = r.slider.Expand(14.0f * k, bottomH * 0.16f);
 		return r;
 	}
 
@@ -748,8 +801,13 @@ private:
 	}
 
 	void DrawItems(UIContext &dc, const Rects &r) {
-		// Map the full screen into the preview panel (below its label).
-		const Bounds area(r.preview.x + 8.0f, r.preview.y + 30.0f, r.preview.w - 16.0f, r.preview.h - 38.0f);
+		// Map the full screen into the preview panel (below its
+		// label), uniformly: positions AND sizes are the in-game
+		// ones times s = panelArea/fullScreen (preview ~0.53), so
+		// buttons keep their real relative size/place, never the
+		// old ~1/3 shrink. No anisotropic stretch (would distort).
+		const float labelH = r.preview.h * 0.11f;
+		const Bounds area(r.preview.x + 6.0f, r.preview.y + labelH, r.preview.w - 12.0f, r.preview.h - labelH - 8.0f);
 		const float s = std::min(area.w / std::max(1.0f, fullW_), area.h / std::max(1.0f, fullH_));
 		const float originX = area.centerX() - fullW_ * s * 0.5f;
 		const float originY = area.centerY() - fullH_ * s * 0.5f;
@@ -788,8 +846,8 @@ private:
 				const float alpha = OpacityLayout2EffectiveAlpha(item.key.c_str(),
 					std::max(g_Config.iTouchButtonOpacity / 100.0f, 0.1f), 0.1f, true);
 				if (!uiArt_.Draw(dc, "dual_ui/BUTTON_UI.png", cx, cy, w, h, colorAlpha(0xFFFFFFFF, alpha))) {
-					DrawDisc(dc, cx, cy, std::min(w, h) * 0.5f, colorAlpha(0xFF18161A, alpha));
-					DrawTextCenter(dc, "UI", cx, cy, 0.9f, colorAlpha(0xFFFFFFFF, alpha));
+					DrawDisc(dc, cx, cy, std::min(w, h) * 0.5f, colorAlpha(0xFF1A1618, alpha));  // #18161A in ABGR
+					DrawTextCenter(dc, "UI", cx, cy, FitTextScale(dc, "UI", 0.9f, w * 0.8f, h * 0.5f), colorAlpha(0xFFFFFFFF, alpha));
 				}
 			} else if (item.view) {
 				item.view->SetBounds(item.bounds);
@@ -797,21 +855,27 @@ private:
 			}
 		}
 
-		// Selected highlight + name tag (owner preview).
+		// Selected highlight + name tag (owner preview), tag fitted
+		// and clamped inside the preview panel.
 		if (!items_.empty()) {
 			const OpacityItem &item = items_[selected_];
 			const Bounds b = item.bounds.Expand(6.0f, 6.0f);
-			const float t = 3.0f;
-			FillRectColor(dc, COL_ACCENT, Bounds(b.x, b.y, b.w, t));
-			FillRectColor(dc, COL_ACCENT, Bounds(b.x, b.y2() - t, b.w, t));
-			FillRectColor(dc, COL_ACCENT, Bounds(b.x, b.y, t, b.h));
-			FillRectColor(dc, COL_ACCENT, Bounds(b.x2() - t, b.y, t, b.h));
+			dc.Draw()->DrawRoundRect(b, 10.0f, COL_ACCENT, RoundRectStyle::OutlineMedium);
+			const float k = std::min(1.1f, std::max(0.7f, bounds_.h / 480.0f));
+			const float tagScale = FitTextScale(dc, item.label, 0.85f * k, r.preview.w * 0.4f, 20.0f * k);
 			float tw = 0.0f, th = 0.0f;
 			dc.MeasureText(dc.GetTheme().uiFont, 1.0f, 1.0f, item.label, &tw, &th);
-			const float tagW = tw * 0.85f + 22.0f;
-			const Bounds tag(b.centerX() - tagW * 0.5f, std::max(r.preview.y + 34.0f, b.y - 30.0f), tagW, 24.0f);
-			FillRectColor(dc, 0xFF0E4A6E, tag);
-			DrawTextCenter(dc, item.label, tag.centerX(), tag.centerY(), 0.85f, COL_TEXT);
+			const float tagW = tw * tagScale + 22.0f * k;
+			const float tagH = std::max(22.0f * k, th * tagScale + 8.0f * k);
+			float tagX = std::min(std::max(b.centerX() - tagW * 0.5f, r.preview.x + 6.0f), r.preview.x2() - 6.0f - tagW);
+			float tagY = b.y - tagH - 6.0f;
+			if (tagY < r.preview.y + labelH) {
+				tagY = std::min(b.y2() + 6.0f, r.preview.y2() - 6.0f - tagH);
+			}
+			const Bounds tag(tagX, tagY, tagW, tagH);
+			dc.Draw()->DrawRoundRect(tag, tagH * 0.4f, COL_TAG, RoundRectStyle::Filled);
+			dc.Draw()->DrawRoundRect(tag, tagH * 0.4f, COL_ACCENT, RoundRectStyle::OutlineThin);
+			DrawTextCenter(dc, item.label, tag.centerX(), tag.centerY(), tagScale, COL_TEXT);
 		}
 	}
 
