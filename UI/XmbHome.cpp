@@ -95,7 +95,7 @@ constexpr uint32_t kIceColor = 0xFFFCD37D;  // Ice blue #7DD3FC (ABGR storage), 
 // The fork's own release version, shown on the Tentang "Versi" row.
 // Keep in sync with versionName in android/build.gradle.kts - bump
 // both together (one line each) per release.
-constexpr const char *kForkVersion = "1.1";
+constexpr const char *kForkVersion = "1.2";
 
 float EaseOutCubic(float t) {
 	t = std::clamp(t, 0.0f, 1.0f);

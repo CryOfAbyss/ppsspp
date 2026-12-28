@@ -172,8 +172,8 @@ android {
 		// because the applicationId changed to
 		// com.cryofabyssteam.ppsspp in the same release - version codes
 		// only ever compete within a single package name.
-		versionName = "1.1"
-		versionCode = 101
+		versionName = "1.2"
+		versionCode = 102
 	}
 	buildTypes {
 		getByName("debug") {
