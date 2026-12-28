@@ -896,7 +896,9 @@ bool IsGTASAGame() {
 	}
 	if (path.find("ps2rc_sles52541") != std::string::npos
 		|| path.find("/gtasa/") != std::string::npos
-		|| path.find("gtasapsp") != std::string::npos) {
+		|| path.find("gtasapsp") != std::string::npos
+		|| path.find("sanandreas") != std::string::npos
+		|| path.find("san andreas") != std::string::npos) {
 		return true;
 	}
 	const size_t slash = path.rfind('/');
