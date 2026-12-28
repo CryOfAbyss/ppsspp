@@ -655,7 +655,7 @@ void GTEnsureStoreLoaded() {
 		}
 	}
 	if (migrateMenu || migrateBottomRow || migrateOrigSize || menuSectionPresent) {
-		SRSaveLayoutStore();
+		GTSaveLayoutStore();
 	}
 }
 
@@ -682,7 +682,7 @@ void SRClearGroupOverrides(GTLayoutGroup group) {
 	GTStoreMap(group).clear();
 }
 
-void SRSaveLayoutStore() {
+void GTSaveLayoutStore() {
 	GTEnsureStoreLoaded();
 	IniFile ini;
 	Section *editor = ini.GetOrCreateSection("Editor");
