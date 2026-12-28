@@ -385,7 +385,7 @@ void CwCheatScreen::CreateContentViews(UI::ViewGroup *parent) {
 			Choice *c = rightColumn->Add(new Choice(label));
 			c->OnClick.Add([this, i](UI::EventParams &) {
 				QueueGTACheat(i);
-				finishDialog(DR_OK);
+				TriggerFinish(DR_OK);
 			});
 		}
 	}
