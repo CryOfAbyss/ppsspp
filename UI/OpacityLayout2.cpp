@@ -240,6 +240,11 @@ void AddRacingItems(std::vector<OpacityItem> &items, Group group,
 		const Def &def = defs[i];
 		Override ov;
 		const bool hasOverride = getOverride(group, def.key, ov);
+		// Editor-hidden buttons are not in game, so they are not
+		// in the opacity example either (example = in-game pad).
+		if ((hasOverride && ov.hidden) || (!hasOverride && def.hiddenByDefault)) {
+			continue;
+		}
 		float cx = def.x, cy = def.y;
 		defaultCenter(group, def, fullW, fullH, cx, cy);
 		OpacityItem item;
@@ -253,8 +258,7 @@ void AddRacingItems(std::vector<OpacityItem> &items, Group group,
 		item.racing = true;
 		Button *button = createButton(def, nullptr, new UI::LayoutParams(UI::FILL_PARENT, UI::FILL_PARENT));
 		// Edit mode: inert (no game input) and drawn at the exact
-		// per-button percent. Not edit-hidden, so even a button
-		// hidden in game shows its live opacity here.
+		// per-button percent.
 		button->SetEditMode(true);
 		item.view = button;
 		items.push_back(std::move(item));
@@ -297,20 +301,30 @@ void AddStockLayout2Items(std::vector<OpacityItem> &items, bool gow,
 	const ImageID stickImage = g_Config.iTouchButtonStyle ? ImageID("I_STICK_LINE") : ImageID("I_STICK");
 	const ImageID stickBg = g_Config.iTouchButtonStyle ? ImageID("I_STICK_BG_LINE") : ImageID("I_STICK_BG");
 
-	// Gear (pause) first, like the preview.
-	AddStockItem(items, "Pause button", "Gear (jeda)", touch.touchPauseKey.x, touch.touchPauseKey.y,
+	// Gear (pause) first, like the preview. Every stock button is
+	// filtered with the same show flag GamepadEmuView uses, so the
+	// example never shows ghost buttons (right analog / HOME)
+	// that are off in the Layout 2 profile.
+	if (touch.touchPauseKey.show) {
+		AddStockItem(items, "Pause button", "Gear (jeda)", touch.touchPauseKey.x, touch.touchPauseKey.y,
 		touch.touchPauseKey.scale, roundImage, ImageID("I_HAMBURGER"), "orig_ui/BUTTON_SETTINGS.png", false, 0.1f);
-	AddStockItem(items, "Left shoulder button", "L", touch.touchLKey.x, touch.touchLKey.y,
+	}
+	if (touch.touchLKey.show) {
+		AddStockItem(items, "Left shoulder button", "L", touch.touchLKey.x, touch.touchLKey.y,
 		touch.touchLKey.scale, gow ? roundImage : shoulderImage, ImageID("I_L"),
-		gow ? "gow2_ui/BLOCK.png" : "orig_ui/BUTTON_L.png");
-	AddStockItem(items, "Right shoulder button", "R", touch.touchRKey.x, touch.touchRKey.y,
+			gow ? "gow2_ui/BLOCK.png" : "orig_ui/BUTTON_L.png");
+	}
+	if (touch.touchRKey.show) {
+		AddStockItem(items, "Right shoulder button", "R", touch.touchRKey.x, touch.touchRKey.y,
 		touch.touchRKey.scale, gow ? roundImage : shoulderImage, ImageID("I_R"),
-		gow ? "gow2_ui/THERA.png" : "orig_ui/BUTTON_R.png", true);
+			gow ? "gow2_ui/THERA.png" : "orig_ui/BUTTON_R.png", true);
+	}
 
 	// Action buttons: per-button position when stored, else the
 	// cluster centre + spacing offset (GamepadEmuView's rule).
 	const float spacing = touch.fActionButtonSpacing * baseActionButtonSpacing;
 	struct ActionDef {
+		bool show;
 		const ConfigTouchPos &perButton;
 		float offX, offY;
 		ImageID img;
@@ -319,13 +333,18 @@ void AddStockLayout2Items(std::vector<OpacityItem> &items, bool gow,
 		const char *art;
 	};
 	const ActionDef actions[4] = {
-		{ touch.touchActionCircle, spacing, 0.0f, ImageID("I_CIRCLE"), "Circle button", "Circle", gow ? "gow2_ui/GRAB.png" : "orig_ui/BUTTON_O.png" },
-		{ touch.touchActionCross, 0.0f, spacing, ImageID("I_CROSS"), "Cross button", "Cross", gow ? "gow2_ui/JUMP.png" : "orig_ui/BUTTON_X.png" },
-		{ touch.touchActionTriangle, 0.0f, -spacing, ImageID("I_TRIANGLE"), "Triangle button", "Triangle", gow ? "gow2_ui/HEAVY.png" : "orig_ui/BUTTON_TRIANGLE.png" },
-		{ touch.touchActionSquare, -spacing, 0.0f, ImageID("I_SQUARE"), "Square button", "Square", gow ? "gow2_ui/LIGHT.png" : "orig_ui/BUTTON_SQUARE.png" },
+		{ touch.bShowTouchCircle, touch.touchActionCircle, spacing, 0.0f, ImageID("I_CIRCLE"), "Circle button", "Circle", gow ? "gow2_ui/GRAB.png" : "orig_ui/BUTTON_O.png" },
+		{ touch.bShowTouchCross, touch.touchActionCross, 0.0f, spacing, ImageID("I_CROSS"), "Cross button", "Cross", gow ? "gow2_ui/JUMP.png" : "orig_ui/BUTTON_X.png" },
+		{ touch.bShowTouchTriangle, touch.touchActionTriangle, 0.0f, -spacing, ImageID("I_TRIANGLE"), "Triangle button", "Triangle", gow ? "gow2_ui/HEAVY.png" : "orig_ui/BUTTON_TRIANGLE.png" },
+		{ touch.bShowTouchSquare, touch.touchActionSquare, -spacing, 0.0f, ImageID("I_SQUARE"), "Square button", "Square", gow ? "gow2_ui/LIGHT.png" : "orig_ui/BUTTON_SQUARE.png" },
 	};
 	for (const ActionDef &def : actions) {
 		const bool own = def.perButton.x != -1.0f;
+		// Same rule as GamepadEmuView::addActionButton: bShowTouch*
+		// plus the show flag of the position actually used.
+		if (!def.show || !(own ? def.perButton.show : touch.touchActionButtonCenter.show)) {
+			continue;
+		}
 		AddStockItem(items, def.key, def.label,
 			own ? def.perButton.x : touch.touchActionButtonCenter.x + def.offX / fullW,
 			own ? def.perButton.y : touch.touchActionButtonCenter.y + def.offY / fullH,
@@ -350,6 +369,9 @@ void AddStockLayout2Items(std::vector<OpacityItem> &items, bool gow,
 		{ touch.touchDpadUp, 0.0f, -armOff, "D-pad up", "D-Pad atas", "orig_ui/DPAD_UP.png" },
 	};
 	for (const ArmDef &def : arms) {
+		if (!touch.touchDpad.show || !def.perArm.show) {
+			continue;
+		}
 		const bool own = def.perArm.x != -1.0f;
 		AddStockItem(items, def.key, def.label,
 			own ? def.perArm.x : touch.touchDpad.x + def.offX / fullW,
@@ -359,7 +381,7 @@ void AddStockLayout2Items(std::vector<OpacityItem> &items, bool gow,
 	}
 
 	// Analog sticks.
-	{
+	if (touch.touchAnalogStick.show) {
 		auto *stick = new PSPStick(stickBg, "Left analog stick", stickImage, ImageID("I_STICK"), 0,
 			touch.touchAnalogStick.scale, new UI::LayoutParams(UI::FILL_PARENT, UI::FILL_PARENT));
 		stick->SetOpacityLayout2Key("Left analog stick");
@@ -372,7 +394,7 @@ void AddStockLayout2Items(std::vector<OpacityItem> &items, bool gow,
 		item.view = stick;
 		items.push_back(std::move(item));
 	}
-	{
+	if (touch.touchRightAnalogStick.show) {
 		auto *stick = new PSPStick(stickBg, "Right analog stick", stickImage, ImageID("I_STICK"), 1,
 			touch.touchRightAnalogStick.scale, new UI::LayoutParams(UI::FILL_PARENT, UI::FILL_PARENT));
 		stick->SetOpacityLayout2Key("Right analog stick");
@@ -386,14 +408,22 @@ void AddStockLayout2Items(std::vector<OpacityItem> &items, bool gow,
 		items.push_back(std::move(item));
 	}
 
-	AddStockItem(items, "Start button", "START", touch.touchStartKey.x, touch.touchStartKey.y,
+	if (touch.touchStartKey.show) {
+		AddStockItem(items, "Start button", "START", touch.touchStartKey.x, touch.touchStartKey.y,
 		touch.touchStartKey.scale, rectImage, ImageID("I_START"), "orig_ui/BUTTON_START.png");
-	AddStockItem(items, "Select button", "SELECT", touch.touchSelectKey.x, touch.touchSelectKey.y,
+	}
+	if (touch.touchSelectKey.show) {
+		AddStockItem(items, "Select button", "SELECT", touch.touchSelectKey.x, touch.touchSelectKey.y,
 		touch.touchSelectKey.scale, rectImage, ImageID("I_SELECT"), "orig_ui/BUTTON_SELECT.png");
-	AddStockItem(items, "Home button", "HOME", touch.touchHomeKey.x, touch.touchHomeKey.y,
+	}
+	if (touch.touchHomeKey.show) {
+		AddStockItem(items, "Home button", "HOME", touch.touchHomeKey.x, touch.touchHomeKey.y,
 		touch.touchHomeKey.scale, rectImage, ImageID("I_HOME"), "orig_ui/BUTTON_HOME.png");
-	AddStockItem(items, "Fast-forward button", ">>", touch.touchFastForwardKey.x, touch.touchFastForwardKey.y,
+	}
+	if (touch.touchFastForwardKey.show) {
+		AddStockItem(items, "Fast-forward button", ">>", touch.touchFastForwardKey.x, touch.touchFastForwardKey.y,
 		touch.touchFastForwardKey.scale, rectImage, ImageID("I_FAST_FORWARD_LINE"), "orig_ui/BUTTON_FAST_FORWARD.png");
+	}
 
 	// Combo buttons (same defaults as GamepadEmuView).
 	auto addCombo = [&](const ConfigTouchPos &pos, const char *key, const char *label,
