@@ -39,7 +39,9 @@
 
 #include "Common/Data/Color/RGBAUtil.h"
 #include "Common/Data/Format/IniFile.h"
+#include "Common/File/FileUtil.h"
 #include "Common/File/Path.h"
+#include "Common/System/OSD.h"
 #include "Common/Log.h"
 #include "Common/Render/ManagedTexture.h"
 #include "Common/System/System.h"
@@ -875,12 +877,34 @@ void GTAOverlayView::ReleaseGroup(UI::AnchorLayout *group) {
 
 
 bool IsGTASAGame() {
-	if (!g_paramSFO.IsValid()) return false;
-	const std::string id = g_paramSFO.GetValueString("DISC_ID");
-	const std::string title = g_paramSFO.GetValueString("TITLE");
-	return id.find("SLES52541") != std::string::npos || id.find("SLES-52541") != std::string::npos
-		|| title.find("San Andreas") != std::string::npos || title.find("SANANDREAS") != std::string::npos
-		|| title.find("SAN ANDREAS") != std::string::npos;
+	if (g_paramSFO.IsValid()) {
+		const std::string id = g_paramSFO.GetValueString("DISC_ID");
+		const std::string title = g_paramSFO.GetValueString("TITLE");
+		if (id.find("SLES52541") != std::string::npos || id.find("SLES-52541") != std::string::npos
+			|| title.find("San Andreas") != std::string::npos || title.find("SANANDREAS") != std::string::npos
+			|| title.find("SAN ANDREAS") != std::string::npos) {
+			return true;
+		}
+	}
+	// Homebrew EBOOT.PBP (PS2RC conversion): no DISC_ID in PARAM.SFO,
+	// so detect by game path + companion files in the game folder.
+	const std::string origPath = PSP_CoreParameter().fileToStart;
+	std::string path = origPath;
+	for (char &ch : path) {
+		if (ch >= 'A' && ch <= 'Z') ch = (char)(ch - 'A' + 'a');
+		if (ch == '\\') ch = '/';
+	}
+	if (path.find("ps2rc_sles52541") != std::string::npos
+		|| path.find("/gtasa/") != std::string::npos
+		|| path.find("gtasapsp") != std::string::npos) {
+		return true;
+	}
+	const size_t slash = path.rfind('/');
+	if (slash != std::string::npos) {
+		const Path dir(origPath.substr(0, slash));
+		return File::Exists(dir / "ps2rc.cfg") && File::Exists(dir / "SLES_525.41");
+	}
+	return false;
 }
 
 void PreloadGTAOverlayTextures(Draw::DrawContext *draw) {
@@ -945,7 +969,11 @@ void TickGTACheat(ControlMapper *m) {
 	if (++g_cheatFrame < 4) return;  // staged frame gap
 	g_cheatFrame = 0;
 	const auto &c = g_gtaCheats[g_cheatIndex];
-	if (g_cheatStep >= c.len) { g_cheatIndex = -1; return; }
+	if (g_cheatStep >= c.len) {
+		g_OSD.Show(OSDType::MESSAGE_SUCCESS, std::string("Cheat ") + c.name + " Aktif", 2.5f, "gtaCheat");
+		g_cheatIndex = -1;
+		return;
+	}
 	SendGTAKey(m, c.seq[g_cheatStep], !g_cheatDown);
 	if (g_cheatDown) g_cheatStep++;
 	g_cheatDown = !g_cheatDown;
