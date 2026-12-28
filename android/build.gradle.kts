@@ -173,7 +173,7 @@ android {
 		// com.cryofabyssteam.ppsspp in the same release - version codes
 		// only ever compete within a single package name.
 		versionName = "1.2"
-		versionCode = 105
+		versionCode = 106
 	}
 	buildTypes {
 		getByName("debug") {
@@ -480,14 +480,14 @@ tasks.register("unpackSrUiAssets") {
 	}
 }
 
-tasks.register("unpackGtaUiAssets") {
+tasks.register("unpackGtUiAssets") {
 	doLast {
 		// Anchor on this module's own directory (android/), whose parent
 		// is the repo root (same fix as unpackMclaUiAssets).
 		val repoRoot = projectDir.parentFile
-		val packFile = File(repoRoot, "gta_ui/pack.b64")
+		val packFile = File(repoRoot, "gt_ui/pack.b64")
 		if (!packFile.exists()) {
-			throw GradleException("unpackGtaUiAssets: pack not found at ${packFile.absolutePath}")
+			throw GradleException("unpackGtUiAssets: pack not found at ${packFile.absolutePath}")
 		}
 		val zipBytes = Base64.getMimeDecoder().decode(packFile.readText())
 		val destDir = File(repoRoot, "assets")
@@ -505,7 +505,7 @@ tasks.register("unpackGtaUiAssets") {
 				entry = zip.nextEntry
 			}
 		}
-		println("unpackGtaUiAssets: unpacked $count files into ${destDir.absolutePath}")
+		println("unpackGtUiAssets: unpacked $count files into ${destDir.absolutePath}")
 	}
 }
 
@@ -773,7 +773,7 @@ tasks.register("unpackAppIconAssets") {
 	}
 }
 
-tasks.named("preBuild") { dependsOn("unpackMclaUiAssets", "unpackJu2UiAssets", "unpackJeUiAssets", "unpackSrUiAssets", "unpackGtaUiAssets", "unpackGowUiAssets", "unpackSupportUiAssets", "unpackDualUiAssets", "unpackOrigUiAssets", "unpackFontUiAssets", "unpackLayout2UiAssets", "unpackCheatDbAssets", "unpackAppIconAssets") }
+tasks.named("preBuild") { dependsOn("unpackMclaUiAssets", "unpackJu2UiAssets", "unpackJeUiAssets", "unpackSrUiAssets", "unpackGtUiAssets", "unpackGowUiAssets", "unpackSupportUiAssets", "unpackDualUiAssets", "unpackOrigUiAssets", "unpackFontUiAssets", "unpackLayout2UiAssets", "unpackCheatDbAssets", "unpackAppIconAssets") }
 
 // PPSSPP Classic fork: name the built APK file after the rebuild,
 // so downloads are recognizable (the workflow packages *.apk by

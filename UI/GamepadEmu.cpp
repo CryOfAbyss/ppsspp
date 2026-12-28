@@ -42,7 +42,7 @@
 #include "UI/JU2Overlay.h"
 #include "UI/JEOverlay.h"
 #include "UI/SROverlay.h"
-#include "UI/GTAOverlay.h"  // SEGA Rally Revo Layout 2 khusus
+#include "UI/GTOverlay.h"  // SEGA Rally Revo Layout 2 khusus
 
 const float TOUCH_SCALE_FACTOR = 1.5f;
 
@@ -1593,8 +1593,8 @@ public:
 			pad2_ = Add(CreateJEOverlay(xres, yres, pause, controlMapper));
 		} else if (special == SpecialLayout2::SegaRally) {
 			pad2_ = Add(CreateSROverlay(xres, yres, pause, controlMapper));
-		} else if (special == SpecialLayout2::GTASA) {
-			pad2_ = Add(CreateGTAOverlay(xres, yres, pause, controlMapper));
+		} else if (special == SpecialLayout2::GranTurismo) {
+			pad2_ = Add(CreateGTOverlay(xres, yres, pause, controlMapper));
 		} else {
 			pad2_ = Add(new GamepadEmuView(config2, xres, yres, pause, controlMapper, new LayoutParams(FILL_PARENT, FILL_PARENT), special));
 		}
@@ -1641,7 +1641,7 @@ public:
 			(special_ == SpecialLayout2::MCLA ||
 			special_ == SpecialLayout2::Juiced2 ||
 			special_ == SpecialLayout2::JuicedEliminator ||
-			special_ == SpecialLayout2::SegaRally || special_ == SpecialLayout2::GTASA);
+			special_ == SpecialLayout2::SegaRally || special_ == SpecialLayout2::GranTurismo);
 		if (racing) {
 			Draw::DrawContext *draw = dc.GetDrawContext();
 			PreloadCachedTouchArtTexture(draw, "dual_ui/BUTTON_UI.png");
@@ -1651,8 +1651,8 @@ public:
 				PreloadJU2OverlayTextures(draw);
 			} else if (special_ == SpecialLayout2::SegaRally) {
 				PreloadSROverlayTextures(draw);
-			} else if (special_ == SpecialLayout2::GTASA) {
-				PreloadGTAOverlayTextures(draw);
+			} else if (special_ == SpecialLayout2::GranTurismo) {
+				PreloadGTOverlayTextures(draw);
 			} else {
 				PreloadJEOverlayTextures(draw);
 			}

@@ -88,7 +88,7 @@ using namespace std::placeholders;
 #include "UI/JEOverlay.h"
 // PPSSPP Classic fork: SEGA Rally Revo overlay (ULUS10311).
 #include "UI/SROverlay.h"
-#include "UI/GTAOverlay.h"
+#include "UI/GTOverlay.h"
 // PPSSPP Classic fork: God of War: Ghost of Sparta overlay (UCUS98737).
 #include "UI/GOWOverlay.h"
 
@@ -1574,7 +1574,7 @@ std::string EmuScreen::TouchControlsSignature() {
 	// files; include their contents so an editor session still
 	// recreates (and applies) on return from pause.
 	const char *overlayLayoutFiles[] = {
-		"mcla_layout.ini", "ju2_layout.ini", "je_layout.ini", "gow_layout.ini", "sr_layout.ini", "gta_layout.ini",
+		"mcla_layout.ini", "ju2_layout.ini", "je_layout.ini", "gow_layout.ini", "sr_layout.ini", "gt_layout.ini",
 	};
 	for (const char *name : overlayLayoutFiles) {
 		size_t size = 0;
@@ -1677,8 +1677,8 @@ void EmuScreen::PreloadSpecialOverlayTextures() {
 		PreloadJEOverlayTextures(draw);
 	} else if (gameId == "ULUS10311") {
 		PreloadSROverlayTextures(draw);
-	} else if (IsGTASAGame()) {
-		PreloadGTAOverlayTextures(draw);
+	} else if (IsGranTurismoGame()) {
+		PreloadGTOverlayTextures(draw);
 	}
 }
 
@@ -1721,7 +1721,7 @@ void EmuScreen::CreateViews() {
 		PreloadSpecialOverlayTextures();
 		touchUiKind = "deferred (boot pending, no controls yet)";
 		root_ = new AnchorLayout(new LayoutParams(FILL_PARENT, FILL_PARENT));
-	} else if (IsGodOfWarGame() || IsFFType0Game() || IsMCLARemixGame() || IsJuiced2Game() || IsJuicedEliminatorGame() || IsSegaRallyGame() || IsGTASAGame()) {
+	} else if (IsGodOfWarGame() || IsFFType0Game() || IsMCLARemixGame() || IsJuiced2Game() || IsJuicedEliminatorGame() || IsSegaRallyGame() || IsGranTurismoGame()) {
 		// PPSSPP Classic fork: Layout 1 = stock default untouched,
 		// Layout 2 = per-game special (GoW icons + combos, FF Type-0
 		// combo L+R, MCLA/Juiced 2/Juiced Eliminator own overlay).
@@ -1731,14 +1731,14 @@ void EmuScreen::CreateViews() {
 			: IsMCLARemixGame() ? SpecialLayout2::MCLA
 			: IsJuiced2Game() ? SpecialLayout2::Juiced2
 			: IsSegaRallyGame() ? SpecialLayout2::SegaRally
-			: IsGTASAGame() ? SpecialLayout2::GTASA
+			: IsGranTurismoGame() ? SpecialLayout2::GranTurismo
 			: SpecialLayout2::JuicedEliminator;
 		touchUiKind = special == SpecialLayout2::GodOfWar ? "Dual Layout: GoW Layout 2 khusus"
 			: special == SpecialLayout2::FFType0 ? "Dual Layout: FF Type-0 Layout 2 combo L+R"
 			: special == SpecialLayout2::MCLA ? "Dual Layout: MCLA Layout 2 khusus"
 			: special == SpecialLayout2::Juiced2 ? "Dual Layout: Juiced 2 Layout 2 khusus"
 			: special == SpecialLayout2::SegaRally ? "Dual Layout: SEGA Rally Revo Layout 2 khusus"
-			: special == SpecialLayout2::GTASA ? "Dual Layout: GTA SA PSP Layout 2 khusus"
+			: special == SpecialLayout2::GranTurismo ? "Dual Layout: Gran Turismo Layout 2 khusus"
 			: "Dual Layout: Juiced Eliminator Layout 2 khusus";
 		createdStockLayout = true;
 		root_ = CreateDualPadLayout(touch, touch2, bounds.w, bounds.h, &pauseTrigger_, &g_controlMapper, special);
@@ -2117,7 +2117,6 @@ void EmuScreen::update() {
 		pauseTrigger_ = true;
 	}
 
-	TickGTACheat(&g_controlMapper);
 	if (pauseTrigger_) {
 		pauseTrigger_ = false;
 		screenManager()->push(new GamePauseScreen(gamePath_, bootPending_));
@@ -2784,5 +2783,5 @@ bool MustRunBehind() {
 
 bool ShouldRunBehind() {
 	// Enforce run-behind if ad-hoc connected
-	return g_Config.bRunBehindPauseMenu || MustRunBehind() || IsGTASAGame();  // GTA SA PSP: gear must not pause, cheat sequences need the game running
+	return g_Config.bRunBehindPauseMenu || MustRunBehind();
 }

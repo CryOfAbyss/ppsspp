@@ -35,7 +35,7 @@ class ControlMapper;
 
 // PPSSPP Classic fork: per-game Layout 2 specials. Layout 1 is always
 // the untouched stock default; only Layout 2 gets these.
-enum class SpecialLayout2 { None, FFType0, GodOfWar, MCLA, Juiced2, JuicedEliminator, SegaRally, GTASA };
+enum class SpecialLayout2 { None, FFType0, GodOfWar, MCLA, Juiced2, JuicedEliminator, SegaRally, GranTurismo };
 
 class GamepadEmuView : public UI::AnchorLayout {
 public:

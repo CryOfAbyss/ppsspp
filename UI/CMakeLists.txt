@@ -122,8 +122,8 @@ list(APPEND UISource
 	JEOverlay.cpp
 	SROverlay.h
 	SROverlay.cpp
-	GTAOverlay.h
-	GTAOverlay.cpp
+	GTOverlay.h
+	GTOverlay.cpp
 	JELayoutEditor.h
 	JELayoutEditor.cpp
 	GOWOverlay.h
