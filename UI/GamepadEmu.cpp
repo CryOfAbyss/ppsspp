@@ -419,6 +419,13 @@ static void AdjustComboVisualSuppress(uint32_t bits, int delta) {
 static constexpr int COMBO_LEAD_IN_FRAMES = 3;
 static constexpr int COMBO_MIN_HOLD_FRAMES = 5;
 static constexpr int COMBO_RELEASE_FRAMES = 3;
+// Sequence combo (Warriors Square-Square-Cross): each step is a
+// real separate tap - down this many frames, fully up for the gap,
+// then the next step. 5+5 frames at 60fps is a ~167ms tap period,
+// clearly readable as tap-tap-tap (never a chord) while still
+// landing inside the game's combo window.
+static constexpr int SEQUENCE_DOWN_FRAMES = 5;
+static constexpr int SEQUENCE_GAP_FRAMES = 5;
 
 static uint32_t ComboFirstBit(uint32_t bits, uint32_t explicitFirst = 0) {
 	// The Warriors combos name their modifier explicitly (Square in
@@ -445,7 +452,8 @@ bool PSPButton::Touch(const TouchInput &input) {
 	// (Update releases it), sequenced like a combo so only this
 	// button animates and the stock Circle button stays still.
 	const bool hold = holdFrames_ > 0 && !combo;
-	if ((combo || hold) && (input.flags & TouchInputFlags::RELEASE_ALL)) {
+	const bool sequence = comboSequenceCount_ > 0;
+	if ((combo || hold || sequence) && (input.flags & TouchInputFlags::RELEASE_ALL)) {
 		// Layout switch / focus loss: never leave a staged combo
 		// half-held (Update may not run while this pad is hidden).
 		if (comboStage_ != 0) {
@@ -454,6 +462,8 @@ bool PSPButton::Touch(const TouchInput &input) {
 			comboStage_ = 0;
 			comboFrames_ = 0;
 			comboReleased_ = false;
+			comboSequenceIndex_ = 0;
+			comboSequenceGap_ = false;
 		}
 		return retval;
 	}
@@ -461,7 +471,21 @@ bool PSPButton::Touch(const TouchInput &input) {
 		if (g_Config.bHapticFeedback) {
 			System_Vibrate(HAPTIC_VIRTUAL_KEY);
 		}
-		if (hold) {
+		if (sequence) {
+			// One tap runs the whole tap-tap-tap sequence by
+			// itself (Update steps it); holding the finger
+			// does not repeat it, and a re-press while it is
+			// still running is ignored so steps never overlap.
+			if (comboStage_ == 0) {
+				AdjustComboVisualSuppress(pspButtonBit_, 1);
+				__CtrlUpdateButtons(comboSequence_[0], 0);
+				comboStage_ = 4;
+				comboFrames_ = 0;
+				comboSequenceIndex_ = 0;
+				comboSequenceGap_ = false;
+			}
+			comboReleased_ = false;
+		} else if (hold) {
 			if (comboStage_ == 0) {
 				AdjustComboVisualSuppress(pspButtonBit_, 1);
 				__CtrlUpdateButtons(pspButtonBit_, 0);
@@ -500,7 +524,7 @@ bool PSPButton::Touch(const TouchInput &input) {
 			__CtrlUpdateButtons(pspButtonBit_, 0);
 		}
 	} else if (lastDown && !down) {
-		if (combo || hold) {
+		if (combo || hold || sequence) {
 			// Update() finishes the sequence (second button up
 			// first, then the modifier; the hold button up once its
 			// minimum hold has elapsed).
@@ -554,6 +578,28 @@ void PSPButton::Update() {
 			comboStage_ = 0;
 			comboFrames_ = 0;
 			comboReleased_ = false;
+		}
+	} else if (comboStage_ == 4) {
+		// Sequence combo: finish the current tap, sit fully up
+		// for the gap, then tap the next step. Runs to the end
+		// even after the finger lifts, like the hold button.
+		if (++comboFrames_ >= (comboSequenceGap_ ? SEQUENCE_GAP_FRAMES : SEQUENCE_DOWN_FRAMES)) {
+			comboFrames_ = 0;
+			if (comboSequenceGap_) {
+				__CtrlUpdateButtons(comboSequence_[comboSequenceIndex_], 0);
+				comboSequenceGap_ = false;
+			} else {
+				__CtrlUpdateButtons(0, comboSequence_[comboSequenceIndex_]);
+				comboSequenceIndex_++;
+				if (comboSequenceIndex_ >= comboSequenceCount_) {
+					AdjustComboVisualSuppress(pspButtonBit_, -1);
+					comboStage_ = 0;
+					comboSequenceIndex_ = 0;
+					comboReleased_ = false;
+				} else {
+					comboSequenceGap_ = true;
+				}
+			}
 		}
 	}
 }
@@ -1823,6 +1869,13 @@ const char *SpecialArtForKey(SpecialLayout2 special, const char *key) {
 		if (!std::strcmp(key, "Circle button")) return "gow2_ui/GRAB.png";
 		if (!std::strcmp(key, "Cross button")) return "gow2_ui/JUMP.png";
 	}
+	if (special == SpecialLayout2::TheWarriors) {
+		// Square (punch) and Cross (kick) wear the owner's
+		// icons in Warriors Layout 2 only; Triangle/Circle and
+		// every other game/layout keep the stock original art.
+		if (!std::strcmp(key, "Square button")) return "warriors_ui/SQUARE.png";
+		if (!std::strcmp(key, "Cross button")) return "warriors_ui/CROSS.png";
+	}
 	return StockArtForKey(key);
 }
 }  // namespace
@@ -2029,10 +2082,11 @@ GamepadEmuView::GamepadEmuView(const TouchControlConfig &config, float xres, flo
 	// the combo in the touch layout editor (stored x != -1); until
 	// then it sits at the built-in default spot below, exactly as
 	// before editor support existed.
-	auto addComboButton = [this, roundImage, xres, yres, special](int bits, const char *key, const char *art, const ConfigTouchPos &pos, float defX, float defY, int firstBit = 0, int holdFrames = 0, bool simultaneous = false) {
+	auto addComboButton = [this, roundImage, xres, yres, special](int bits, const char *key, const char *art, const ConfigTouchPos &pos, float defX, float defY, int firstBit = 0, int holdFrames = 0, bool simultaneous = false, const int *sequence = nullptr, int sequenceCount = 0) {
 		// The Warriors combos carry a persisted show flag; a hidden
-		// combo is not created in-game at all (the editor and the
-		// visibility screen still show it, so it can come back).
+		// combo is not created in-game at all, and is absent from
+		// the editor and opacity example too - Kustomisasi Khusus
+		// brings it back.
 		// GoW/FF combo entries have no show key and always show.
 		if (special == SpecialLayout2::TheWarriors && !pos.show) {
 			return;
@@ -2044,6 +2098,9 @@ GamepadEmuView::GamepadEmuView(const TouchControlConfig &config, float xres, flo
 		combo->SetComboFirstBit(firstBit);
 		combo->SetHoldFrames(holdFrames);
 		combo->SetComboSimultaneous(simultaneous);
+		if (sequence && sequenceCount > 0) {
+			combo->SetComboSequence(sequence, sequenceCount);
+		}
 		if (special != SpecialLayout2::None) {
 			combo->SetOpacityLayout2Key(key);
 		}
@@ -2060,16 +2117,20 @@ GamepadEmuView::GamepadEmuView(const TouchControlConfig &config, float xres, flo
 		// exactly as-is (analog move, L+analog camera, L sprint,
 		// R lock-on, Square light, Cross heavy, Circle grab,
 		// Triangle action, D-Pad up camera / down block, SELECT
-		// commands, START pause) plus these 7 combos only, at the
+		// commands, START pause) plus these 8 combos only, at the
 		// owner's approved preview grid (2048x907 centres
-		// x 1110/1270/1430, y 335/505/675 -> the fractions below),
+		// x 950/1110/1270/1430, y 335/505/675 -> the fractions below),
 		// original combo size (scale 1.15, like GoW/FF). Staged
 		// delivery, modifier first, checked one by one:
 		// Dive L+Square, Strong Square+Cross (Square first),
 		// Circle-tahan (one tap holds Circle ~40 frames by itself),
 		// Rage L+R, Shoulder L+Cross, Spray Triangle+Circle
 		// (simultaneous, same frame - Triangle alone is action),
-		// Grapple Cross+Circle (Cross first).
+		// Grapple Cross+Circle (Cross first), and Square-Square-
+		// Cross as a tap-tap-tap sequence (leftmost of the top
+		// row, one grid step left of Dive, same spacing).
+		static const int squareSquareCrossSeq[3] = { CTRL_SQUARE, CTRL_SQUARE, CTRL_CROSS };
+		addComboButton(CTRL_SQUARE | CTRL_CROSS, "Warriors Square Square Cross combo", "warriors_ui/SQUARE_SQUARE_CROSS.png", config.touchWarriorsSquareSquareCross, 0.4639f, 0.3694f, 0, 0, false, squareSquareCrossSeq, 3);
 		addComboButton(CTRL_LTRIGGER | CTRL_SQUARE, "Warriors Dive L+Square combo", "warriors_ui/DIVE.png", config.touchWarriorsDive, 0.5420f, 0.3694f, CTRL_LTRIGGER);
 		addComboButton(CTRL_SQUARE | CTRL_CROSS, "Warriors Strong Square+Cross combo", "warriors_ui/STRONG.png", config.touchWarriorsStrong, 0.6201f, 0.3694f, CTRL_SQUARE);
 		addComboButton(CTRL_CIRCLE, "Warriors Hold Circle combo", "warriors_ui/HOLD_CIRCLE.png", config.touchWarriorsHoldCircle, 0.6982f, 0.3694f, 0, 40);

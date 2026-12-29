@@ -1501,7 +1501,7 @@ std::string EmuScreen::TouchControlsSignature() {
 			&config.touchWarriorsDive, &config.touchWarriorsStrong,
 			&config.touchWarriorsHoldCircle, &config.touchWarriorsRage,
 			&config.touchWarriorsShoulder, &config.touchWarriorsSpray,
-			&config.touchWarriorsGrapple,
+			&config.touchWarriorsGrapple, &config.touchWarriorsSquareSquareCross,
 		};
 		for (const ConfigTouchPos *pos : positions) {
 			addPos(*pos);
@@ -1677,7 +1677,8 @@ void EmuScreen::PreloadSpecialOverlayTextures() {
 		}
 	} else if (gameId == "ULUS10213" || gameId == "ULES00483") {
 		for (const char *path : {"warriors_ui/DIVE.png", "warriors_ui/STRONG.png", "warriors_ui/HOLD_CIRCLE.png",
-				"warriors_ui/RAGE.png", "warriors_ui/SHOULDER.png", "warriors_ui/SPRAY.png", "warriors_ui/GRAPPLE.png"}) {
+				"warriors_ui/RAGE.png", "warriors_ui/SHOULDER.png", "warriors_ui/SPRAY.png", "warriors_ui/GRAPPLE.png", "warriors_ui/SQUARE_SQUARE_CROSS.png",
+				"warriors_ui/SQUARE.png", "warriors_ui/CROSS.png"}) {
 			PreloadCachedTouchArtTexture(draw, path);
 		}
 	} else if (gameId == "NPJH50443" || gameId == "NPJH50444" || gameId == "ULJM05900" || gameId == "ULJM05901") {

@@ -547,7 +547,7 @@ private:
 	// else the combo's built-in default spot - same seeding/
 	// write-back rule as the individual buttons above, so merely
 	// opening the editor stores nothing.
-	ConfigTouchPos comboScratch_[7];
+	ConfigTouchPos comboScratch_[8];
 
 	// Touch down state for dragging
 	float startObjectX_ = -1.0f;
@@ -766,7 +766,8 @@ void ControlLayoutView::Draw(UIContext& dc) {
 		static const char *warriorsArt[] = {
 			"warriors_ui/DIVE.png", "warriors_ui/STRONG.png", "warriors_ui/HOLD_CIRCLE.png",
 			"warriors_ui/RAGE.png", "warriors_ui/SHOULDER.png", "warriors_ui/SPRAY.png",
-			"warriors_ui/GRAPPLE.png",
+			"warriors_ui/GRAPPLE.png", "warriors_ui/SQUARE_SQUARE_CROSS.png",
+			"warriors_ui/SQUARE.png", "warriors_ui/CROSS.png",
 		};
 		for (const char *path : warriorsArt) {
 			PreloadCachedTouchArtTexture(dc.GetDrawContext(), path);
@@ -830,7 +831,7 @@ void ControlLayoutView::CreateViews() {
 	// Layout 1 (and every other game) previews exactly as before.
 	const bool gowLayout2 = layoutSlot_ == 2 && IsGodOfWarGame();
 	const bool ffLayout2 = layoutSlot_ == 2 && IsFFType0GameForEditor();
-	// The Warriors Layout 2 is the stock pad plus its 7 combos, so
+	// The Warriors Layout 2 is the stock pad plus its 8 combos, so
 	// the editor preview is the stock preview (original art/places)
 	// with the combos as draggable/resizable controls.
 	const bool warriorsLayout2 = layoutSlot_ == 2 && IsTheWarriorsGame();
@@ -941,9 +942,9 @@ void ControlLayoutView::CreateViews() {
 		};
 		const ActionButtonDef defs[4] = {
 			{ touch.touchActionCircle, touch.bShowTouchCircle, spacingPx, 0.0f, ImageID("I_CIRCLE"), "Circle button", gowLayout2 ? "gow2_ui/GRAB.png" : "orig_ui/BUTTON_O.png", 0 },
-			{ touch.touchActionCross, touch.bShowTouchCross, 0.0f, spacingPx, ImageID("I_CROSS"), "Cross button", gowLayout2 ? "gow2_ui/JUMP.png" : "orig_ui/BUTTON_X.png", 1 },
+			{ touch.touchActionCross, touch.bShowTouchCross, 0.0f, spacingPx, ImageID("I_CROSS"), "Cross button", gowLayout2 ? "gow2_ui/JUMP.png" : (warriorsLayout2 ? "warriors_ui/CROSS.png" : "orig_ui/BUTTON_X.png"), 1 },
 			{ touch.touchActionTriangle, touch.bShowTouchTriangle, 0.0f, -spacingPx, ImageID("I_TRIANGLE"), "Triangle button", gowLayout2 ? "gow2_ui/HEAVY.png" : "orig_ui/BUTTON_TRIANGLE.png", 2 },
-			{ touch.touchActionSquare, touch.bShowTouchSquare, -spacingPx, 0.0f, ImageID("I_SQUARE"), "Square button", gowLayout2 ? "gow2_ui/LIGHT.png" : "orig_ui/BUTTON_SQUARE.png", 3 },
+			{ touch.touchActionSquare, touch.bShowTouchSquare, -spacingPx, 0.0f, ImageID("I_SQUARE"), "Square button", gowLayout2 ? "gow2_ui/LIGHT.png" : (warriorsLayout2 ? "warriors_ui/SQUARE.png" : "orig_ui/BUTTON_SQUARE.png"), 3 },
 		};
 		for (const ActionButtonDef &def : defs) {
 			if (!def.show) {
@@ -1054,11 +1055,13 @@ void ControlLayoutView::CreateViews() {
 			{ touch.touchGoWTartarus, "GoW Tartarus L+Triangle combo", "gow2_ui/TARTARUS.png", 0.605f, 0.68f, 3 },
 		};
 		// The Warriors combos, same default grid as GamepadEmuView
-		// (preview centres 1110/1270/1430 x 335/505/675 on
-		// 2048x907). A hidden combo still shows here so it can be
-		// moved/resized and brought back from the visibility
-		// screen; SavePosition never touches its show flag.
-		const ComboDef warriorsCombos[7] = {
+		// (preview centres 950/1110/1270/1430 x 335/505/675 on
+		// 2048x907). A combo hidden in Kustomisasi Khusus does
+		// not show here either (same as in-game and opacity);
+		// it comes back from that screen. SavePosition never
+		// touches its show flag.
+		const ComboDef warriorsCombos[8] = {
+			{ touch.touchWarriorsSquareSquareCross, "Warriors Square Square Cross combo", "warriors_ui/SQUARE_SQUARE_CROSS.png", 0.4639f, 0.3694f, 7 },
 			{ touch.touchWarriorsDive, "Warriors Dive L+Square combo", "warriors_ui/DIVE.png", 0.5420f, 0.3694f, 0 },
 			{ touch.touchWarriorsStrong, "Warriors Strong Square+Cross combo", "warriors_ui/STRONG.png", 0.6201f, 0.3694f, 1 },
 			{ touch.touchWarriorsHoldCircle, "Warriors Hold Circle combo", "warriors_ui/HOLD_CIRCLE.png", 0.6982f, 0.3694f, 2 },
@@ -1085,7 +1088,9 @@ void ControlLayoutView::CreateViews() {
 			addComboControl(ffCombo);
 		} else if (warriorsLayout2) {
 			for (const ComboDef &def : warriorsCombos) {
-				addComboControl(def);
+				if (def.pos.show) {
+					addComboControl(def);
+				}
 			}
 		} else {
 			for (const ComboDef &def : gowCombos) {
@@ -1375,6 +1380,15 @@ void TouchControlLayoutScreen::CreateViews() {
 	leftColumn->Add(new Choice(co->T("Customize")))->OnClick.Add([this](UI::EventParams &e) {
 		screenManager()->push(new TouchControlVisibilityScreen(gamePath_, layoutSlot_));
 	});
+	// PPSSPP Classic fork: The Warriors Layout 2 only - the
+	// special customization (8 combos + Square/Cross/Triangle/
+	// Circle show toggles, icon + symbol, no names) right below
+	// Customize, exactly as the owner's final preview.
+	if (layoutSlot_ == 2 && IsTheWarriorsGame()) {
+		leftColumn->Add(new Choice("Kustomisasi Khusus"))->OnClick.Add([this](UI::EventParams &e) {
+			screenManager()->push(new TheWarriorsCustomScreen(gamePath_, layoutSlot_));
+		});
+	}
 
 	ChoiceGroup *gridControls = leftColumn->Add(new ChoiceGroup());
 	CheckBox *snap = gridControls->Add(new CheckBox(&g_Config.bTouchSnapToGrid, di->T("Snap")));

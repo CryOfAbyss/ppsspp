@@ -51,6 +51,31 @@ private:
 	int layoutSlot_ = 1;
 };
 
+// PPSSPP Classic fork: The Warriors Layout 2 "Kustomisasi Khusus"
+// (owner final preview): show/hide toggles for the 8 combo buttons
+// plus Square/Cross/Triangle/Circle only - icon + symbol + toggle,
+// no names. Gear/analog/UI/D-Pad/speed/SELECT/START/L/R are not
+// here; they stay in the general Customize screen. A hidden button
+// disappears in-game, in the opacity example and in the layout
+// editor, and comes back from this screen.
+class TheWarriorsCustomScreen : public UIBaseDialogScreen {
+public:
+	bool LimitContentArea() const override { return false; }
+	TheWarriorsCustomScreen(const Path &gamePath, int layoutSlot = 2)
+		: UIBaseDialogScreen(gamePath), layoutSlot_(layoutSlot) {}
+	void CreateViews() override;
+	void resized() override;
+	void onFinish(DialogResult reason) override;
+
+	const char *tag() const override { return "TheWarriorsCustom"; }
+
+protected:
+	ViewLayoutMode LayoutMode() const override;
+
+private:
+	int layoutSlot_ = 2;
+};
+
 class RightAnalogMappingScreen : public UISimpleBaseDialogScreen {
 public:
 	RightAnalogMappingScreen(const Path &gamePath, int layoutSlot = 1) : UISimpleBaseDialogScreen(gamePath, SimpleDialogFlags::ContentsCanScroll), layoutSlot_(layoutSlot) {}

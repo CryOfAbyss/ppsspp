@@ -1354,6 +1354,7 @@ void TouchControlConfig::ResetLayout() {
 	reset(&touchWarriorsShoulder);
 	reset(&touchWarriorsSpray);
 	reset(&touchWarriorsGrapple);
+	reset(&touchWarriorsSquareSquareCross);
 	touchWarriorsDive.show = true;
 	touchWarriorsStrong.show = true;
 	touchWarriorsHoldCircle.show = true;
@@ -1361,6 +1362,7 @@ void TouchControlConfig::ResetLayout() {
 	touchWarriorsShoulder.show = true;
 	touchWarriorsSpray.show = true;
 	touchWarriorsGrapple.show = true;
+	touchWarriorsSquareSquareCross.show = true;
 	reset(&touchStartKey);
 	reset(&touchSelectKey);
 	reset(&touchHomeKey);
@@ -1472,6 +1474,7 @@ static constexpr ConfigSetting touchControlSettings[] = {
 	ConfigSetting("WarriorsShoulderX", "WarriorsShoulderY", "WarriorsShoulderScale", "ShowWarriorsShoulder", SETTING(g_Config.touchControlsLandscape, touchWarriorsShoulder), defaultTouchPosShow, CfgFlag::PER_GAME),
 	ConfigSetting("WarriorsSprayX", "WarriorsSprayY", "WarriorsSprayScale", "ShowWarriorsSpray", SETTING(g_Config.touchControlsLandscape, touchWarriorsSpray), defaultTouchPosShow, CfgFlag::PER_GAME),
 	ConfigSetting("WarriorsGrappleX", "WarriorsGrappleY", "WarriorsGrappleScale", "ShowWarriorsGrapple", SETTING(g_Config.touchControlsLandscape, touchWarriorsGrapple), defaultTouchPosShow, CfgFlag::PER_GAME),
+	ConfigSetting("WarriorsSquareSquareCrossX", "WarriorsSquareSquareCrossY", "WarriorsSquareSquareCrossScale", "ShowWarriorsSquareSquareCross", SETTING(g_Config.touchControlsLandscape, touchWarriorsSquareSquareCross), defaultTouchPosShow, CfgFlag::PER_GAME),
 	ConfigSetting("StartKeyX", "StartKeyY", "StartKeyScale", "ShowTouchStart", SETTING(g_Config.touchControlsLandscape, touchStartKey), defaultTouchPosShow, CfgFlag::PER_GAME),
 	ConfigSetting("SelectKeyX", "SelectKeyY", "SelectKeyScale", "ShowTouchSelect", SETTING(g_Config.touchControlsLandscape, touchSelectKey), defaultTouchPosShow, CfgFlag::PER_GAME),
 	ConfigSetting("HomeKeyX", "HomeKeyY", "HomeKeyScale", "ShowTouchHome", SETTING(g_Config.touchControlsLandscape, touchHomeKey), defaultTouchPosHide, CfgFlag::PER_GAME),

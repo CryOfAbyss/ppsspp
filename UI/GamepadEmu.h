@@ -39,7 +39,7 @@ enum class SpecialLayout2 { None, FFType0, GodOfWar, MCLA, Juiced2, JuicedElimin
 
 // PPSSPP Classic fork: The Warriors (USA ULUS10213, EU ULES00483, as
 // reported by paramSFO's DISC_ID, which has no dash). Layout 2 is
-// the stock pad exactly as-is plus 7 combo buttons (see
+// the stock pad exactly as-is plus 8 combo buttons (see
 // GamepadEmu.cpp); Layout 1 stays the untouched stock default.
 bool IsTheWarriorsGame();
 
@@ -186,6 +186,17 @@ public:
 	// Triangle alone is the action button and the game would execute
 	// it before Circle lands. False = staged delivery as before.
 	void SetComboSimultaneous(bool simultaneous) { comboSimultaneous_ = simultaneous; }
+	// PPSSPP Classic fork: sequence combo (The Warriors
+	// Square-Square-Cross): one tap sends the given bits one at a
+	// time as separate taps (down, up, down, up, ...) in order -
+	// never a chord, so the game reads a real tap-tap-tap combo
+	// input. Up to 4 steps; count 0 = not a sequence button.
+	void SetComboSequence(const int *bits, int count) {
+		comboSequenceCount_ = count < 0 ? 0 : (count > 4 ? 4 : count);
+		for (int i = 0; i < comboSequenceCount_; i++) {
+			comboSequence_[i] = bits[i];
+		}
+	}
 
 private:
 	int pspButtonBit_;
@@ -202,6 +213,13 @@ private:
 	int comboFirstBit_ = 0;
 	int holdFrames_ = 0;
 	bool comboSimultaneous_ = false;
+	// Sequence combo state (stage 4 in Update): steps to send,
+	// which step is currently down (or next, while in the gap),
+	// and whether that step is in its up-gap between taps.
+	int comboSequence_[4] = {};
+	int comboSequenceCount_ = 0;
+	int comboSequenceIndex_ = 0;
+	bool comboSequenceGap_ = false;
 };
 
 class PSPDpad : public GamepadComponent {
