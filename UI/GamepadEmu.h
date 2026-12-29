@@ -180,8 +180,6 @@ public:
 	// one tap holds the single bit for at least this many frames,
 	// then releases it by itself. 0 = normal button.
 	void SetHoldFrames(int frames) { holdFrames_ = frames; }
-	// Warriors Layout2 L toggle sprint: tap on/off.
-	void SetToggleSprint(bool v) { toggleSprint_ = v; }
 
 private:
 	int pspButtonBit_;
@@ -197,8 +195,6 @@ private:
 	bool comboReleased_ = false;
 	int comboFirstBit_ = 0;
 	int holdFrames_ = 0;
-	bool toggleSprint_ = false;
-	bool toggleOn_ = false;
 };
 
 class PSPDpad : public GamepadComponent {

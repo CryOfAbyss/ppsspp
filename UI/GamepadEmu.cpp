@@ -392,7 +392,6 @@ bool BoolButton::Touch(const TouchInput &input) {
 // stay still unless touched themselves. Refcounted per bit because
 // several combos share L.
 static int g_comboVisualSuppress[32] = {};
-static bool g_warriorsSprintToggle = false;
 
 static bool IsComboButton(uint32_t bits) {
 	return (bits & (bits - 1)) != 0;
@@ -446,11 +445,6 @@ bool PSPButton::Touch(const TouchInput &input) {
 	// (Update releases it), sequenced like a combo so only this
 	// button animates and the stock Circle button stays still.
 	const bool hold = holdFrames_ > 0 && !combo;
-	if (toggleSprint_ && (input.flags & TouchInputFlags::RELEASE_ALL)) {
-		if (toggleOn_) { __CtrlUpdateButtons(0, pspButtonBit_); }
-		toggleOn_ = false; g_warriorsSprintToggle = false;
-		return retval;
-	}
 	if ((combo || hold) && (input.flags & TouchInputFlags::RELEASE_ALL)) {
 		// Layout switch / focus loss: never leave a staged combo
 		// half-held (Update may not run while this pad is hidden).
@@ -467,11 +461,7 @@ bool PSPButton::Touch(const TouchInput &input) {
 		if (g_Config.bHapticFeedback) {
 			System_Vibrate(HAPTIC_VIRTUAL_KEY);
 		}
-		if (toggleSprint_) {
-			toggleOn_ = !toggleOn_;
-			g_warriorsSprintToggle = toggleOn_;
-			__CtrlUpdateButtons(toggleOn_ ? pspButtonBit_ : 0, toggleOn_ ? 0 : pspButtonBit_);
-		} else if (hold) {
+		if (hold) {
 			if (comboStage_ == 0) {
 				AdjustComboVisualSuppress(pspButtonBit_, 1);
 				__CtrlUpdateButtons(pspButtonBit_, 0);
@@ -499,9 +489,7 @@ bool PSPButton::Touch(const TouchInput &input) {
 			__CtrlUpdateButtons(pspButtonBit_, 0);
 		}
 	} else if (lastDown && !down) {
-		if (toggleSprint_) {
-			// Finger up: toggle state stays.
-		} else if (combo || hold) {
+		if (combo || hold) {
 			// Update() finishes the sequence (second button up
 			// first, then the modifier; the hold button up once its
 			// minimum hold has elapsed).
@@ -542,9 +530,7 @@ void PSPButton::Update() {
 		}
 	} else if (comboStage_ == 3) {
 		if (++comboFrames_ >= COMBO_RELEASE_FRAMES) {
-			if (!(firstBit == CTRL_LTRIGGER && g_warriorsSprintToggle)) {
-				__CtrlUpdateButtons(0, firstBit);
-			}
+			__CtrlUpdateButtons(0, firstBit);
 			AdjustComboVisualSuppress(pspButtonBit_, -1);
 			comboStage_ = 0;
 			comboFrames_ = 0;
@@ -643,7 +629,6 @@ void CustomButton::Update() {
 }
 
 bool PSPButton::IsDownVisually() const {
-	if (toggleSprint_) return toggleOn_;
 	const uint32_t visual = __CtrlPeekButtonsVisual();
 	if (holdFrames_ > 0 && !IsComboButton(pspButtonBit_)) {
 		// Hold button: only this button animates, for the whole
@@ -1954,8 +1939,7 @@ GamepadEmuView::GamepadEmuView(const TouchControlConfig &config, float xres, flo
 	// GoW Layout 2: Block/Thera are round owner icons, not shoulder pills.
 	const ImageID shoulderBg = special == SpecialLayout2::GodOfWar ? roundImage : shoulderImage;
 	const ImageID shoulderBgDown = special == SpecialLayout2::GodOfWar ? ImageID("I_ROUND") : ImageID("I_SHOULDER");
-	PSPButton *lTrigger = addPSPButton(CTRL_LTRIGGER, "Left shoulder button", shoulderBg, shoulderBgDown, ImageID("I_L"), config.touchLKey);
-	if (lTrigger && special == SpecialLayout2::TheWarriors) { lTrigger->SetToggleSprint(true); }
+	addPSPButton(CTRL_LTRIGGER, "Left shoulder button", shoulderBg, shoulderBgDown, ImageID("I_L"), config.touchLKey);
 	PSPButton *rTrigger = addPSPButton(CTRL_RTRIGGER, "Right shoulder button", shoulderBg, shoulderBgDown, ImageID("I_R"), config.touchRKey);
 	if (rTrigger) {
 		rTrigger->FlipImageH(true);
