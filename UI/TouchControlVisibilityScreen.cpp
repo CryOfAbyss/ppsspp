@@ -502,8 +502,8 @@ void TheWarriorsCustomScreen::CreateViews() {
 		{ "warriors_ui/SPRAY.png", "T+O", &touch.touchWarriorsSpray.show },
 		{ "warriors_ui/GRAPPLE.png", "X+O", &touch.touchWarriorsGrapple.show },
 		{ "warriors_ui/SQUARE_SQUARE_CROSS.png", "SSX", &touch.touchWarriorsSquareSquareCross.show },
-		{ "warriors_ui/SQUARE.png", "S", &touch.bShowTouchSquare },
-		{ "warriors_ui/CROSS.png", "X", &touch.bShowTouchCross },
+		{ "orig_ui/BUTTON_SQUARE.png", "S", &touch.bShowTouchSquare },
+		{ "orig_ui/BUTTON_X.png", "X", &touch.bShowTouchCross },
 		{ "orig_ui/BUTTON_TRIANGLE.png", "T", &touch.bShowTouchTriangle },
 		{ "orig_ui/BUTTON_O.png", "O", &touch.bShowTouchCircle },
 	};

@@ -1869,13 +1869,9 @@ const char *SpecialArtForKey(SpecialLayout2 special, const char *key) {
 		if (!std::strcmp(key, "Circle button")) return "gow2_ui/GRAB.png";
 		if (!std::strcmp(key, "Cross button")) return "gow2_ui/JUMP.png";
 	}
-	if (special == SpecialLayout2::TheWarriors) {
-		// Square (punch) and Cross (kick) wear the owner's
-		// icons in Warriors Layout 2 only; Triangle/Circle and
-		// every other game/layout keep the stock original art.
-		if (!std::strcmp(key, "Square button")) return "warriors_ui/SQUARE.png";
-		if (!std::strcmp(key, "Cross button")) return "warriors_ui/CROSS.png";
-	}
+	// The Warriors Layout 2: face buttons keep the stock
+	// original art (owner order); only the combo buttons
+	// wear the owner's icons.
 	return StockArtForKey(key);
 }
 }  // namespace

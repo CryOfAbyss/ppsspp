@@ -767,7 +767,6 @@ void ControlLayoutView::Draw(UIContext& dc) {
 			"warriors_ui/DIVE.png", "warriors_ui/STRONG.png", "warriors_ui/HOLD_CIRCLE.png",
 			"warriors_ui/RAGE.png", "warriors_ui/SHOULDER.png", "warriors_ui/SPRAY.png",
 			"warriors_ui/GRAPPLE.png", "warriors_ui/SQUARE_SQUARE_CROSS.png",
-			"warriors_ui/SQUARE.png", "warriors_ui/CROSS.png",
 		};
 		for (const char *path : warriorsArt) {
 			PreloadCachedTouchArtTexture(dc.GetDrawContext(), path);
@@ -942,9 +941,9 @@ void ControlLayoutView::CreateViews() {
 		};
 		const ActionButtonDef defs[4] = {
 			{ touch.touchActionCircle, touch.bShowTouchCircle, spacingPx, 0.0f, ImageID("I_CIRCLE"), "Circle button", gowLayout2 ? "gow2_ui/GRAB.png" : "orig_ui/BUTTON_O.png", 0 },
-			{ touch.touchActionCross, touch.bShowTouchCross, 0.0f, spacingPx, ImageID("I_CROSS"), "Cross button", gowLayout2 ? "gow2_ui/JUMP.png" : (warriorsLayout2 ? "warriors_ui/CROSS.png" : "orig_ui/BUTTON_X.png"), 1 },
+			{ touch.touchActionCross, touch.bShowTouchCross, 0.0f, spacingPx, ImageID("I_CROSS"), "Cross button", gowLayout2 ? "gow2_ui/JUMP.png" : "orig_ui/BUTTON_X.png", 1 },
 			{ touch.touchActionTriangle, touch.bShowTouchTriangle, 0.0f, -spacingPx, ImageID("I_TRIANGLE"), "Triangle button", gowLayout2 ? "gow2_ui/HEAVY.png" : "orig_ui/BUTTON_TRIANGLE.png", 2 },
-			{ touch.touchActionSquare, touch.bShowTouchSquare, -spacingPx, 0.0f, ImageID("I_SQUARE"), "Square button", gowLayout2 ? "gow2_ui/LIGHT.png" : (warriorsLayout2 ? "warriors_ui/SQUARE.png" : "orig_ui/BUTTON_SQUARE.png"), 3 },
+			{ touch.touchActionSquare, touch.bShowTouchSquare, -spacingPx, 0.0f, ImageID("I_SQUARE"), "Square button", gowLayout2 ? "gow2_ui/LIGHT.png" : "orig_ui/BUTTON_SQUARE.png", 3 },
 		};
 		for (const ActionButtonDef &def : defs) {
 			if (!def.show) {

@@ -334,9 +334,9 @@ void AddStockLayout2Items(std::vector<OpacityItem> &items, bool gow, bool warrio
 	};
 	const ActionDef actions[4] = {
 		{ touch.bShowTouchCircle, touch.touchActionCircle, spacing, 0.0f, ImageID("I_CIRCLE"), "Circle button", "Circle", gow ? "gow2_ui/GRAB.png" : "orig_ui/BUTTON_O.png" },
-		{ touch.bShowTouchCross, touch.touchActionCross, 0.0f, spacing, ImageID("I_CROSS"), "Cross button", "Cross", gow ? "gow2_ui/JUMP.png" : (warriors ? "warriors_ui/CROSS.png" : "orig_ui/BUTTON_X.png") },
+		{ touch.bShowTouchCross, touch.touchActionCross, 0.0f, spacing, ImageID("I_CROSS"), "Cross button", "Cross", gow ? "gow2_ui/JUMP.png" : "orig_ui/BUTTON_X.png" },
 		{ touch.bShowTouchTriangle, touch.touchActionTriangle, 0.0f, -spacing, ImageID("I_TRIANGLE"), "Triangle button", "Triangle", gow ? "gow2_ui/HEAVY.png" : "orig_ui/BUTTON_TRIANGLE.png" },
-		{ touch.bShowTouchSquare, touch.touchActionSquare, -spacing, 0.0f, ImageID("I_SQUARE"), "Square button", "Square", gow ? "gow2_ui/LIGHT.png" : (warriors ? "warriors_ui/SQUARE.png" : "orig_ui/BUTTON_SQUARE.png") },
+		{ touch.bShowTouchSquare, touch.touchActionSquare, -spacing, 0.0f, ImageID("I_SQUARE"), "Square button", "Square", gow ? "gow2_ui/LIGHT.png" : "orig_ui/BUTTON_SQUARE.png" },
 	};
 	for (const ActionDef &def : actions) {
 		const bool own = def.perButton.x != -1.0f;
@@ -834,7 +834,6 @@ private:
 				"warriors_ui/DIVE.png", "warriors_ui/STRONG.png", "warriors_ui/HOLD_CIRCLE.png",
 				"warriors_ui/RAGE.png", "warriors_ui/SHOULDER.png", "warriors_ui/SPRAY.png",
 				"warriors_ui/GRAPPLE.png", "warriors_ui/SQUARE_SQUARE_CROSS.png",
-				"warriors_ui/SQUARE.png", "warriors_ui/CROSS.png",
 			};
 			for (const char *path : warriorsArt) {
 				PreloadCachedTouchArtTexture(draw, path);
