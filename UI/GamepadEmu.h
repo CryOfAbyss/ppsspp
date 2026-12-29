@@ -180,6 +180,12 @@ public:
 	// one tap holds the single bit for at least this many frames,
 	// then releases it by itself. 0 = normal button.
 	void SetHoldFrames(int frames) { holdFrames_ = frames; }
+	// PPSSPP Classic fork: simultaneous combo (The Warriors Spray
+	// Triangle+Circle): both bits go down in the same frame and come
+	// up together after the minimum hold - no lead-in, because
+	// Triangle alone is the action button and the game would execute
+	// it before Circle lands. False = staged delivery as before.
+	void SetComboSimultaneous(bool simultaneous) { comboSimultaneous_ = simultaneous; }
 
 private:
 	int pspButtonBit_;
@@ -195,6 +201,7 @@ private:
 	bool comboReleased_ = false;
 	int comboFirstBit_ = 0;
 	int holdFrames_ = 0;
+	bool comboSimultaneous_ = false;
 };
 
 class PSPDpad : public GamepadComponent {

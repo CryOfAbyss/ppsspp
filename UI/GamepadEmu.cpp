@@ -470,6 +470,17 @@ bool PSPButton::Touch(const TouchInput &input) {
 			comboStage_ = 2;
 			comboFrames_ = 0;
 			comboReleased_ = false;
+		} else if (combo && comboSimultaneous_) {
+			// Simultaneous combo (Warriors Spray): both bits land in
+			// the same frame, straight to stage 2; Update releases
+			// both together once the minimum hold has elapsed.
+			if (comboStage_ == 0) {
+				AdjustComboVisualSuppress(pspButtonBit_, 1);
+				__CtrlUpdateButtons(pspButtonBit_, 0);
+				comboStage_ = 2;
+				comboFrames_ = 0;
+			}
+			comboReleased_ = false;
 		} else if (combo) {
 			const uint32_t firstBit = ComboFirstBit(pspButtonBit_, comboFirstBit_);
 			if (comboStage_ == 0) {
@@ -524,8 +535,16 @@ void PSPButton::Update() {
 				comboReleased_ = false;
 			}
 		} else if (comboReleased_ && comboFrames_ >= COMBO_MIN_HOLD_FRAMES) {
-			__CtrlUpdateButtons(0, pspButtonBit_ & ~firstBit);
-			comboStage_ = 3;
+			if (comboSimultaneous_) {
+				// Both bits come up together, same frame.
+				__CtrlUpdateButtons(0, pspButtonBit_);
+				AdjustComboVisualSuppress(pspButtonBit_, -1);
+				comboStage_ = 0;
+				comboReleased_ = false;
+			} else {
+				__CtrlUpdateButtons(0, pspButtonBit_ & ~firstBit);
+				comboStage_ = 3;
+			}
 			comboFrames_ = 0;
 		}
 	} else if (comboStage_ == 3) {
@@ -2010,7 +2029,7 @@ GamepadEmuView::GamepadEmuView(const TouchControlConfig &config, float xres, flo
 	// the combo in the touch layout editor (stored x != -1); until
 	// then it sits at the built-in default spot below, exactly as
 	// before editor support existed.
-	auto addComboButton = [this, roundImage, xres, yres, special](int bits, const char *key, const char *art, const ConfigTouchPos &pos, float defX, float defY, int firstBit = 0, int holdFrames = 0) {
+	auto addComboButton = [this, roundImage, xres, yres, special](int bits, const char *key, const char *art, const ConfigTouchPos &pos, float defX, float defY, int firstBit = 0, int holdFrames = 0, bool simultaneous = false) {
 		// The Warriors combos carry a persisted show flag; a hidden
 		// combo is not created in-game at all (the editor and the
 		// visibility screen still show it, so it can come back).
@@ -2024,6 +2043,7 @@ GamepadEmuView::GamepadEmuView(const TouchControlConfig &config, float xres, flo
 		combo->SetArtImage(art);
 		combo->SetComboFirstBit(firstBit);
 		combo->SetHoldFrames(holdFrames);
+		combo->SetComboSimultaneous(simultaneous);
 		if (special != SpecialLayout2::None) {
 			combo->SetOpacityLayout2Key(key);
 		}
@@ -2048,13 +2068,14 @@ GamepadEmuView::GamepadEmuView(const TouchControlConfig &config, float xres, flo
 		// Dive L+Square, Strong Square+Cross (Square first),
 		// Circle-tahan (one tap holds Circle ~40 frames by itself),
 		// Rage L+R, Shoulder L+Cross, Spray Triangle+Circle
-		// (Triangle first), Grapple Cross+Circle (Cross first).
+		// (simultaneous, same frame - Triangle alone is action),
+		// Grapple Cross+Circle (Cross first).
 		addComboButton(CTRL_LTRIGGER | CTRL_SQUARE, "Warriors Dive L+Square combo", "warriors_ui/DIVE.png", config.touchWarriorsDive, 0.5420f, 0.3694f, CTRL_LTRIGGER);
 		addComboButton(CTRL_SQUARE | CTRL_CROSS, "Warriors Strong Square+Cross combo", "warriors_ui/STRONG.png", config.touchWarriorsStrong, 0.6201f, 0.3694f, CTRL_SQUARE);
 		addComboButton(CTRL_CIRCLE, "Warriors Hold Circle combo", "warriors_ui/HOLD_CIRCLE.png", config.touchWarriorsHoldCircle, 0.6982f, 0.3694f, 0, 40);
 		addComboButton(CTRL_LTRIGGER | CTRL_RTRIGGER, "Warriors Rage L+R combo", "warriors_ui/RAGE.png", config.touchWarriorsRage, 0.5420f, 0.5568f, CTRL_LTRIGGER);
 		addComboButton(CTRL_LTRIGGER | CTRL_CROSS, "Warriors Shoulder L+Cross combo", "warriors_ui/SHOULDER.png", config.touchWarriorsShoulder, 0.6201f, 0.5568f, CTRL_LTRIGGER);
-		addComboButton(CTRL_TRIANGLE | CTRL_CIRCLE, "Warriors Spray Triangle+Circle combo", "warriors_ui/SPRAY.png", config.touchWarriorsSpray, 0.6982f, 0.5568f, CTRL_TRIANGLE);
+		addComboButton(CTRL_TRIANGLE | CTRL_CIRCLE, "Warriors Spray Triangle+Circle combo", "warriors_ui/SPRAY.png", config.touchWarriorsSpray, 0.6982f, 0.5568f, CTRL_TRIANGLE, 0, true);
 		addComboButton(CTRL_CROSS | CTRL_CIRCLE, "Warriors Grapple Cross+Circle combo", "warriors_ui/GRAPPLE.png", config.touchWarriorsGrapple, 0.6201f, 0.7442f, CTRL_CROSS);
 	}
 
