@@ -146,7 +146,7 @@ bool IsFFType0GameForOpacity() {
 bool IsOpacityLayout2Game() {
 	return IsGodOfWarGame() || IsFFType0GameForOpacity() || IsMCLARemixGame() ||
 		IsJuiced2Game() || IsJuicedEliminatorGame() || IsSegaRallyGame() ||
-		IsGranTurismoGame() || IsTheWarriorsGame();
+		IsGranTurismoGame() || IsTheWarriorsGame() || IsTekken6Game();
 }
 
 int OpacityLayout2GetPercent(const char *key) {
@@ -293,7 +293,7 @@ void AddStockItem(std::vector<OpacityItem> &items, const char *key, const char *
 // GoW / FF Type-0: Layout 2 is the stock pad shape with special art
 // and combo buttons, positions from the Layout 2 config profile -
 // the same sources GamepadEmuView and the layout editor use.
-void AddStockLayout2Items(std::vector<OpacityItem> &items, bool gow, bool warriors,
+void AddStockLayout2Items(std::vector<OpacityItem> &items, bool gow, bool warriors, bool tekken6,
 		const TouchControlConfig &touch, float fullW, float fullH) {
 	const ImageID roundImage = g_Config.iTouchButtonStyle ? ImageID("I_ROUND_LINE") : ImageID("I_ROUND");
 	const ImageID rectImage = g_Config.iTouchButtonStyle ? ImageID("I_RECT_LINE") : ImageID("I_RECT");
@@ -333,10 +333,10 @@ void AddStockLayout2Items(std::vector<OpacityItem> &items, bool gow, bool warrio
 		const char *art;
 	};
 	const ActionDef actions[4] = {
-		{ touch.bShowTouchCircle, touch.touchActionCircle, spacing, 0.0f, ImageID("I_CIRCLE"), "Circle button", "Circle", gow ? "gow2_ui/GRAB.png" : "orig_ui/BUTTON_O.png" },
-		{ touch.bShowTouchCross, touch.touchActionCross, 0.0f, spacing, ImageID("I_CROSS"), "Cross button", "Cross", gow ? "gow2_ui/JUMP.png" : "orig_ui/BUTTON_X.png" },
-		{ touch.bShowTouchTriangle, touch.touchActionTriangle, 0.0f, -spacing, ImageID("I_TRIANGLE"), "Triangle button", "Triangle", gow ? "gow2_ui/HEAVY.png" : "orig_ui/BUTTON_TRIANGLE.png" },
-		{ touch.bShowTouchSquare, touch.touchActionSquare, -spacing, 0.0f, ImageID("I_SQUARE"), "Square button", "Square", gow ? "gow2_ui/LIGHT.png" : "orig_ui/BUTTON_SQUARE.png" },
+		{ touch.bShowTouchCircle, touch.touchActionCircle, spacing, 0.0f, ImageID("I_CIRCLE"), "Circle button", "Circle", gow ? "gow2_ui/GRAB.png" : tekken6 ? "tekken6_ui/CIRCLE.png" : "orig_ui/BUTTON_O.png" },
+		{ touch.bShowTouchCross, touch.touchActionCross, 0.0f, spacing, ImageID("I_CROSS"), "Cross button", "Cross", gow ? "gow2_ui/JUMP.png" : tekken6 ? "tekken6_ui/CROSS.png" : "orig_ui/BUTTON_X.png" },
+		{ touch.bShowTouchTriangle, touch.touchActionTriangle, 0.0f, -spacing, ImageID("I_TRIANGLE"), "Triangle button", "Triangle", gow ? "gow2_ui/HEAVY.png" : tekken6 ? "tekken6_ui/TRIANGLE.png" : "orig_ui/BUTTON_TRIANGLE.png" },
+		{ touch.bShowTouchSquare, touch.touchActionSquare, -spacing, 0.0f, ImageID("I_SQUARE"), "Square button", "Square", gow ? "gow2_ui/LIGHT.png" : tekken6 ? "tekken6_ui/SQUARE.png" : "orig_ui/BUTTON_SQUARE.png" },
 	};
 	for (const ActionDef &def : actions) {
 		const bool own = def.perButton.x != -1.0f;
@@ -430,7 +430,7 @@ void AddStockLayout2Items(std::vector<OpacityItem> &items, bool gow, bool warrio
 			const char *art, float defX, float defY) {
 		// A hidden Warriors combo is not in game, so it is not in
 		// the opacity example either (example = in-game pad).
-		if (warriors && !pos.show) {
+		if ((warriors || tekken6) && !pos.show) {
 			return;
 		}
 		const bool moved = pos.x != -1.0f;
@@ -446,6 +446,11 @@ void AddStockLayout2Items(std::vector<OpacityItem> &items, bool gow, bool warrio
 		addCombo(touch.touchWarriorsShoulder, "Warriors Shoulder L+Cross combo", "Shoulder L+Cross", "warriors_ui/SHOULDER.png", 0.6201f, 0.5568f);
 		addCombo(touch.touchWarriorsSpray, "Warriors Spray Triangle+Circle combo", "Spray Triangle+Circle", "warriors_ui/SPRAY.png", 0.6982f, 0.5568f);
 		addCombo(touch.touchWarriorsGrapple, "Warriors Grapple Cross+Circle combo", "Grapple Cross+Circle", "warriors_ui/GRAPPLE.png", 0.6201f, 0.7442f);
+	} else if (tekken6) {
+		addCombo(touch.touchTekken6Combo1, "Tekken6 Combo1 Square+Triangle combo", "Combo 1", "tekken6_ui/COMBO1.png", 0.4250f, 0.3694f);
+		addCombo(touch.touchTekken6Combo2, "Tekken6 Combo2 Cross+Circle combo", "Combo 2", "tekken6_ui/COMBO2.png", 0.5030f, 0.3694f);
+		addCombo(touch.touchTekken6Combo3, "Tekken6 Combo3 Square+Cross combo", "Combo 3", "tekken6_ui/COMBO3.png", 0.4250f, 0.5568f);
+		addCombo(touch.touchTekken6Combo4, "Tekken6 Combo4 Triangle+Circle combo", "Combo 4", "tekken6_ui/COMBO4.png", 0.5030f, 0.5568f);
 	} else if (gow) {
 		addCombo(touch.touchGoWEvade, "GoW Evade L+R combo", "Evade L+R", "gow2_ui/EVADE.png", 0.29f, 0.68f);
 		addCombo(touch.touchGoWHyperion, "GoW Hyperion L+Circle combo", "Hyperion L+Circle", "gow2_ui/HYPERION.png", 0.395f, 0.68f);
@@ -838,6 +843,10 @@ private:
 			for (const char *path : warriorsArt) {
 				PreloadCachedTouchArtTexture(draw, path);
 			}
+		} else if (IsTekken6Game()) {
+			for (const char *path : {"tekken6_ui/COMBO1.png", "tekken6_ui/COMBO2.png", "tekken6_ui/COMBO3.png", "tekken6_ui/COMBO4.png", "tekken6_ui/SQUARE.png", "tekken6_ui/TRIANGLE.png", "tekken6_ui/CROSS.png", "tekken6_ui/CIRCLE.png"}) {
+				PreloadCachedTouchArtTexture(draw, path);
+			}
 		} else if (IsFFType0GameForOpacity()) {
 			PreloadCachedTouchArtTexture(draw, "ff_ui/COMBO_LR.png");
 		} else if (IsGodOfWarGame()) {
@@ -971,7 +980,7 @@ void OpacityLayout2Screen::CreateViews() {
 		// same way the game and the layout editor do.
 		TouchControlConfig &touch2 = g_Config.GetTouchControlsConfig2(orientation);
 		InitPadLayout(&touch2, orientation, bounds.w, bounds.h);
-		AddStockLayout2Items(items, IsGodOfWarGame(), IsTheWarriorsGame(), touch2, bounds.w, bounds.h);
+		AddStockLayout2Items(items, IsGodOfWarGame(), IsTheWarriorsGame(), IsTekken6Game(), touch2, bounds.w, bounds.h);
 	}
 	AddUISwitchItem(items, bounds.w, bounds.h);
 

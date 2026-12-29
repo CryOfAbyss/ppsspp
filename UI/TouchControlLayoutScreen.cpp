@@ -771,6 +771,10 @@ void ControlLayoutView::Draw(UIContext& dc) {
 		for (const char *path : warriorsArt) {
 			PreloadCachedTouchArtTexture(dc.GetDrawContext(), path);
 		}
+	} else if (IsTekken6Game()) {
+		for (const char *path : {"tekken6_ui/COMBO1.png", "tekken6_ui/COMBO2.png", "tekken6_ui/COMBO3.png", "tekken6_ui/COMBO4.png", "tekken6_ui/SQUARE.png", "tekken6_ui/TRIANGLE.png", "tekken6_ui/CROSS.png", "tekken6_ui/CIRCLE.png"}) {
+			PreloadCachedTouchArtTexture(dc.GetDrawContext(), path);
+		}
 	} else if (IsFFType0GameForEditor()) {
 		PreloadCachedTouchArtTexture(dc.GetDrawContext(), "ff_ui/COMBO_LR.png");
 	} else if (IsGodOfWarGame()) {
@@ -834,6 +838,7 @@ void ControlLayoutView::CreateViews() {
 	// the editor preview is the stock preview (original art/places)
 	// with the combos as draggable/resizable controls.
 	const bool warriorsLayout2 = layoutSlot_ == 2 && IsTheWarriorsGame();
+	const bool tekken6Layout2 = layoutSlot_ == 2 && IsTekken6Game();
 
 	// PPSSPP Classic fork: Layout 2 of the racing games IS the
 	// per-game special overlay (MCLA / Juiced 2 / Juiced
@@ -940,10 +945,10 @@ void ControlLayoutView::CreateViews() {
 			int scratchIndex;
 		};
 		const ActionButtonDef defs[4] = {
-			{ touch.touchActionCircle, touch.bShowTouchCircle, spacingPx, 0.0f, ImageID("I_CIRCLE"), "Circle button", gowLayout2 ? "gow2_ui/GRAB.png" : "orig_ui/BUTTON_O.png", 0 },
-			{ touch.touchActionCross, touch.bShowTouchCross, 0.0f, spacingPx, ImageID("I_CROSS"), "Cross button", gowLayout2 ? "gow2_ui/JUMP.png" : "orig_ui/BUTTON_X.png", 1 },
-			{ touch.touchActionTriangle, touch.bShowTouchTriangle, 0.0f, -spacingPx, ImageID("I_TRIANGLE"), "Triangle button", gowLayout2 ? "gow2_ui/HEAVY.png" : "orig_ui/BUTTON_TRIANGLE.png", 2 },
-			{ touch.touchActionSquare, touch.bShowTouchSquare, -spacingPx, 0.0f, ImageID("I_SQUARE"), "Square button", gowLayout2 ? "gow2_ui/LIGHT.png" : "orig_ui/BUTTON_SQUARE.png", 3 },
+			{ touch.touchActionCircle, touch.bShowTouchCircle, spacingPx, 0.0f, ImageID("I_CIRCLE"), "Circle button", gowLayout2 ? "gow2_ui/GRAB.png" : tekken6Layout2 ? "tekken6_ui/CIRCLE.png" : "orig_ui/BUTTON_O.png", 0 },
+			{ touch.touchActionCross, touch.bShowTouchCross, 0.0f, spacingPx, ImageID("I_CROSS"), "Cross button", gowLayout2 ? "gow2_ui/JUMP.png" : tekken6Layout2 ? "tekken6_ui/CROSS.png" : "orig_ui/BUTTON_X.png", 1 },
+			{ touch.touchActionTriangle, touch.bShowTouchTriangle, 0.0f, -spacingPx, ImageID("I_TRIANGLE"), "Triangle button", gowLayout2 ? "gow2_ui/HEAVY.png" : tekken6Layout2 ? "tekken6_ui/TRIANGLE.png" : "orig_ui/BUTTON_TRIANGLE.png", 2 },
+			{ touch.touchActionSquare, touch.bShowTouchSquare, -spacingPx, 0.0f, ImageID("I_SQUARE"), "Square button", gowLayout2 ? "gow2_ui/LIGHT.png" : tekken6Layout2 ? "tekken6_ui/SQUARE.png" : "orig_ui/BUTTON_SQUARE.png", 3 },
 		};
 		for (const ActionButtonDef &def : defs) {
 			if (!def.show) {
@@ -1037,7 +1042,7 @@ void ControlLayoutView::CreateViews() {
 	// FF Type-0 combo = L+R; GoW Evade = L+R, Hyperion = L+Circle,
 	// Cyclone = L+Square, Tartarus = L+Triangle. Default spots/scales match
 	// GamepadEmuView exactly; a stored position (x != -1) wins.
-	if (ffLayout2 || gowLayout2 || warriorsLayout2) {
+	if (ffLayout2 || gowLayout2 || warriorsLayout2 || tekken6Layout2) {
 		struct ComboDef {
 			ConfigTouchPos &pos;
 			const char *key;
@@ -1069,6 +1074,12 @@ void ControlLayoutView::CreateViews() {
 			{ touch.touchWarriorsSpray, "Warriors Spray Triangle+Circle combo", "warriors_ui/SPRAY.png", 0.6982f, 0.5568f, 5 },
 			{ touch.touchWarriorsGrapple, "Warriors Grapple Cross+Circle combo", "warriors_ui/GRAPPLE.png", 0.6201f, 0.7442f, 6 },
 		};
+		const ComboDef tekken6Combos[4] = {
+			{ touch.touchTekken6Combo1, "Tekken6 Combo1 Square+Triangle combo", "tekken6_ui/COMBO1.png", 0.4250f, 0.3694f, 0 },
+			{ touch.touchTekken6Combo2, "Tekken6 Combo2 Cross+Circle combo", "tekken6_ui/COMBO2.png", 0.5030f, 0.3694f, 1 },
+			{ touch.touchTekken6Combo3, "Tekken6 Combo3 Square+Cross combo", "tekken6_ui/COMBO3.png", 0.4250f, 0.5568f, 2 },
+			{ touch.touchTekken6Combo4, "Tekken6 Combo4 Triangle+Circle combo", "tekken6_ui/COMBO4.png", 0.5030f, 0.5568f, 3 },
+		};
 		auto addComboControl = [&](const ComboDef &def) {
 			ConfigTouchPos &scratch = comboScratch_[def.scratchIndex];
 			if (def.pos.x != -1.0f) {
@@ -1085,6 +1096,8 @@ void ControlLayoutView::CreateViews() {
 		};
 		if (ffLayout2) {
 			addComboControl(ffCombo);
+		} else if (tekken6Layout2) {
+			for (const ComboDef &def : tekken6Combos) { if (def.pos.show) addComboControl(def); }
 		} else if (warriorsLayout2) {
 			for (const ComboDef &def : warriorsCombos) {
 				if (def.pos.show) {

@@ -527,6 +527,7 @@ void EmuScreen::bootComplete() {
 
 		const char *touchUi = IsGodOfWarGame() ? "Dual Layout: GoW Layout 2 khusus"
 			: IsTheWarriorsGame() ? "Dual Layout: The Warriors Layout 2 khusus"
+			: IsTekken6Game() ? "Dual Layout: Tekken 6 Layout 2 khusus"
 			: IsFFType0Game() ? "Dual Layout: FF Type-0 Layout 2 combo L+R"
 			: IsSegaRallyGame() ? "Dual Layout: SEGA Rally Revo Layout 2 khusus"
 			: IsJuicedEliminatorGame() ? "Dual Layout: Juiced Eliminator Layout 2 khusus"
@@ -1502,6 +1503,7 @@ std::string EmuScreen::TouchControlsSignature() {
 			&config.touchWarriorsHoldCircle, &config.touchWarriorsRage,
 			&config.touchWarriorsShoulder, &config.touchWarriorsSpray,
 			&config.touchWarriorsGrapple, &config.touchWarriorsSquareSquareCross,
+			&config.touchTekken6Combo1, &config.touchTekken6Combo2, &config.touchTekken6Combo3, &config.touchTekken6Combo4,
 		};
 		for (const ConfigTouchPos *pos : positions) {
 			addPos(*pos);
@@ -1680,6 +1682,10 @@ void EmuScreen::PreloadSpecialOverlayTextures() {
 				"warriors_ui/RAGE.png", "warriors_ui/SHOULDER.png", "warriors_ui/SPRAY.png", "warriors_ui/GRAPPLE.png", "warriors_ui/SQUARE_SQUARE_CROSS.png"}) {
 			PreloadCachedTouchArtTexture(draw, path);
 		}
+	} else if (gameId == "ULUS10466") {
+		for (const char *path : {"tekken6_ui/COMBO1.png", "tekken6_ui/COMBO2.png", "tekken6_ui/COMBO3.png", "tekken6_ui/COMBO4.png", "tekken6_ui/SQUARE.png", "tekken6_ui/TRIANGLE.png", "tekken6_ui/CROSS.png", "tekken6_ui/CIRCLE.png"}) {
+			PreloadCachedTouchArtTexture(draw, path);
+		}
 	} else if (gameId == "NPJH50443" || gameId == "NPJH50444" || gameId == "ULJM05900" || gameId == "ULJM05901") {
 		PreloadCachedTouchArtTexture(draw, "ff_ui/COMBO_LR.png");
 	} else if (gameId == "ULUS10383" || gameId == "ULES01144" || gameId == "ULJS00180") {
@@ -1734,13 +1740,14 @@ void EmuScreen::CreateViews() {
 		PreloadSpecialOverlayTextures();
 		touchUiKind = "deferred (boot pending, no controls yet)";
 		root_ = new AnchorLayout(new LayoutParams(FILL_PARENT, FILL_PARENT));
-	} else if (IsGodOfWarGame() || IsFFType0Game() || IsMCLARemixGame() || IsJuiced2Game() || IsJuicedEliminatorGame() || IsSegaRallyGame() || IsGranTurismoGame() || IsTheWarriorsGame()) {
+	} else if (IsGodOfWarGame() || IsFFType0Game() || IsMCLARemixGame() || IsJuiced2Game() || IsJuicedEliminatorGame() || IsSegaRallyGame() || IsGranTurismoGame() || IsTheWarriorsGame() || IsTekken6Game()) {
 		// PPSSPP Classic fork: Layout 1 = stock default untouched,
 		// Layout 2 = per-game special (GoW icons + combos, FF Type-0
 		// combo L+R, MCLA/Juiced 2/Juiced Eliminator own overlay).
 		// UI button flips. Pause menu stays original for all.
 		const SpecialLayout2 special = IsGodOfWarGame() ? SpecialLayout2::GodOfWar
 			: IsTheWarriorsGame() ? SpecialLayout2::TheWarriors
+			: IsTekken6Game() ? SpecialLayout2::Tekken6
 			: IsFFType0Game() ? SpecialLayout2::FFType0
 			: IsMCLARemixGame() ? SpecialLayout2::MCLA
 			: IsJuiced2Game() ? SpecialLayout2::Juiced2
@@ -1749,6 +1756,7 @@ void EmuScreen::CreateViews() {
 			: SpecialLayout2::JuicedEliminator;
 		touchUiKind = special == SpecialLayout2::GodOfWar ? "Dual Layout: GoW Layout 2 khusus"
 			: special == SpecialLayout2::TheWarriors ? "Dual Layout: The Warriors Layout 2 khusus"
+			: special == SpecialLayout2::Tekken6 ? "Dual Layout: Tekken 6 Layout 2 khusus"
 			: special == SpecialLayout2::FFType0 ? "Dual Layout: FF Type-0 Layout 2 combo L+R"
 			: special == SpecialLayout2::MCLA ? "Dual Layout: MCLA Layout 2 khusus"
 			: special == SpecialLayout2::Juiced2 ? "Dual Layout: Juiced 2 Layout 2 khusus"

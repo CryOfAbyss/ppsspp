@@ -1363,6 +1363,8 @@ void TouchControlConfig::ResetLayout() {
 	touchWarriorsSpray.show = true;
 	touchWarriorsGrapple.show = true;
 	touchWarriorsSquareSquareCross.show = true;
+	reset(&touchTekken6Combo1); reset(&touchTekken6Combo2); reset(&touchTekken6Combo3); reset(&touchTekken6Combo4);
+	touchTekken6Combo1.show = true; touchTekken6Combo2.show = true; touchTekken6Combo3.show = true; touchTekken6Combo4.show = true;
 	reset(&touchStartKey);
 	reset(&touchSelectKey);
 	reset(&touchHomeKey);
@@ -1474,6 +1476,10 @@ static constexpr ConfigSetting touchControlSettings[] = {
 	ConfigSetting("WarriorsShoulderX", "WarriorsShoulderY", "WarriorsShoulderScale", "ShowWarriorsShoulder", SETTING(g_Config.touchControlsLandscape, touchWarriorsShoulder), defaultTouchPosShow, CfgFlag::PER_GAME),
 	ConfigSetting("WarriorsSprayX", "WarriorsSprayY", "WarriorsSprayScale", "ShowWarriorsSpray", SETTING(g_Config.touchControlsLandscape, touchWarriorsSpray), defaultTouchPosShow, CfgFlag::PER_GAME),
 	ConfigSetting("WarriorsGrappleX", "WarriorsGrappleY", "WarriorsGrappleScale", "ShowWarriorsGrapple", SETTING(g_Config.touchControlsLandscape, touchWarriorsGrapple), defaultTouchPosShow, CfgFlag::PER_GAME),
+	ConfigSetting("Tekken6Combo1X", "Tekken6Combo1Y", "Tekken6Combo1Scale", "ShowTekken6Combo1", SETTING(g_Config.touchControlsLandscape, touchTekken6Combo1), defaultTouchPosShow, CfgFlag::PER_GAME),
+	ConfigSetting("Tekken6Combo2X", "Tekken6Combo2Y", "Tekken6Combo2Scale", "ShowTekken6Combo2", SETTING(g_Config.touchControlsLandscape, touchTekken6Combo2), defaultTouchPosShow, CfgFlag::PER_GAME),
+	ConfigSetting("Tekken6Combo3X", "Tekken6Combo3Y", "Tekken6Combo3Scale", "ShowTekken6Combo3", SETTING(g_Config.touchControlsLandscape, touchTekken6Combo3), defaultTouchPosShow, CfgFlag::PER_GAME),
+	ConfigSetting("Tekken6Combo4X", "Tekken6Combo4Y", "Tekken6Combo4Scale", "ShowTekken6Combo4", SETTING(g_Config.touchControlsLandscape, touchTekken6Combo4), defaultTouchPosShow, CfgFlag::PER_GAME),
 	ConfigSetting("WarriorsSquareSquareCrossX", "WarriorsSquareSquareCrossY", "WarriorsSquareSquareCrossScale", "ShowWarriorsSquareSquareCross", SETTING(g_Config.touchControlsLandscape, touchWarriorsSquareSquareCross), defaultTouchPosShow, CfgFlag::PER_GAME),
 	ConfigSetting("StartKeyX", "StartKeyY", "StartKeyScale", "ShowTouchStart", SETTING(g_Config.touchControlsLandscape, touchStartKey), defaultTouchPosShow, CfgFlag::PER_GAME),
 	ConfigSetting("SelectKeyX", "SelectKeyY", "SelectKeyScale", "ShowTouchSelect", SETTING(g_Config.touchControlsLandscape, touchSelectKey), defaultTouchPosShow, CfgFlag::PER_GAME),

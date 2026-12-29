@@ -53,6 +53,10 @@ bool IsTheWarriorsGame() {
 	const std::string id = g_paramSFO.GetValueString("DISC_ID");
 	return id == "ULUS10213" || id == "ULES00483";
 }
+bool IsTekken6Game() {
+	if (!g_paramSFO.IsValid()) return false;
+	return g_paramSFO.GetValueString("DISC_ID") == "ULUS10466";
+}
 
 static uint32_t usedPointerMask = 0;
 static uint32_t analogPointerMask = 0;
@@ -1691,7 +1695,7 @@ public:
 			return;
 		}
 
-		const uint32_t fill = colorAlpha(down ? 0xD818161A : 0xB818161A, opacity);
+		const uint32_t fill = colorAlpha(down ? 0x0018161A : 0x0018161A, opacity);
 		const uint32_t border = colorAlpha(down ? 0xFFFFFFFF : 0xFFF5F5F8, opacity);
 		const uint32_t textColor = colorAlpha(0xFFF5F5F8, opacity);
 		const float cx = bounds_.centerX();
@@ -1876,6 +1880,12 @@ const char *SpecialArtForKey(SpecialLayout2 special, const char *key) {
 		if (!std::strcmp(key, "Square button")) return "gow2_ui/LIGHT.png";
 		if (!std::strcmp(key, "Circle button")) return "gow2_ui/GRAB.png";
 		if (!std::strcmp(key, "Cross button")) return "gow2_ui/JUMP.png";
+	}
+	if (special == SpecialLayout2::Tekken6) {
+		if (!std::strcmp(key, "Triangle button")) return "tekken6_ui/TRIANGLE.png";
+		if (!std::strcmp(key, "Square button")) return "tekken6_ui/SQUARE.png";
+		if (!std::strcmp(key, "Circle button")) return "tekken6_ui/CIRCLE.png";
+		if (!std::strcmp(key, "Cross button")) return "tekken6_ui/CROSS.png";
 	}
 	// The Warriors Layout 2: face buttons keep the stock
 	// original art (owner order); only the combo buttons
@@ -2092,7 +2102,7 @@ GamepadEmuView::GamepadEmuView(const TouchControlConfig &config, float xres, flo
 		// the editor and opacity example too - Kustomisasi Khusus
 		// brings it back.
 		// GoW/FF combo entries have no show key and always show.
-		if (special == SpecialLayout2::TheWarriors && !pos.show) {
+		if ((special == SpecialLayout2::TheWarriors || special == SpecialLayout2::Tekken6) && !pos.show) {
 			return;
 		}
 		const bool moved = pos.x != -1.0f;
@@ -2145,6 +2155,13 @@ GamepadEmuView::GamepadEmuView(const TouchControlConfig &config, float xres, flo
 		addComboButton(CTRL_LTRIGGER | CTRL_CROSS, "Warriors Shoulder L+Cross combo", "warriors_ui/SHOULDER.png", config.touchWarriorsShoulder, 0.6201f, 0.5568f, CTRL_LTRIGGER);
 		addComboButton(CTRL_TRIANGLE | CTRL_CIRCLE, "Warriors Spray Triangle+Circle combo", "warriors_ui/SPRAY.png", config.touchWarriorsSpray, 0.6982f, 0.5568f, CTRL_TRIANGLE, 0, true);
 		addComboButton(CTRL_CROSS | CTRL_CIRCLE, "Warriors Grapple Cross+Circle combo", "warriors_ui/GRAPPLE.png", config.touchWarriorsGrapple, 0.6201f, 0.7442f, CTRL_CROSS);
+	} else if (special == SpecialLayout2::Tekken6) {
+		// Tekken 6 Layout 2: stock pad, punch/kick face icons,
+		// 4 simultaneous combos (preview grid, no overlap).
+		addComboButton(CTRL_SQUARE | CTRL_TRIANGLE, "Tekken6 Combo1 Square+Triangle combo", "tekken6_ui/COMBO1.png", config.touchTekken6Combo1, 0.4250f, 0.3694f, 0, 0, true);
+		addComboButton(CTRL_CROSS | CTRL_CIRCLE, "Tekken6 Combo2 Cross+Circle combo", "tekken6_ui/COMBO2.png", config.touchTekken6Combo2, 0.5030f, 0.3694f, 0, 0, true);
+		addComboButton(CTRL_SQUARE | CTRL_CROSS, "Tekken6 Combo3 Square+Cross combo", "tekken6_ui/COMBO3.png", config.touchTekken6Combo3, 0.4250f, 0.5568f, 0, 0, true);
+		addComboButton(CTRL_TRIANGLE | CTRL_CIRCLE, "Tekken6 Combo4 Triangle+Circle combo", "tekken6_ui/COMBO4.png", config.touchTekken6Combo4, 0.5030f, 0.5568f, 0, 0, true);
 	}
 
 	// Add the two gesture zones.

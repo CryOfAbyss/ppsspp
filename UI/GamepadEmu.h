@@ -35,13 +35,14 @@ class ControlMapper;
 
 // PPSSPP Classic fork: per-game Layout 2 specials. Layout 1 is always
 // the untouched stock default; only Layout 2 gets these.
-enum class SpecialLayout2 { None, FFType0, GodOfWar, MCLA, Juiced2, JuicedEliminator, SegaRally, GranTurismo, TheWarriors };
+enum class SpecialLayout2 { None, FFType0, GodOfWar, MCLA, Juiced2, JuicedEliminator, SegaRally, GranTurismo, TheWarriors, Tekken6 };
 
 // PPSSPP Classic fork: The Warriors (USA ULUS10213, EU ULES00483, as
 // reported by paramSFO's DISC_ID, which has no dash). Layout 2 is
 // the stock pad exactly as-is plus 8 combo buttons (see
 // GamepadEmu.cpp); Layout 1 stays the untouched stock default.
 bool IsTheWarriorsGame();
+bool IsTekken6Game();  // Tekken 6 USA ULUS10466
 
 class GamepadEmuView : public UI::AnchorLayout {
 public:
