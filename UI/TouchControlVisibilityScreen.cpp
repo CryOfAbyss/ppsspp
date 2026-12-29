@@ -36,6 +36,7 @@
 #include "UI/TouchControlVisibilityScreen.h"
 #include "UI/CustomButtonMappingScreen.h"
 #include "Core/ELF/ParamSFO.h"
+#include "Core/System.h"  // g_paramSFO declaration (Kustomisasi Khusus DISC_ID check)
 #include "UI/GamepadEmu.h"  // IsTheWarriorsGame()/IsTekken6Game()/IsGuitarHeroGame() + art textures
 #include "UI/GOWOverlay.h"  // IsGodOfWarGame()
 
