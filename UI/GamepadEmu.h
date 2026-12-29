@@ -190,6 +190,14 @@ public:
 	// the game would execute/buffer them before the second bit
 	// lands. False = staged delivery as before.
 	void SetComboSimultaneous(bool simultaneous) { comboSimultaneous_ = simultaneous; }
+	// PPSSPP Classic fork: visual own-touch (Guitar Hero frets). A
+	// fret is a single PSP bit that a stock button also carries
+	// (Orange = R), so the stock visual check lit both. With this
+	// set, only the touched fret animates and the stock button of
+	// the same bit stays still (visual suppress, set in Touch);
+	// touching the stock button does not animate the fret either.
+	// Input delivery is unchanged - immediate down/up, no staging.
+	void SetVisualOwnTouch(bool ownTouch) { visualOwnTouch_ = ownTouch; }
 	// PPSSPP Classic fork: sequence combo (The Warriors
 	// Square-Square-Cross): one tap sends the given bits one at a
 	// time as separate taps (down, up, down, up, ...) in order -
@@ -217,6 +225,7 @@ private:
 	int comboFirstBit_ = 0;
 	int holdFrames_ = 0;
 	bool comboSimultaneous_ = false;
+	bool visualOwnTouch_ = false;
 	// Sequence combo state (stage 4 in Update): steps to send,
 	// which step is currently down (or next, while in the gap),
 	// and whether that step is in its up-gap between taps.

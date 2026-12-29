@@ -548,6 +548,9 @@ bool PSPButton::Touch(const TouchInput &input) {
 			}
 			comboReleased_ = false;
 		} else {
+			if (visualOwnTouch_) {
+				AdjustComboVisualSuppress(pspButtonBit_, 1);
+			}
 			__CtrlUpdateButtons(pspButtonBit_, 0);
 		}
 	} else if (lastDown && !down) {
@@ -558,6 +561,9 @@ bool PSPButton::Touch(const TouchInput &input) {
 			comboReleased_ = true;
 		} else {
 			__CtrlUpdateButtons(0, pspButtonBit_);
+			if (visualOwnTouch_) {
+				AdjustComboVisualSuppress(pspButtonBit_, -1);
+			}
 		}
 	}
 	return retval;
@@ -721,6 +727,14 @@ void CustomButton::Update() {
 }
 
 bool PSPButton::IsDownVisually() const {
+	if (visualOwnTouch_) {
+		// Guitar Hero fret: only its own touch animates it. The
+		// stock button sharing the bit (Orange fret = R shoulder)
+		// is held still by the visual suppress set in Touch, and
+		// touching that stock button (or a physical pad) does not
+		// animate the fret.
+		return pointerDownMask_ != 0;
+	}
 	const uint32_t visual = __CtrlPeekButtonsVisual();
 	if (holdFrames_ > 0 && !IsComboButton(pspButtonBit_)) {
 		// Hold button: only this button animates, for the whole
@@ -2020,16 +2034,19 @@ GamepadEmuView::GamepadEmuView(const TouchControlConfig &config, float xres, flo
 		return addPSPButton(buttonBit, key, roundImage, ImageID("I_ROUND"), img, config.touchActionButtonCenter, off);
 	};
 	const bool guitarHero = special == SpecialLayout2::GuitarHero;
+	// Guitar Hero: only the buttons no fret carries come back -
+	// Square and Cross here; Circle (Blue fret) and Triangle
+	// (Yellow fret) stay suppressed so nothing is doubled.
 	if (!guitarHero && config.bShowTouchCircle) {
 		addActionButton(CTRL_CIRCLE, "Circle button", ImageID("I_CIRCLE"), config.touchActionCircle, circleOffset);
 	}
-	if (!guitarHero && config.bShowTouchCross) {
+	if (config.bShowTouchCross) {
 		addActionButton(CTRL_CROSS, "Cross button", ImageID("I_CROSS"), config.touchActionCross, crossOffset);
 	}
 	if (!guitarHero && config.bShowTouchTriangle) {
 		addActionButton(CTRL_TRIANGLE, "Triangle button", ImageID("I_TRIANGLE"), config.touchActionTriangle, triangleOffset);
 	}
-	if (!guitarHero && config.bShowTouchSquare) {
+	if (config.bShowTouchSquare) {
 		addActionButton(CTRL_SQUARE, "Square button", ImageID("I_SQUARE"), config.touchActionSquare, squareOffset);
 	}
 
@@ -2055,7 +2072,7 @@ GamepadEmuView::GamepadEmuView(const TouchControlConfig &config, float xres, flo
 		rTrigger->FlipImageH(true);
 	}
 
-	if (!guitarHero && config.touchDpad.show) {
+	if (config.touchDpad.show) {
 		const ImageID dirImage = g_Config.iTouchButtonStyle ? ImageID("I_DIR_LINE") : ImageID("I_DIR");
 		auto *dpad = Add(new PSPDpad(dirImage, "D-pad", ImageID("I_DIR"), ImageID("I_ARROW"), config.touchDpad.scale, config.fDpadSpacing, buttonLayoutParams(config.touchDpad)));
 		// PPSSPP Classic fork: per-arm placement (slot order: right,
@@ -2069,7 +2086,11 @@ GamepadEmuView::GamepadEmuView(const TouchControlConfig &config, float xres, flo
 		static const float armYOff[4] = { 0.0f, 1.0f, 0.0f, -1.0f };
 		PSPDpad::ArmOverride armOverrides[4];
 		for (int i = 0; i < 4; i++) {
-			armOverrides[i].hidden = !armPos[i]->show;
+			// Guitar Hero: left (Green fret) and up (Red fret) arms
+			// stay hidden - only the missing down/right arms show,
+			// so no direction is doubled. Slot order right, down,
+			// left, up.
+			armOverrides[i].hidden = !armPos[i]->show || (guitarHero && i >= 2);
 			armOverrides[i].scale = config.touchDpad.scale;
 			armOverrides[i].offX = armXOff[i] * stockOff;
 			armOverrides[i].offY = armYOff[i] * stockOff;
@@ -2086,7 +2107,7 @@ GamepadEmuView::GamepadEmuView(const TouchControlConfig &config, float xres, flo
 		}
 	}
 
-	if (!guitarHero && config.touchAnalogStick.show) {
+	if (config.touchAnalogStick.show) {
 		auto *stick = Add(new PSPStick(stickBg, "Left analog stick", stickImage, ImageID("I_STICK"), 0, config.touchAnalogStick.scale, buttonLayoutParams(config.touchAnalogStick)));
 		if (special != SpecialLayout2::None) {
 			stick->SetOpacityLayout2Key("Left analog stick");
@@ -2120,7 +2141,7 @@ GamepadEmuView::GamepadEmuView(const TouchControlConfig &config, float xres, flo
 	// the combo in the touch layout editor (stored x != -1); until
 	// then it sits at the built-in default spot below, exactly as
 	// before editor support existed.
-	auto addComboButton = [this, roundImage, xres, yres, special](int bits, const char *key, const char *art, const ConfigTouchPos &pos, float defX, float defY, int firstBit = 0, int holdFrames = 0, bool simultaneous = false, const int *sequence = nullptr, int sequenceCount = 0, float defScale = 1.15f) {
+	auto addComboButton = [this, roundImage, xres, yres, special](int bits, const char *key, const char *art, const ConfigTouchPos &pos, float defX, float defY, int firstBit = 0, int holdFrames = 0, bool simultaneous = false, const int *sequence = nullptr, int sequenceCount = 0, float defScale = 1.15f, bool visualOwnTouch = false) {
 		// The Warriors combos carry a persisted show flag; a hidden
 		// combo is not created in-game at all, and is absent from
 		// the editor and opacity example too - Kustomisasi Khusus
@@ -2136,6 +2157,7 @@ GamepadEmuView::GamepadEmuView(const TouchControlConfig &config, float xres, flo
 		combo->SetComboFirstBit(firstBit);
 		combo->SetHoldFrames(holdFrames);
 		combo->SetComboSimultaneous(simultaneous);
+		combo->SetVisualOwnTouch(visualOwnTouch);
 		if (sequence && sequenceCount > 0) {
 			combo->SetComboSequence(sequence, sequenceCount);
 		}
@@ -2188,19 +2210,24 @@ GamepadEmuView::GamepadEmuView(const TouchControlConfig &config, float xres, flo
 		addComboButton(CTRL_TRIANGLE | CTRL_CIRCLE, "Tekken6 Combo4 Triangle+Circle combo", "tekken6_ui/COMBO4.png", config.touchTekken6Combo4, 0.5030f, 0.5568f, 0, 0, true);
 	} else if (special == SpecialLayout2::GuitarHero) {
 		// Guitar Hero Layout 2 (owner preview): 5 square frets in
-		// one row, badge on the fret only; stock face/D-pad/analog/
-		// HOME/custom are suppressed above, L/R + gear + speed +
-		// SELECT/START stay original. Mapping from the port's
+		// one row, badge on the fret only. Only the stock buttons
+		// no fret carries show above (Square, Cross, D-pad down/
+		// right, left analog) - Circle/Triangle/D-pad left/up are
+		// the Blue/Yellow/Green/Red frets, so they stay suppressed
+		// and nothing is doubled; HOME/custom/right analog stay
+		// suppressed, L/R + gear + speed + SELECT/START original.
+		// Frets are visual own-touch: pressing Orange must not
+		// light the R shoulder, and vice versa. Mapping from the port's
 		// controls: Green=D-pad Left, Red=D-pad Up, Yellow=Triangle,
 		// Blue=Circle, Orange=R (SELECT=Star Power, START=Pause).
 		// Centres from the preview (2048 wide: x 640/832/1024/1216/
 		// 1408, y 0.71 of height); spacing 0.0938 > fret width at
 		// scale 1.25 (~0.083), so no overlap.
-		addComboButton(CTRL_LEFT, "GuitarHero Green fret", "guitarhero_ui/GREEN.png", config.touchGuitarHeroGreen, 0.3125f, 0.7100f, 0, 0, true, nullptr, 0, 1.25f);
-		addComboButton(CTRL_UP, "GuitarHero Red fret", "guitarhero_ui/RED.png", config.touchGuitarHeroRed, 0.4063f, 0.7100f, 0, 0, true, nullptr, 0, 1.25f);
-		addComboButton(CTRL_TRIANGLE, "GuitarHero Yellow fret", "guitarhero_ui/YELLOW.png", config.touchGuitarHeroYellow, 0.5000f, 0.7100f, 0, 0, true, nullptr, 0, 1.25f);
-		addComboButton(CTRL_CIRCLE, "GuitarHero Blue fret", "guitarhero_ui/BLUE.png", config.touchGuitarHeroBlue, 0.5938f, 0.7100f, 0, 0, true, nullptr, 0, 1.25f);
-		addComboButton(CTRL_RTRIGGER, "GuitarHero Orange fret", "guitarhero_ui/ORANGE.png", config.touchGuitarHeroOrange, 0.6875f, 0.7100f, 0, 0, true, nullptr, 0, 1.25f);
+		addComboButton(CTRL_LEFT, "GuitarHero Green fret", "guitarhero_ui/GREEN.png", config.touchGuitarHeroGreen, 0.3125f, 0.7100f, 0, 0, true, nullptr, 0, 1.25f, true);
+		addComboButton(CTRL_UP, "GuitarHero Red fret", "guitarhero_ui/RED.png", config.touchGuitarHeroRed, 0.4063f, 0.7100f, 0, 0, true, nullptr, 0, 1.25f, true);
+		addComboButton(CTRL_TRIANGLE, "GuitarHero Yellow fret", "guitarhero_ui/YELLOW.png", config.touchGuitarHeroYellow, 0.5000f, 0.7100f, 0, 0, true, nullptr, 0, 1.25f, true);
+		addComboButton(CTRL_CIRCLE, "GuitarHero Blue fret", "guitarhero_ui/BLUE.png", config.touchGuitarHeroBlue, 0.5938f, 0.7100f, 0, 0, true, nullptr, 0, 1.25f, true);
+		addComboButton(CTRL_RTRIGGER, "GuitarHero Orange fret", "guitarhero_ui/ORANGE.png", config.touchGuitarHeroOrange, 0.6875f, 0.7100f, 0, 0, true, nullptr, 0, 1.25f, true);
 	}
 
 	// Add the two gesture zones.

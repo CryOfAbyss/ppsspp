@@ -965,7 +965,9 @@ void ControlLayoutView::CreateViews() {
 			{ touch.touchActionSquare, touch.bShowTouchSquare, -spacingPx, 0.0f, ImageID("I_SQUARE"), "Square button", gowLayout2 ? "gow2_ui/LIGHT.png" : tekken6Layout2 ? "tekken6_ui/SQUARE.png" : "orig_ui/BUTTON_SQUARE.png", 3 },
 		};
 		for (const ActionButtonDef &def : defs) {
-			if (guitarHeroLayout2 || !def.show) {
+			// Guitar Hero: only Square/Cross come back in the editor
+			// (Circle/Triangle are the Blue/Yellow frets - doubled).
+			if ((guitarHeroLayout2 && def.scratchIndex != 1 && def.scratchIndex != 3) || !def.show) {
 				continue;
 			}
 			ConfigTouchPos &scratch = individualScratch_[def.scratchIndex];
@@ -984,7 +986,7 @@ void ControlLayoutView::CreateViews() {
 		}
 	}
 
-	if (!guitarHeroLayout2 && touch.touchDpad.show) {
+	if (touch.touchDpad.show) {
 		dpadControl_ = new PSPDPadButtons(touch.touchDpad, "D-pad", touch.fDpadSpacing, bounds);
 		controls_.push_back(dpadControl_);
 	}
@@ -992,7 +994,7 @@ void ControlLayoutView::CreateViews() {
 	// PPSSPP Classic fork: the four D-pad arms as individual
 	// controls, with the same seeding/write-back rule as the action
 	// buttons above.
-	if (!guitarHeroLayout2 && touch.touchDpad.show) {
+	if (touch.touchDpad.show) {
 		const float rPx = D_pad_Radius * touch.fDpadSpacing * layoutAreaScale;
 		const ImageID dirImage = g_Config.iTouchButtonStyle ? ImageID("I_DIR_LINE") : ImageID("I_DIR");
 		struct DpadArmDef {
@@ -1011,7 +1013,8 @@ void ControlLayoutView::CreateViews() {
 		};
 		for (int i = 0; i < 4; i++) {
 			const DpadArmDef &def = defs[i];
-			if (!def.perArm.show) {
+			// Guitar Hero: left/up arms are the Green/Red frets.
+			if (!def.perArm.show || (guitarHeroLayout2 && i >= 2)) {
 				continue;
 			}
 			ConfigTouchPos &scratch = individualScratch_[def.scratchIndex];
@@ -1135,7 +1138,7 @@ void ControlLayoutView::CreateViews() {
 		}
 	}
 
-	if (!guitarHeroLayout2 && touch.touchAnalogStick.show) {
+	if (touch.touchAnalogStick.show) {
 		controls_.push_back(new PSPStickDragDrop(touch.touchAnalogStick, "Left analog stick", stickBg, stickImage, bounds, touch.fLeftStickHeadScale));
 	}
 	if (!guitarHeroLayout2 && touch.touchRightAnalogStick.show) {

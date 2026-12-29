@@ -24,6 +24,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -344,7 +345,9 @@ void AddStockLayout2Items(std::vector<OpacityItem> &items, bool gow, bool warrio
 		{ touch.bShowTouchSquare, touch.touchActionSquare, -spacing, 0.0f, ImageID("I_SQUARE"), "Square button", "Square", gow ? "gow2_ui/LIGHT.png" : tekken6 ? "tekken6_ui/SQUARE.png" : "orig_ui/BUTTON_SQUARE.png" },
 	};
 	for (const ActionDef &def : actions) {
-		if (guitarHero) break;
+		// Guitar Hero: Circle/Triangle are the Blue/Yellow frets;
+		// only the missing Cross/Square show, nothing doubled.
+		if (guitarHero && (std::string_view(def.key) == "Circle button" || std::string_view(def.key) == "Triangle button")) continue;
 		const bool own = def.perButton.x != -1.0f;
 		// Same rule as GamepadEmuView::addActionButton: bShowTouch*
 		// plus the show flag of the position actually used.
@@ -375,7 +378,8 @@ void AddStockLayout2Items(std::vector<OpacityItem> &items, bool gow, bool warrio
 		{ touch.touchDpadUp, 0.0f, -armOff, "D-pad up", "D-Pad atas", "orig_ui/DPAD_UP.png" },
 	};
 	for (const ArmDef &def : arms) {
-		if (guitarHero) break;
+		// Guitar Hero: left/up arms are the Green/Red frets.
+		if (guitarHero && (std::string_view(def.key) == "D-pad left" || std::string_view(def.key) == "D-pad up")) continue;
 		if (!touch.touchDpad.show || !def.perArm.show) {
 			continue;
 		}
@@ -388,7 +392,7 @@ void AddStockLayout2Items(std::vector<OpacityItem> &items, bool gow, bool warrio
 	}
 
 	// Analog sticks.
-	if (!guitarHero && touch.touchAnalogStick.show) {
+	if (touch.touchAnalogStick.show) {
 		auto *stick = new PSPStick(stickBg, "Left analog stick", stickImage, ImageID("I_STICK"), 0,
 			touch.touchAnalogStick.scale, new UI::LayoutParams(UI::FILL_PARENT, UI::FILL_PARENT));
 		stick->SetOpacityLayout2Key("Left analog stick");
