@@ -1852,6 +1852,19 @@ static const ConfigSectionMeta g_sectionMeta[] = {
 	{ &g_Config.touchControlsPortrait, touchControlSettings, ARRAY_SIZE(touchControlSettings), "TouchControls.Portrait"},  // These we don't want to read from the old settings, since for most people, those settings will be bad.
 	{ &g_Config.touchControls2Landscape, touchControlSettings, ARRAY_SIZE(touchControlSettings), "TouchControls2.Landscape" },  // PPSSPP Classic fork: second touch layout, same keys, own sections.
 	{ &g_Config.touchControls2Portrait, touchControlSettings, ARRAY_SIZE(touchControlSettings), "TouchControls2.Portrait" },
+	// PPSSPP Classic fork: Layout 2 khusus per game (see Config.h).
+	// Same keys, one section pair per special game; games without a
+	// special Layout 2 only ever use TouchControls2.Landscape/Portrait.
+	{ &g_Config.touchControls2WarriorsLandscape, touchControlSettings, ARRAY_SIZE(touchControlSettings), "TouchControls2.Warriors.Landscape" },
+	{ &g_Config.touchControls2WarriorsPortrait, touchControlSettings, ARRAY_SIZE(touchControlSettings), "TouchControls2.Warriors.Portrait" },
+	{ &g_Config.touchControls2Tekken6Landscape, touchControlSettings, ARRAY_SIZE(touchControlSettings), "TouchControls2.Tekken6.Landscape" },
+	{ &g_Config.touchControls2Tekken6Portrait, touchControlSettings, ARRAY_SIZE(touchControlSettings), "TouchControls2.Tekken6.Portrait" },
+	{ &g_Config.touchControls2GuitarHeroLandscape, touchControlSettings, ARRAY_SIZE(touchControlSettings), "TouchControls2.GuitarHero.Landscape" },
+	{ &g_Config.touchControls2GuitarHeroPortrait, touchControlSettings, ARRAY_SIZE(touchControlSettings), "TouchControls2.GuitarHero.Portrait" },
+	{ &g_Config.touchControls2GodOfWarLandscape, touchControlSettings, ARRAY_SIZE(touchControlSettings), "TouchControls2.GodOfWar.Landscape" },
+	{ &g_Config.touchControls2GodOfWarPortrait, touchControlSettings, ARRAY_SIZE(touchControlSettings), "TouchControls2.GodOfWar.Portrait" },
+	{ &g_Config.touchControls2FFType0Landscape, touchControlSettings, ARRAY_SIZE(touchControlSettings), "TouchControls2.FFType0.Landscape" },
+	{ &g_Config.touchControls2FFType0Portrait, touchControlSettings, ARRAY_SIZE(touchControlSettings), "TouchControls2.FFType0.Portrait" },
 	{ &g_Config.gestureControls[0], gestureControlSettings, ARRAY_SIZE(gestureControlSettings), "GestureControls.Left", "General"},  // We read the old settings from [General], since most of them used to be there (except the analog stuff).
 	{ &g_Config.gestureControls[1], gestureControlSettings, ARRAY_SIZE(gestureControlSettings), "GestureControls.Right", "General"},  // We read the old settings from [General], since most of them used to be there (except the analog stuff).
 };
@@ -1866,6 +1879,44 @@ ConfigBlock *GetConfigBlockForSection(std::string_view sectionName) {
 }
 
 const size_t numSections = ARRAY_SIZE(g_sectionMeta);
+
+// PPSSPP Classic fork: the per-special-game Layout 2 sections
+// (TouchControls2.<Game>.*). They live in the MAIN ini only, even
+// though the shared touch settings carry CfgFlag::PER_GAME: a
+// game-specific ini must neither capture another game's profile
+// (stale cross-write) nor hide this game's edits from the main
+// ini. The global TouchControls2.Landscape/Portrait sections keep
+// their existing per-game behaviour unchanged.
+static bool IsSpecialLayout2Section(std::string_view section) {
+	return section.starts_with("TouchControls2.") &&
+		section != "TouchControls2.Landscape" &&
+		section != "TouchControls2.Portrait";
+}
+
+// PPSSPP Classic fork: one-time migration for the per-game Layout 2
+// khusus profiles. A profile whose section has never been saved
+// starts as a copy of the current global Layout 2, so positions
+// already arranged (which used to leak between special games) are
+// kept as each game's starting point instead of being reset. Once
+// saved, each profile evolves independently.
+static void MigrateSpecialLayout2Profiles(Config &config, const IniFile &iniFile) {
+	struct Profile { TouchControlConfig *landscape; TouchControlConfig *portrait; const char *name; };
+	const Profile profiles[] = {
+		{ &config.touchControls2WarriorsLandscape, &config.touchControls2WarriorsPortrait, "Warriors" },
+		{ &config.touchControls2Tekken6Landscape, &config.touchControls2Tekken6Portrait, "Tekken6" },
+		{ &config.touchControls2GuitarHeroLandscape, &config.touchControls2GuitarHeroPortrait, "GuitarHero" },
+		{ &config.touchControls2GodOfWarLandscape, &config.touchControls2GodOfWarPortrait, "GodOfWar" },
+		{ &config.touchControls2FFType0Landscape, &config.touchControls2FFType0Portrait, "FFType0" },
+	};
+	for (const Profile &profile : profiles) {
+		if (!iniFile.HasSection((std::string("TouchControls2.") + profile.name + ".Landscape").c_str())) {
+			*profile.landscape = config.touchControls2Landscape;
+		}
+		if (!iniFile.HasSection((std::string("TouchControls2.") + profile.name + ".Portrait").c_str())) {
+			*profile.portrait = config.touchControls2Portrait;
+		}
+	}
+}
 
 std::map<const void *, ConfigSettingRef> &Config::getPtrLUT() {
 	static std::map<const void *, ConfigSettingRef> lut;
@@ -2086,6 +2137,7 @@ void Config::Load(const char *iniFileName, const char *controllerIniFilename) {
 	if (!iniFile.HasSection("TouchControls2.Portrait")) {
 		touchControls2Portrait = touchControlsPortrait;
 	}
+	MigrateSpecialLayout2Profiles(*this, iniFile);
 
 	iRunCount++;
 
@@ -2237,8 +2289,16 @@ void Config::ForceDefaultTouchLayout() {
 	// --default-touch-layout means the same thing on both layouts.
 	touchControls2Landscape.ResetLayout();
 	touchControls2Portrait.ResetLayout();
+	touchControls2WarriorsLandscape.ResetLayout(); touchControls2WarriorsPortrait.ResetLayout();
+	touchControls2Tekken6Landscape.ResetLayout(); touchControls2Tekken6Portrait.ResetLayout();
+	touchControls2GuitarHeroLandscape.ResetLayout(); touchControls2GuitarHeroPortrait.ResetLayout();
+	touchControls2GodOfWarLandscape.ResetLayout(); touchControls2GodOfWarPortrait.ResetLayout();
+	touchControls2FFType0Landscape.ResetLayout(); touchControls2FFType0Portrait.ResetLayout();
 	// InitPadLayout() fills in positions for the screen, which mustn't be saved either.
-	const TouchControlConfig *blocks[] = { &touchControlsLandscape, &touchControlsPortrait, &touchControls2Landscape, &touchControls2Portrait };
+	const TouchControlConfig *blocks[] = { &touchControlsLandscape, &touchControlsPortrait, &touchControls2Landscape, &touchControls2Portrait,
+		&touchControls2WarriorsLandscape, &touchControls2WarriorsPortrait, &touchControls2Tekken6Landscape, &touchControls2Tekken6Portrait,
+		&touchControls2GuitarHeroLandscape, &touchControls2GuitarHeroPortrait, &touchControls2GodOfWarLandscape, &touchControls2GodOfWarPortrait,
+		&touchControls2FFType0Landscape, &touchControls2FFType0Portrait };
 	for (const auto &[ptr, ref] : getPtrLUT()) {
 		for (const TouchControlConfig *block : blocks) {
 			const char *start = (const char *)block;
@@ -2284,8 +2344,10 @@ bool Config::Save(const char *saveReason) {
 			Section *section = iniFile.GetOrCreateSection(meta.section);
 			ConfigBlock *configBlock = meta.configBlock;
 			for (size_t j = 0; j < meta.settingsCount; j++) {
-				if (IsGameSpecific() && (meta.settings[j].Flags() & CfgFlag::PER_GAME)) {
+				if (IsGameSpecific() && (meta.settings[j].Flags() & CfgFlag::PER_GAME) && !IsSpecialLayout2Section(meta.section)) {
 					// Skip per-game settings in non-game-specific ini.
+					// Exception: per-special-game Layout 2 profiles
+					// belong to the main ini (see above).
 					continue;
 				}
 				if (!ShouldSaveSetting(meta.settings[j].GetVoidPtr(configBlock))) {
@@ -2759,6 +2821,9 @@ bool Config::SaveGameConfig(const std::string &gameId, std::string_view titleFor
 
 	// Do all the actual saving.
 	for (const ConfigSectionMeta &meta : g_sectionMeta) {
+		if (IsSpecialLayout2Section(meta.section)) {
+			continue;  // main ini only, see IsSpecialLayout2Section
+		}
 		Section *section = iniFile.GetOrCreateSection(meta.section);
 		ConfigBlock *configBlock = meta.configBlock;
 		for (size_t j = 0; j < meta.settingsCount; j++) {
@@ -2828,6 +2893,9 @@ bool Config::LoadGameConfig(const std::string &gameId) {
 	}
 
 	for (const ConfigSectionMeta &meta : g_sectionMeta) {
+		if (IsSpecialLayout2Section(meta.section)) {
+			continue;  // main ini only, see IsSpecialLayout2Section
+		}
 		Section *section = iniFile.GetSection(meta.section);
 		ConfigBlock *configBlock = meta.configBlock;
 		// Not found? Try the fallback (to upgrade settings that have been moved from old sections).
@@ -2890,6 +2958,7 @@ void Config::UnloadGameConfig() {
 	if (!iniFile.HasSection("TouchControls2.Portrait")) {
 		touchControls2Portrait = touchControlsPortrait;
 	}
+	MigrateSpecialLayout2Profiles(*this, iniFile);
 
 	auto postShaderSetting = iniFile.GetOrCreateSection("PostShaderSetting")->ToMap();
 	mPostShaderSetting.clear();

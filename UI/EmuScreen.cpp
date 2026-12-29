@@ -102,6 +102,21 @@ static bool IsFFType0Game() {
 	const std::string id = g_paramSFO.GetValueString("DISC_ID");
 	return id == "NPJH50443" || id == "NPJH50444" || id == "ULJM05900" || id == "ULJM05901";
 }
+
+// PPSSPP Classic fork: which per-game Layout 2 khusus store the
+// booted game uses (Config::iLayout2SpecialStore). Games without a
+// special Layout 2 return 0 = the global Layout 2 profile, so they
+// never follow a special game's edits, and special games never
+// follow each other. Racing specials keep their own overlay stores
+// and also return 0 here (their stock profile is unused in-game).
+static int Layout2SpecialStoreForGame() {
+	if (IsTheWarriorsGame()) return 1;
+	if (IsTekken6Game()) return 2;
+	if (IsGuitarHeroGame()) return 3;
+	if (IsGodOfWarGame()) return 4;
+	if (IsFFType0Game()) return 5;
+	return 0;
+}
 #include "UI/PauseScreen.h"
 #include "UI/LoadStateConfirmScreen.h"
 #include "UI/MainScreen.h"
@@ -1464,6 +1479,7 @@ std::string EmuScreen::TouchControlsSignature() {
 	}
 	const DeviceOrientation orientation = GetDeviceOrientation();
 	const Bounds &bounds = GetLayoutBounds(*screenManager()->getUIContext());
+	g_Config.iLayout2SpecialStore = Layout2SpecialStoreForGame();
 	const TouchControlConfig &touch = g_Config.GetTouchControlsConfig(orientation);
 	const TouchControlConfig &touch2 = g_Config.GetTouchControlsConfig2(orientation);
 	const DisplayLayoutConfig &display = g_Config.GetDisplayLayoutConfig(orientation);
@@ -1606,6 +1622,7 @@ void EmuScreen::RequestRecreateViews(std::string_view reason, bool force) {
 		// so the signature is comparable with the stored one.
 		const DeviceOrientation orientation = GetDeviceOrientation();
 		const Bounds &bounds = GetLayoutBounds(*screenManager()->getUIContext());
+		g_Config.iLayout2SpecialStore = Layout2SpecialStoreForGame();
 		InitPadLayout(&g_Config.GetTouchControlsConfig(orientation), orientation, bounds.w, bounds.h);
 		InitPadLayout(&g_Config.GetTouchControlsConfig2(orientation), orientation, bounds.w, bounds.h);
 		InitLayoutSwitchPos(bounds.w, bounds.h);
@@ -1716,6 +1733,7 @@ void EmuScreen::CreateViews() {
 
 	const DeviceOrientation deviceOrientation = GetDeviceOrientation();
 
+	g_Config.iLayout2SpecialStore = Layout2SpecialStoreForGame();
 	TouchControlConfig &touch = g_Config.GetTouchControlsConfig(deviceOrientation);
 	TouchControlConfig &touch2 = g_Config.GetTouchControlsConfig2(deviceOrientation);
 

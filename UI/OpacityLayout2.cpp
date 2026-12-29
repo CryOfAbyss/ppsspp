@@ -995,6 +995,12 @@ void OpacityLayout2Screen::CreateViews() {
 	} else {
 		// GoW / FF Type-0: seed the Layout 2 profile defaults the
 		// same way the game and the layout editor do.
+		g_Config.iLayout2SpecialStore = IsTheWarriorsGame() ? 1
+			: IsTekken6Game() ? 2
+			: IsGuitarHeroGame() ? 3
+			: IsGodOfWarGame() ? 4
+			: IsFFType0GameForOpacity() ? 5
+			: 0;
 		TouchControlConfig &touch2 = g_Config.GetTouchControlsConfig2(orientation);
 		InitPadLayout(&touch2, orientation, bounds.w, bounds.h);
 		AddStockLayout2Items(items, IsGodOfWarGame(), IsTheWarriorsGame(), IsTekken6Game(), IsGuitarHeroGame(), touch2, bounds.w, bounds.h);

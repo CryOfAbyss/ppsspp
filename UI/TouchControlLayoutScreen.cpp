@@ -489,6 +489,15 @@ class DragDropButton;
 // PPSSPP Classic fork: the editor edits one of the two touch layout
 // profiles; this picks the config block for the selected slot.
 static TouchControlConfig &TouchConfigForSlot(int slot, DeviceOrientation orientation) {
+	// PPSSPP Classic fork: Layout 2 khusus edits go to that game's
+	// own store; a game without a special Layout 2 edits the global
+	// Layout 2 profile and never a special game's (see Config.h).
+	g_Config.iLayout2SpecialStore = IsTheWarriorsGame() ? 1
+		: IsTekken6Game() ? 2
+		: IsGuitarHeroGame() ? 3
+		: IsGodOfWarGame() ? 4
+		: IsFFType0GameForEditor() ? 5
+		: 0;
 	return slot == 2 ? g_Config.GetTouchControlsConfig2(orientation) : g_Config.GetTouchControlsConfig(orientation);
 }
 

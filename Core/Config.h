@@ -631,6 +631,34 @@ public:
 	TouchControlConfig touchControls2Landscape;
 	TouchControlConfig touchControls2Portrait;
 
+	// PPSSPP Classic fork: Layout 2 khusus store per game. Games
+	// without a special Layout 2 keep using the global
+	// touchControls2* profile above and never follow a special
+	// game's edits; each special game below has its OWN profile
+	// (own ini sections TouchControls2.<Game>.*), so moving stock
+	// buttons in The Warriors no longer moves them in Tekken 6 /
+	// Guitar Hero / GoW / FF Type-0. First run each profile is a
+	// one-time copy of the global Layout 2 (see Config::Load), so
+	// positions the user already set are not lost.
+	TouchControlConfig touchControls2WarriorsLandscape;
+	TouchControlConfig touchControls2WarriorsPortrait;
+	TouchControlConfig touchControls2Tekken6Landscape;
+	TouchControlConfig touchControls2Tekken6Portrait;
+	TouchControlConfig touchControls2GuitarHeroLandscape;
+	TouchControlConfig touchControls2GuitarHeroPortrait;
+	TouchControlConfig touchControls2GodOfWarLandscape;
+	TouchControlConfig touchControls2GodOfWarPortrait;
+	TouchControlConfig touchControls2FFType0Landscape;
+	TouchControlConfig touchControls2FFType0Portrait;
+
+	// Which special Layout 2 store GetTouchControlsConfig2()
+	// returns. Runtime only, never saved; set from the booted
+	// game's identity wherever the pad/editor/opacity screen is
+	// created. 0 = no special Layout 2 (global profile),
+	// 1 = The Warriors, 2 = Tekken 6, 3 = Guitar Hero,
+	// 4 = God of War, 5 = FF Type-0.
+	int iLayout2SpecialStore = 0;
+
 	// Which of the two touch layouts the on-screen "UI" switch shows
 	// (1 or 2). Runtime only, never saved: sessions start on Layout 1.
 	int iActiveTouchLayout = 1;
@@ -960,10 +988,26 @@ public:
 		return orientation == DeviceOrientation::Portrait ? touchControlsPortrait : touchControlsLandscape;
 	}
 	const TouchControlConfig &GetTouchControlsConfig2(DeviceOrientation orientation) const {
-		return orientation == DeviceOrientation::Portrait ? touchControls2Portrait : touchControls2Landscape;
+		const bool portrait = orientation == DeviceOrientation::Portrait;
+		switch (iLayout2SpecialStore) {
+		case 1: return portrait ? touchControls2WarriorsPortrait : touchControls2WarriorsLandscape;
+		case 2: return portrait ? touchControls2Tekken6Portrait : touchControls2Tekken6Landscape;
+		case 3: return portrait ? touchControls2GuitarHeroPortrait : touchControls2GuitarHeroLandscape;
+		case 4: return portrait ? touchControls2GodOfWarPortrait : touchControls2GodOfWarLandscape;
+		case 5: return portrait ? touchControls2FFType0Portrait : touchControls2FFType0Landscape;
+		default: return portrait ? touchControls2Portrait : touchControls2Landscape;
+		}
 	}
 	TouchControlConfig &GetTouchControlsConfig2(DeviceOrientation orientation) {
-		return orientation == DeviceOrientation::Portrait ? touchControls2Portrait : touchControls2Landscape;
+		const bool portrait = orientation == DeviceOrientation::Portrait;
+		switch (iLayout2SpecialStore) {
+		case 1: return portrait ? touchControls2WarriorsPortrait : touchControls2WarriorsLandscape;
+		case 2: return portrait ? touchControls2Tekken6Portrait : touchControls2Tekken6Landscape;
+		case 3: return portrait ? touchControls2GuitarHeroPortrait : touchControls2GuitarHeroLandscape;
+		case 4: return portrait ? touchControls2GodOfWarPortrait : touchControls2GodOfWarLandscape;
+		case 5: return portrait ? touchControls2FFType0Portrait : touchControls2FFType0Landscape;
+		default: return portrait ? touchControls2Portrait : touchControls2Landscape;
+		}
 	}
 	const TouchControlConfig &GetActiveTouchControlsConfig(DeviceOrientation orientation) const {
 		return iActiveTouchLayout == 2 ? GetTouchControlsConfig2(orientation) : GetTouchControlsConfig(orientation);
