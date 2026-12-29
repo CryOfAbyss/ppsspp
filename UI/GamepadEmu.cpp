@@ -428,8 +428,8 @@ static constexpr int SEQUENCE_DOWN_FRAMES = 5;
 static constexpr int SEQUENCE_GAP_FRAMES = 5;
 
 static uint32_t ComboFirstBit(uint32_t bits, uint32_t explicitFirst = 0) {
-	// The Warriors combos name their modifier explicitly (Square in
-	// Square+Cross, Cross in Cross+Circle): the lowest set bit is
+	// The Warriors combos name their modifier explicitly (Cross in
+	// Cross+Circle): the lowest set bit is
 	// the wrong button there. Every other combo keeps the old rule:
 	// L is the modifier in every GoW/FF Layout 2 combo; fall back to
 	// the lowest set bit for any combo without L.
@@ -495,9 +495,9 @@ bool PSPButton::Touch(const TouchInput &input) {
 			comboFrames_ = 0;
 			comboReleased_ = false;
 		} else if (combo && comboSimultaneous_) {
-			// Simultaneous combo (Warriors Spray): both bits land in
-			// the same frame, straight to stage 2; Update releases
-			// both together once the minimum hold has elapsed.
+			// Simultaneous combo (Warriors Spray, Strong): both bits
+			// land in the same frame, straight to stage 2; Update
+			// releases both together once the minimum hold elapsed.
 			if (comboStage_ == 0) {
 				AdjustComboVisualSuppress(pspButtonBit_, 1);
 				__CtrlUpdateButtons(pspButtonBit_, 0);
@@ -699,6 +699,14 @@ bool PSPButton::IsDownVisually() const {
 		// Hold button: only this button animates, for the whole
 		// held span; the stock button of the same bit stays still
 		// (visual suppress, set in Touch).
+		return pointerDownMask_ != 0 || comboStage_ != 0;
+	}
+	if (comboSequenceCount_ > 0) {
+		// Sequence button (Warriors Square-Square-Cross): only its
+		// own touch animates it. Its bitmask is identical to the
+		// Strong Square+Cross chord, so the visual-bits check below
+		// would light it up whenever Strong is pressed (and a
+		// physical Square+Cross chord is Strong, not the sequence).
 		return pointerDownMask_ != 0 || comboStage_ != 0;
 	}
 	if (IsComboButton(pspButtonBit_)) {
@@ -2116,9 +2124,12 @@ GamepadEmuView::GamepadEmuView(const TouchControlConfig &config, float xres, flo
 		// commands, START pause) plus these 8 combos only, at the
 		// owner's approved preview grid (2048x907 centres
 		// x 950/1110/1270/1430, y 335/505/675 -> the fractions below),
-		// original combo size (scale 1.15, like GoW/FF). Staged
-		// delivery, modifier first, checked one by one:
-		// Dive L+Square, Strong Square+Cross (Square first),
+		// original combo size (scale 1.15, like GoW/FF). Delivery
+		// (staged modifier-first, or simultaneous), checked one by one:
+		// Dive L+Square, Strong Square+Cross (simultaneous, same
+		// frame - Square alone is the light attack and opens the
+		// chain buffer, so a staged Square lead-in reads as the
+		// Square-Square-Cross chain instead of Strong),
 		// Circle-tahan (one tap holds Circle ~40 frames by itself),
 		// Rage L+R, Shoulder L+Cross, Spray Triangle+Circle
 		// (simultaneous, same frame - Triangle alone is action),
@@ -2128,7 +2139,7 @@ GamepadEmuView::GamepadEmuView(const TouchControlConfig &config, float xres, flo
 		static const int squareSquareCrossSeq[3] = { CTRL_SQUARE, CTRL_SQUARE, CTRL_CROSS };
 		addComboButton(CTRL_SQUARE | CTRL_CROSS, "Warriors Square Square Cross combo", "warriors_ui/SQUARE_SQUARE_CROSS.png", config.touchWarriorsSquareSquareCross, 0.4639f, 0.3694f, 0, 0, false, squareSquareCrossSeq, 3);
 		addComboButton(CTRL_LTRIGGER | CTRL_SQUARE, "Warriors Dive L+Square combo", "warriors_ui/DIVE.png", config.touchWarriorsDive, 0.5420f, 0.3694f, CTRL_LTRIGGER);
-		addComboButton(CTRL_SQUARE | CTRL_CROSS, "Warriors Strong Square+Cross combo", "warriors_ui/STRONG.png", config.touchWarriorsStrong, 0.6201f, 0.3694f, CTRL_SQUARE);
+		addComboButton(CTRL_SQUARE | CTRL_CROSS, "Warriors Strong Square+Cross combo", "warriors_ui/STRONG.png", config.touchWarriorsStrong, 0.6201f, 0.3694f, CTRL_SQUARE, 0, true);
 		addComboButton(CTRL_CIRCLE, "Warriors Hold Circle combo", "warriors_ui/HOLD_CIRCLE.png", config.touchWarriorsHoldCircle, 0.6982f, 0.3694f, 0, 40);
 		addComboButton(CTRL_LTRIGGER | CTRL_RTRIGGER, "Warriors Rage L+R combo", "warriors_ui/RAGE.png", config.touchWarriorsRage, 0.5420f, 0.5568f, CTRL_LTRIGGER);
 		addComboButton(CTRL_LTRIGGER | CTRL_CROSS, "Warriors Shoulder L+Cross combo", "warriors_ui/SHOULDER.png", config.touchWarriorsShoulder, 0.6201f, 0.5568f, CTRL_LTRIGGER);

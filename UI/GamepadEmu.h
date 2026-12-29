@@ -172,7 +172,7 @@ public:
 	// PPSSPP Classic fork: drives the staged combo delivery below.
 	void Update() override;
 	// PPSSPP Classic fork: the modifier bit that goes down first in a
-	// staged combo (The Warriors Square+Cross / Cross+Circle, where
+	// staged combo (The Warriors Cross+Circle, where
 	// the lowest set bit is not the modifier). 0 = default rule
 	// (L when present, else the lowest set bit) - GoW/FF unchanged.
 	void SetComboFirstBit(int bit) { comboFirstBit_ = bit; }
@@ -181,10 +181,12 @@ public:
 	// then releases it by itself. 0 = normal button.
 	void SetHoldFrames(int frames) { holdFrames_ = frames; }
 	// PPSSPP Classic fork: simultaneous combo (The Warriors Spray
-	// Triangle+Circle): both bits go down in the same frame and come
-	// up together after the minimum hold - no lead-in, because
-	// Triangle alone is the action button and the game would execute
-	// it before Circle lands. False = staged delivery as before.
+	// Triangle+Circle, Strong Square+Cross): both bits go down in
+	// the same frame and come up together after the minimum hold -
+	// no lead-in, because Triangle alone is the action button and
+	// Square alone is the light attack that opens the chain buffer;
+	// the game would execute/buffer them before the second bit
+	// lands. False = staged delivery as before.
 	void SetComboSimultaneous(bool simultaneous) { comboSimultaneous_ = simultaneous; }
 	// PPSSPP Classic fork: sequence combo (The Warriors
 	// Square-Square-Cross): one tap sends the given bits one at a
