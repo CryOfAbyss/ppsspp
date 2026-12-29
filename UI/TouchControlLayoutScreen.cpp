@@ -775,6 +775,10 @@ void ControlLayoutView::Draw(UIContext& dc) {
 		for (const char *path : {"tekken6_ui/COMBO1.png", "tekken6_ui/COMBO2.png", "tekken6_ui/COMBO3.png", "tekken6_ui/COMBO4.png", "tekken6_ui/SQUARE.png", "tekken6_ui/TRIANGLE.png", "tekken6_ui/CROSS.png", "tekken6_ui/CIRCLE.png"}) {
 			PreloadCachedTouchArtTexture(dc.GetDrawContext(), path);
 		}
+	} else if (IsGuitarHeroGame()) {
+		for (const char *path : {"guitarhero_ui/GREEN.png", "guitarhero_ui/RED.png", "guitarhero_ui/YELLOW.png", "guitarhero_ui/BLUE.png", "guitarhero_ui/ORANGE.png"}) {
+			PreloadCachedTouchArtTexture(dc.GetDrawContext(), path);
+		}
 	} else if (IsFFType0GameForEditor()) {
 		PreloadCachedTouchArtTexture(dc.GetDrawContext(), "ff_ui/COMBO_LR.png");
 	} else if (IsGodOfWarGame()) {
@@ -839,6 +843,7 @@ void ControlLayoutView::CreateViews() {
 	// with the combos as draggable/resizable controls.
 	const bool warriorsLayout2 = layoutSlot_ == 2 && IsTheWarriorsGame();
 	const bool tekken6Layout2 = layoutSlot_ == 2 && IsTekken6Game();
+	const bool guitarHeroLayout2 = layoutSlot_ == 2 && IsGuitarHeroGame();
 
 	// PPSSPP Classic fork: Layout 2 of the racing games IS the
 	// per-game special overlay (MCLA / Juiced 2 / Juiced
@@ -896,7 +901,7 @@ void ControlLayoutView::CreateViews() {
 		return;
 	}
 
-	if (touch.bShowTouchCircle || touch.bShowTouchCross || touch.bShowTouchTriangle || touch.bShowTouchSquare) {
+	if (!guitarHeroLayout2 && (touch.bShowTouchCircle || touch.bShowTouchCross || touch.bShowTouchTriangle || touch.bShowTouchSquare)) {
 		PSPActionButtons *actionButtons = new PSPActionButtons(touch.touchActionButtonCenter, "Action buttons", touch.fActionButtonSpacing, bounds);
 		actionButtons->setCircleVisibility(touch.bShowTouchCircle);
 		actionButtons->setCrossVisibility(touch.bShowTouchCross);
@@ -951,7 +956,7 @@ void ControlLayoutView::CreateViews() {
 			{ touch.touchActionSquare, touch.bShowTouchSquare, -spacingPx, 0.0f, ImageID("I_SQUARE"), "Square button", gowLayout2 ? "gow2_ui/LIGHT.png" : tekken6Layout2 ? "tekken6_ui/SQUARE.png" : "orig_ui/BUTTON_SQUARE.png", 3 },
 		};
 		for (const ActionButtonDef &def : defs) {
-			if (!def.show) {
+			if (guitarHeroLayout2 || !def.show) {
 				continue;
 			}
 			ConfigTouchPos &scratch = individualScratch_[def.scratchIndex];
@@ -970,7 +975,7 @@ void ControlLayoutView::CreateViews() {
 		}
 	}
 
-	if (touch.touchDpad.show) {
+	if (!guitarHeroLayout2 && touch.touchDpad.show) {
 		dpadControl_ = new PSPDPadButtons(touch.touchDpad, "D-pad", touch.fDpadSpacing, bounds);
 		controls_.push_back(dpadControl_);
 	}
@@ -978,7 +983,7 @@ void ControlLayoutView::CreateViews() {
 	// PPSSPP Classic fork: the four D-pad arms as individual
 	// controls, with the same seeding/write-back rule as the action
 	// buttons above.
-	if (touch.touchDpad.show) {
+	if (!guitarHeroLayout2 && touch.touchDpad.show) {
 		const float rPx = D_pad_Radius * touch.fDpadSpacing * layoutAreaScale;
 		const ImageID dirImage = g_Config.iTouchButtonStyle ? ImageID("I_DIR_LINE") : ImageID("I_DIR");
 		struct DpadArmDef {
@@ -1026,7 +1031,7 @@ void ControlLayoutView::CreateViews() {
 
 	addDragDropButton(touch.touchSelectKey, "Select button", rectImage, ImageID("I_SELECT"), "orig_ui/BUTTON_SELECT.png");
 	addDragDropButton(touch.touchStartKey, "Start button", rectImage, ImageID("I_START"), "orig_ui/BUTTON_START.png");
-	addDragDropButton(touch.touchHomeKey, "Home button", rectImage, ImageID("I_HOME"), "orig_ui/BUTTON_HOME.png");
+	if (!guitarHeroLayout2) addDragDropButton(touch.touchHomeKey, "Home button", rectImage, ImageID("I_HOME"), "orig_ui/BUTTON_HOME.png");
 
 	addDragDropButton(touch.touchFastForwardKey, "Fast-forward button", rectImage, ImageID("I_FAST_FORWARD_LINE"), "orig_ui/BUTTON_FAST_FORWARD.png");
 	// GoW Layout 2: Block/Thera are round owner icons, not shoulder
@@ -1042,7 +1047,7 @@ void ControlLayoutView::CreateViews() {
 	// FF Type-0 combo = L+R; GoW Evade = L+R, Hyperion = L+Circle,
 	// Cyclone = L+Square, Tartarus = L+Triangle. Default spots/scales match
 	// GamepadEmuView exactly; a stored position (x != -1) wins.
-	if (ffLayout2 || gowLayout2 || warriorsLayout2 || tekken6Layout2) {
+	if (ffLayout2 || gowLayout2 || warriorsLayout2 || tekken6Layout2 || guitarHeroLayout2) {
 		struct ComboDef {
 			ConfigTouchPos &pos;
 			const char *key;
@@ -1050,6 +1055,7 @@ void ControlLayoutView::CreateViews() {
 			float defX;
 			float defY;
 			int scratchIndex;
+			float defScale = 1.15f;
 		};
 		const ComboDef ffCombo = { touch.touchFFComboLR, "FF Type-0 L+R combo", "ff_ui/COMBO_LR.png", 0.655f, 0.52f, 0 };
 		const ComboDef gowCombos[4] = {
@@ -1074,6 +1080,13 @@ void ControlLayoutView::CreateViews() {
 			{ touch.touchWarriorsSpray, "Warriors Spray Triangle+Circle combo", "warriors_ui/SPRAY.png", 0.6982f, 0.5568f, 5 },
 			{ touch.touchWarriorsGrapple, "Warriors Grapple Cross+Circle combo", "warriors_ui/GRAPPLE.png", 0.6201f, 0.7442f, 6 },
 		};
+		const ComboDef guitarHeroFrets[5] = {
+			{ touch.touchGuitarHeroGreen, "GuitarHero Green fret", "guitarhero_ui/GREEN.png", 0.3125f, 0.7100f, 0, 1.25f },
+			{ touch.touchGuitarHeroRed, "GuitarHero Red fret", "guitarhero_ui/RED.png", 0.4063f, 0.7100f, 1, 1.25f },
+			{ touch.touchGuitarHeroYellow, "GuitarHero Yellow fret", "guitarhero_ui/YELLOW.png", 0.5000f, 0.7100f, 2, 1.25f },
+			{ touch.touchGuitarHeroBlue, "GuitarHero Blue fret", "guitarhero_ui/BLUE.png", 0.5938f, 0.7100f, 3, 1.25f },
+			{ touch.touchGuitarHeroOrange, "GuitarHero Orange fret", "guitarhero_ui/ORANGE.png", 0.6875f, 0.7100f, 4, 1.25f },
+		};
 		const ComboDef tekken6Combos[4] = {
 			{ touch.touchTekken6Combo1, "Tekken6 Combo1 Square+Triangle combo", "tekken6_ui/COMBO1.png", 0.4250f, 0.3694f, 0 },
 			{ touch.touchTekken6Combo2, "Tekken6 Combo2 Cross+Circle combo", "tekken6_ui/COMBO2.png", 0.5030f, 0.3694f, 1 },
@@ -1087,7 +1100,7 @@ void ControlLayoutView::CreateViews() {
 			} else {
 				scratch.x = def.defX;
 				scratch.y = def.defY;
-				scratch.scale = 1.15f;
+				scratch.scale = def.defScale;
 			}
 			scratch.show = true;
 			auto *b = new IndividualButtonDragDrop(scratch, def.pos, def.key, roundImage, ImageID::invalid(), bounds);
@@ -1096,6 +1109,8 @@ void ControlLayoutView::CreateViews() {
 		};
 		if (ffLayout2) {
 			addComboControl(ffCombo);
+		} else if (guitarHeroLayout2) {
+			for (const ComboDef &def : guitarHeroFrets) { if (def.pos.show) addComboControl(def); }
 		} else if (tekken6Layout2) {
 			for (const ComboDef &def : tekken6Combos) { if (def.pos.show) addComboControl(def); }
 		} else if (warriorsLayout2) {
@@ -1111,10 +1126,10 @@ void ControlLayoutView::CreateViews() {
 		}
 	}
 
-	if (touch.touchAnalogStick.show) {
+	if (!guitarHeroLayout2 && touch.touchAnalogStick.show) {
 		controls_.push_back(new PSPStickDragDrop(touch.touchAnalogStick, "Left analog stick", stickBg, stickImage, bounds, touch.fLeftStickHeadScale));
 	}
-	if (touch.touchRightAnalogStick.show) {
+	if (!guitarHeroLayout2 && touch.touchRightAnalogStick.show) {
 		controls_.push_back(new PSPStickDragDrop(touch.touchRightAnalogStick, "Right analog stick", stickBg, stickImage, bounds, touch.fRightStickHeadScale));
 	}
 
@@ -1129,7 +1144,7 @@ void ControlLayoutView::CreateViews() {
 		return b;
 	};
 
-	for (int i = 0; i < TouchControlConfig::CUSTOM_BUTTON_COUNT; i++) {
+	for (int i = 0; !guitarHeroLayout2 && i < TouchControlConfig::CUSTOM_BUTTON_COUNT; i++) {
 		// Similar to GamepadEmu, we sanitize the images for valid values.
 		CustomKeyData::Sanitize(g_Config.CustomButton[i]);
 

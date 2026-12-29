@@ -173,7 +173,7 @@ android {
 		// com.cryofabyssteam.ppsspp in the same release - version codes
 		// only ever compete within a single package name.
 		versionName = "1.2"
-		versionCode = 122
+		versionCode = 123
 	}
 	buildTypes {
 		getByName("debug") {
@@ -831,7 +831,37 @@ tasks.register("unpackAppIconAssets") {
 	}
 }
 
-tasks.named("preBuild") { dependsOn("unpackMclaUiAssets", "unpackJu2UiAssets", "unpackJeUiAssets", "unpackSrUiAssets", "unpackGtUiAssets", "unpackGowUiAssets", "unpackSupportUiAssets", "unpackDualUiAssets", "unpackOrigUiAssets", "unpackFontUiAssets", "unpackLayout2UiAssets", "unpackWarriorsUiAssets", "unpackTekken6UiAssets", "unpackCheatDbAssets", "unpackAppIconAssets") }
+
+// PPSSPP Classic fork: the Guitar Hero Layout 2 fret art
+// (guitarhero_ui/pack.b64) - unpacked into assets/guitarhero_ui.
+tasks.register("unpackGuitarHeroUiAssets") {
+	doLast {
+		val repoRoot = projectDir.parentFile
+		val packFile = File(repoRoot, "guitarhero_ui/pack.b64")
+		if (!packFile.exists()) {
+			throw GradleException("unpackGuitarHeroUiAssets: pack not found at ${packFile.absolutePath}")
+		}
+		val zipBytes = Base64.getMimeDecoder().decode(packFile.readText())
+		val destDir = File(repoRoot, "assets")
+		var count = 0
+		ZipInputStream(zipBytes.inputStream()).use { zip ->
+			var entry = zip.nextEntry
+			while (entry != null) {
+				if (!entry.isDirectory) {
+					val outFile = File(destDir, entry.name)
+					outFile.parentFile.mkdirs()
+					outFile.outputStream().use { out -> zip.copyTo(out) }
+					count++
+				}
+				zip.closeEntry()
+				entry = zip.nextEntry
+			}
+		}
+		println("unpackGuitarHeroUiAssets: unpacked $count files into ${destDir.absolutePath}")
+	}
+}
+
+tasks.named("preBuild") { dependsOn("unpackMclaUiAssets", "unpackJu2UiAssets", "unpackJeUiAssets", "unpackSrUiAssets", "unpackGtUiAssets", "unpackGowUiAssets", "unpackSupportUiAssets", "unpackDualUiAssets", "unpackOrigUiAssets", "unpackFontUiAssets", "unpackLayout2UiAssets", "unpackWarriorsUiAssets", "unpackTekken6UiAssets", "unpackGuitarHeroUiAssets", "unpackCheatDbAssets", "unpackAppIconAssets") }
 
 // PPSSPP Classic fork: name the built APK file after the rebuild,
 // so downloads are recognizable (the workflow packages *.apk by

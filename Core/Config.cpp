@@ -1365,6 +1365,8 @@ void TouchControlConfig::ResetLayout() {
 	touchWarriorsSquareSquareCross.show = true;
 	reset(&touchTekken6Combo1); reset(&touchTekken6Combo2); reset(&touchTekken6Combo3); reset(&touchTekken6Combo4);
 	touchTekken6Combo1.show = true; touchTekken6Combo2.show = true; touchTekken6Combo3.show = true; touchTekken6Combo4.show = true;
+	reset(&touchGuitarHeroGreen); reset(&touchGuitarHeroRed); reset(&touchGuitarHeroYellow); reset(&touchGuitarHeroBlue); reset(&touchGuitarHeroOrange);
+	touchGuitarHeroGreen.show = true; touchGuitarHeroRed.show = true; touchGuitarHeroYellow.show = true; touchGuitarHeroBlue.show = true; touchGuitarHeroOrange.show = true;
 	reset(&touchStartKey);
 	reset(&touchSelectKey);
 	reset(&touchHomeKey);
@@ -1480,6 +1482,11 @@ static constexpr ConfigSetting touchControlSettings[] = {
 	ConfigSetting("Tekken6Combo2X", "Tekken6Combo2Y", "Tekken6Combo2Scale", "ShowTekken6Combo2", SETTING(g_Config.touchControlsLandscape, touchTekken6Combo2), defaultTouchPosShow, CfgFlag::PER_GAME),
 	ConfigSetting("Tekken6Combo3X", "Tekken6Combo3Y", "Tekken6Combo3Scale", "ShowTekken6Combo3", SETTING(g_Config.touchControlsLandscape, touchTekken6Combo3), defaultTouchPosShow, CfgFlag::PER_GAME),
 	ConfigSetting("Tekken6Combo4X", "Tekken6Combo4Y", "Tekken6Combo4Scale", "ShowTekken6Combo4", SETTING(g_Config.touchControlsLandscape, touchTekken6Combo4), defaultTouchPosShow, CfgFlag::PER_GAME),
+	ConfigSetting("GuitarHeroGreenX", "GuitarHeroGreenY", "GuitarHeroGreenScale", "ShowGuitarHeroGreen", SETTING(g_Config.touchControlsLandscape, touchGuitarHeroGreen), defaultTouchPosShow, CfgFlag::PER_GAME),
+	ConfigSetting("GuitarHeroRedX", "GuitarHeroRedY", "GuitarHeroRedScale", "ShowGuitarHeroRed", SETTING(g_Config.touchControlsLandscape, touchGuitarHeroRed), defaultTouchPosShow, CfgFlag::PER_GAME),
+	ConfigSetting("GuitarHeroYellowX", "GuitarHeroYellowY", "GuitarHeroYellowScale", "ShowGuitarHeroYellow", SETTING(g_Config.touchControlsLandscape, touchGuitarHeroYellow), defaultTouchPosShow, CfgFlag::PER_GAME),
+	ConfigSetting("GuitarHeroBlueX", "GuitarHeroBlueY", "GuitarHeroBlueScale", "ShowGuitarHeroBlue", SETTING(g_Config.touchControlsLandscape, touchGuitarHeroBlue), defaultTouchPosShow, CfgFlag::PER_GAME),
+	ConfigSetting("GuitarHeroOrangeX", "GuitarHeroOrangeY", "GuitarHeroOrangeScale", "ShowGuitarHeroOrange", SETTING(g_Config.touchControlsLandscape, touchGuitarHeroOrange), defaultTouchPosShow, CfgFlag::PER_GAME),
 	ConfigSetting("WarriorsSquareSquareCrossX", "WarriorsSquareSquareCrossY", "WarriorsSquareSquareCrossScale", "ShowWarriorsSquareSquareCross", SETTING(g_Config.touchControlsLandscape, touchWarriorsSquareSquareCross), defaultTouchPosShow, CfgFlag::PER_GAME),
 	ConfigSetting("StartKeyX", "StartKeyY", "StartKeyScale", "ShowTouchStart", SETTING(g_Config.touchControlsLandscape, touchStartKey), defaultTouchPosShow, CfgFlag::PER_GAME),
 	ConfigSetting("SelectKeyX", "SelectKeyY", "SelectKeyScale", "ShowTouchSelect", SETTING(g_Config.touchControlsLandscape, touchSelectKey), defaultTouchPosShow, CfgFlag::PER_GAME),

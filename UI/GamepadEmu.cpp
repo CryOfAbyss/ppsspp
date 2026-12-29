@@ -57,6 +57,29 @@ bool IsTekken6Game() {
 	if (!g_paramSFO.IsValid()) return false;
 	return g_paramSFO.GetValueString("DISC_ID") == "ULUS10466";
 }
+// PPSSPP Classic fork: Guitar Hero 1 PSP homebrew port (GH1DX
+// Beta 2.0). Primary identity is its DISC_ID GUIT01367; title and
+// boot-folder name are fallbacks in case a build ships without a
+// DISC_ID (homebrew EBOOTs often do). Folder matching is on the
+// normalised path so GH1-Beta-2.0 / GH1PORT / guitar-hero all hit.
+bool IsGuitarHeroGame() {
+	if (g_paramSFO.IsValid()) {
+		if (g_paramSFO.GetValueString("DISC_ID") == "GUIT01367") return true;
+		std::string title = g_paramSFO.GetValueString("TITLE");
+		for (char &c : title) {
+			if (c >= 'a' && c <= 'z') c = (char)(c - 'a' + 'A');
+		}
+		if (title.find("GH1DX") != std::string::npos || title.find("GUITAR HERO") != std::string::npos) return true;
+	}
+	std::string path = PSP_CoreParameter().fileToStart.ToString();
+	std::string norm;
+	for (char c : path) {
+		if (c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
+		if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) norm += c;
+	}
+	return norm.find("gh1beta") != std::string::npos || norm.find("gh1port") != std::string::npos ||
+		norm.find("gh1dx") != std::string::npos || norm.find("guitarhero") != std::string::npos;
+}
 
 static uint32_t usedPointerMask = 0;
 static uint32_t analogPointerMask = 0;
@@ -1996,22 +2019,23 @@ GamepadEmuView::GamepadEmuView(const TouchControlConfig &config, float xres, flo
 		}
 		return addPSPButton(buttonBit, key, roundImage, ImageID("I_ROUND"), img, config.touchActionButtonCenter, off);
 	};
-	if (config.bShowTouchCircle) {
+	const bool guitarHero = special == SpecialLayout2::GuitarHero;
+	if (!guitarHero && config.bShowTouchCircle) {
 		addActionButton(CTRL_CIRCLE, "Circle button", ImageID("I_CIRCLE"), config.touchActionCircle, circleOffset);
 	}
-	if (config.bShowTouchCross) {
+	if (!guitarHero && config.bShowTouchCross) {
 		addActionButton(CTRL_CROSS, "Cross button", ImageID("I_CROSS"), config.touchActionCross, crossOffset);
 	}
-	if (config.bShowTouchTriangle) {
+	if (!guitarHero && config.bShowTouchTriangle) {
 		addActionButton(CTRL_TRIANGLE, "Triangle button", ImageID("I_TRIANGLE"), config.touchActionTriangle, triangleOffset);
 	}
-	if (config.bShowTouchSquare) {
+	if (!guitarHero && config.bShowTouchSquare) {
 		addActionButton(CTRL_SQUARE, "Square button", ImageID("I_SQUARE"), config.touchActionSquare, squareOffset);
 	}
 
 	addPSPButton(CTRL_START, "Start button", rectImage, ImageID("I_RECT"), ImageID("I_START"), config.touchStartKey);
 	addPSPButton(CTRL_SELECT, "Select button", rectImage, ImageID("I_RECT"), ImageID("I_SELECT"), config.touchSelectKey);
-	addPSPButton(CTRL_HOME, "Home button", rectImage, ImageID("I_RECT"), ImageID("I_HOME"), config.touchHomeKey);
+	if (!guitarHero) addPSPButton(CTRL_HOME, "Home button", rectImage, ImageID("I_RECT"), ImageID("I_HOME"), config.touchHomeKey);
 
 	BoolButton *fastForward = addBoolButton(&PSP_CoreParameter().fastForward, "Fast-forward button", rectImage, ImageID("I_RECT"), ImageID("I_FAST_FORWARD_LINE"), config.touchFastForwardKey);
 	if (fastForward) {
@@ -2031,7 +2055,7 @@ GamepadEmuView::GamepadEmuView(const TouchControlConfig &config, float xres, flo
 		rTrigger->FlipImageH(true);
 	}
 
-	if (config.touchDpad.show) {
+	if (!guitarHero && config.touchDpad.show) {
 		const ImageID dirImage = g_Config.iTouchButtonStyle ? ImageID("I_DIR_LINE") : ImageID("I_DIR");
 		auto *dpad = Add(new PSPDpad(dirImage, "D-pad", ImageID("I_DIR"), ImageID("I_ARROW"), config.touchDpad.scale, config.fDpadSpacing, buttonLayoutParams(config.touchDpad)));
 		// PPSSPP Classic fork: per-arm placement (slot order: right,
@@ -2062,14 +2086,14 @@ GamepadEmuView::GamepadEmuView(const TouchControlConfig &config, float xres, flo
 		}
 	}
 
-	if (config.touchAnalogStick.show) {
+	if (!guitarHero && config.touchAnalogStick.show) {
 		auto *stick = Add(new PSPStick(stickBg, "Left analog stick", stickImage, ImageID("I_STICK"), 0, config.touchAnalogStick.scale, buttonLayoutParams(config.touchAnalogStick)));
 		if (special != SpecialLayout2::None) {
 			stick->SetOpacityLayout2Key("Left analog stick");
 		}
 	}
 
-	if (config.touchRightAnalogStick.show) {
+	if (!guitarHero && config.touchRightAnalogStick.show) {
 		PSPStick *stick = nullptr;
 		if (g_Config.bRightAnalogCustom) {
 			stick = Add(new PSPCustomStick(stickBg, "Right analog stick", stickImage, ImageID("I_STICK"), 1, config.touchRightAnalogStick.scale, buttonLayoutParams(config.touchRightAnalogStick)));
@@ -2082,7 +2106,7 @@ GamepadEmuView::GamepadEmuView(const TouchControlConfig &config, float xres, flo
 	}
 
 	// Sanitize custom button images, while adding them.
-	for (int i = 0; i < TouchControlConfig::CUSTOM_BUTTON_COUNT; i++) {
+	for (int i = 0; !guitarHero && i < TouchControlConfig::CUSTOM_BUTTON_COUNT; i++) {
 		CustomKeyData::Sanitize(g_Config.CustomButton[i]);
 
 		char temp[64];
@@ -2096,17 +2120,17 @@ GamepadEmuView::GamepadEmuView(const TouchControlConfig &config, float xres, flo
 	// the combo in the touch layout editor (stored x != -1); until
 	// then it sits at the built-in default spot below, exactly as
 	// before editor support existed.
-	auto addComboButton = [this, roundImage, xres, yres, special](int bits, const char *key, const char *art, const ConfigTouchPos &pos, float defX, float defY, int firstBit = 0, int holdFrames = 0, bool simultaneous = false, const int *sequence = nullptr, int sequenceCount = 0) {
+	auto addComboButton = [this, roundImage, xres, yres, special](int bits, const char *key, const char *art, const ConfigTouchPos &pos, float defX, float defY, int firstBit = 0, int holdFrames = 0, bool simultaneous = false, const int *sequence = nullptr, int sequenceCount = 0, float defScale = 1.15f) {
 		// The Warriors combos carry a persisted show flag; a hidden
 		// combo is not created in-game at all, and is absent from
 		// the editor and opacity example too - Kustomisasi Khusus
 		// brings it back.
 		// GoW/FF combo entries have no show key and always show.
-		if ((special == SpecialLayout2::TheWarriors || special == SpecialLayout2::Tekken6) && !pos.show) {
+		if ((special == SpecialLayout2::TheWarriors || special == SpecialLayout2::Tekken6 || special == SpecialLayout2::GuitarHero) && !pos.show) {
 			return;
 		}
 		const bool moved = pos.x != -1.0f;
-		auto *combo = Add(new PSPButton(bits, key, roundImage, ImageID("I_ROUND"), ImageID::invalid(), moved ? pos.scale : 1.15f,
+		auto *combo = Add(new PSPButton(bits, key, roundImage, ImageID("I_ROUND"), ImageID::invalid(), moved ? pos.scale : defScale,
 			new AnchorLayoutParams(xres * (moved ? pos.x : defX), yres * (moved ? pos.y : defY), NONE, NONE, Centering::Both)));
 		combo->SetArtImage(art);
 		combo->SetComboFirstBit(firstBit);
@@ -2162,6 +2186,21 @@ GamepadEmuView::GamepadEmuView(const TouchControlConfig &config, float xres, flo
 		addComboButton(CTRL_CROSS | CTRL_CIRCLE, "Tekken6 Combo2 Cross+Circle combo", "tekken6_ui/COMBO2.png", config.touchTekken6Combo2, 0.5030f, 0.3694f, 0, 0, true);
 		addComboButton(CTRL_SQUARE | CTRL_CROSS, "Tekken6 Combo3 Square+Cross combo", "tekken6_ui/COMBO3.png", config.touchTekken6Combo3, 0.4250f, 0.5568f, 0, 0, true);
 		addComboButton(CTRL_TRIANGLE | CTRL_CIRCLE, "Tekken6 Combo4 Triangle+Circle combo", "tekken6_ui/COMBO4.png", config.touchTekken6Combo4, 0.5030f, 0.5568f, 0, 0, true);
+	} else if (special == SpecialLayout2::GuitarHero) {
+		// Guitar Hero Layout 2 (owner preview): 5 square frets in
+		// one row, badge on the fret only; stock face/D-pad/analog/
+		// HOME/custom are suppressed above, L/R + gear + speed +
+		// SELECT/START stay original. Mapping from the port's
+		// controls: Green=D-pad Left, Red=D-pad Up, Yellow=Triangle,
+		// Blue=Circle, Orange=R (SELECT=Star Power, START=Pause).
+		// Centres from the preview (2048 wide: x 640/832/1024/1216/
+		// 1408, y 0.71 of height); spacing 0.0938 > fret width at
+		// scale 1.25 (~0.083), so no overlap.
+		addComboButton(CTRL_LEFT, "GuitarHero Green fret", "guitarhero_ui/GREEN.png", config.touchGuitarHeroGreen, 0.3125f, 0.7100f, 0, 0, true, nullptr, 0, 1.25f);
+		addComboButton(CTRL_UP, "GuitarHero Red fret", "guitarhero_ui/RED.png", config.touchGuitarHeroRed, 0.4063f, 0.7100f, 0, 0, true, nullptr, 0, 1.25f);
+		addComboButton(CTRL_TRIANGLE, "GuitarHero Yellow fret", "guitarhero_ui/YELLOW.png", config.touchGuitarHeroYellow, 0.5000f, 0.7100f, 0, 0, true, nullptr, 0, 1.25f);
+		addComboButton(CTRL_CIRCLE, "GuitarHero Blue fret", "guitarhero_ui/BLUE.png", config.touchGuitarHeroBlue, 0.5938f, 0.7100f, 0, 0, true, nullptr, 0, 1.25f);
+		addComboButton(CTRL_RTRIGGER, "GuitarHero Orange fret", "guitarhero_ui/ORANGE.png", config.touchGuitarHeroOrange, 0.6875f, 0.7100f, 0, 0, true, nullptr, 0, 1.25f);
 	}
 
 	// Add the two gesture zones.

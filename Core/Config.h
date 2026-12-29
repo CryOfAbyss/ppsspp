@@ -170,6 +170,11 @@ struct TouchControlConfig : public ConfigBlock {
 	ConfigTouchPos touchTekken6Combo2;
 	ConfigTouchPos touchTekken6Combo3;
 	ConfigTouchPos touchTekken6Combo4;
+	ConfigTouchPos touchGuitarHeroGreen;
+	ConfigTouchPos touchGuitarHeroRed;
+	ConfigTouchPos touchGuitarHeroYellow;
+	ConfigTouchPos touchGuitarHeroBlue;
+	ConfigTouchPos touchGuitarHeroOrange;
 
 	ConfigTouchPos touchStartKey;
 	ConfigTouchPos touchSelectKey;

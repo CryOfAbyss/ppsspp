@@ -79,10 +79,15 @@ Path OpacityStorePath() {
 }
 
 std::string CurrentDiscId() {
-	if (!g_paramSFO.IsValid()) {
-		return std::string();
+	if (g_paramSFO.IsValid()) {
+		const std::string id = g_paramSFO.GetValueString("DISC_ID");
+		if (!id.empty()) {
+			return id;
+		}
 	}
-	return g_paramSFO.GetValueString("DISC_ID");
+	// Guitar Hero homebrew may ship without a DISC_ID; give its
+	// opacity store a stable section anyway.
+	return IsGuitarHeroGame() ? std::string("GUIT01367") : std::string();
 }
 
 std::string OpacityIniKey(const char *key) {
@@ -146,7 +151,7 @@ bool IsFFType0GameForOpacity() {
 bool IsOpacityLayout2Game() {
 	return IsGodOfWarGame() || IsFFType0GameForOpacity() || IsMCLARemixGame() ||
 		IsJuiced2Game() || IsJuicedEliminatorGame() || IsSegaRallyGame() ||
-		IsGranTurismoGame() || IsTheWarriorsGame() || IsTekken6Game();
+		IsGranTurismoGame() || IsTheWarriorsGame() || IsTekken6Game() || IsGuitarHeroGame();
 }
 
 int OpacityLayout2GetPercent(const char *key) {
@@ -293,7 +298,7 @@ void AddStockItem(std::vector<OpacityItem> &items, const char *key, const char *
 // GoW / FF Type-0: Layout 2 is the stock pad shape with special art
 // and combo buttons, positions from the Layout 2 config profile -
 // the same sources GamepadEmuView and the layout editor use.
-void AddStockLayout2Items(std::vector<OpacityItem> &items, bool gow, bool warriors, bool tekken6,
+void AddStockLayout2Items(std::vector<OpacityItem> &items, bool gow, bool warriors, bool tekken6, bool guitarHero,
 		const TouchControlConfig &touch, float fullW, float fullH) {
 	const ImageID roundImage = g_Config.iTouchButtonStyle ? ImageID("I_ROUND_LINE") : ImageID("I_ROUND");
 	const ImageID rectImage = g_Config.iTouchButtonStyle ? ImageID("I_RECT_LINE") : ImageID("I_RECT");
@@ -339,6 +344,7 @@ void AddStockLayout2Items(std::vector<OpacityItem> &items, bool gow, bool warrio
 		{ touch.bShowTouchSquare, touch.touchActionSquare, -spacing, 0.0f, ImageID("I_SQUARE"), "Square button", "Square", gow ? "gow2_ui/LIGHT.png" : tekken6 ? "tekken6_ui/SQUARE.png" : "orig_ui/BUTTON_SQUARE.png" },
 	};
 	for (const ActionDef &def : actions) {
+		if (guitarHero) break;
 		const bool own = def.perButton.x != -1.0f;
 		// Same rule as GamepadEmuView::addActionButton: bShowTouch*
 		// plus the show flag of the position actually used.
@@ -369,6 +375,7 @@ void AddStockLayout2Items(std::vector<OpacityItem> &items, bool gow, bool warrio
 		{ touch.touchDpadUp, 0.0f, -armOff, "D-pad up", "D-Pad atas", "orig_ui/DPAD_UP.png" },
 	};
 	for (const ArmDef &def : arms) {
+		if (guitarHero) break;
 		if (!touch.touchDpad.show || !def.perArm.show) {
 			continue;
 		}
@@ -381,7 +388,7 @@ void AddStockLayout2Items(std::vector<OpacityItem> &items, bool gow, bool warrio
 	}
 
 	// Analog sticks.
-	if (touch.touchAnalogStick.show) {
+	if (!guitarHero && touch.touchAnalogStick.show) {
 		auto *stick = new PSPStick(stickBg, "Left analog stick", stickImage, ImageID("I_STICK"), 0,
 			touch.touchAnalogStick.scale, new UI::LayoutParams(UI::FILL_PARENT, UI::FILL_PARENT));
 		stick->SetOpacityLayout2Key("Left analog stick");
@@ -394,7 +401,7 @@ void AddStockLayout2Items(std::vector<OpacityItem> &items, bool gow, bool warrio
 		item.view = stick;
 		items.push_back(std::move(item));
 	}
-	if (touch.touchRightAnalogStick.show) {
+	if (!guitarHero && touch.touchRightAnalogStick.show) {
 		auto *stick = new PSPStick(stickBg, "Right analog stick", stickImage, ImageID("I_STICK"), 1,
 			touch.touchRightAnalogStick.scale, new UI::LayoutParams(UI::FILL_PARENT, UI::FILL_PARENT));
 		stick->SetOpacityLayout2Key("Right analog stick");
@@ -416,7 +423,7 @@ void AddStockLayout2Items(std::vector<OpacityItem> &items, bool gow, bool warrio
 		AddStockItem(items, "Select button", "SELECT", touch.touchSelectKey.x, touch.touchSelectKey.y,
 		touch.touchSelectKey.scale, rectImage, ImageID("I_SELECT"), "orig_ui/BUTTON_SELECT.png");
 	}
-	if (touch.touchHomeKey.show) {
+	if (!guitarHero && touch.touchHomeKey.show) {
 		AddStockItem(items, "Home button", "HOME", touch.touchHomeKey.x, touch.touchHomeKey.y,
 		touch.touchHomeKey.scale, rectImage, ImageID("I_HOME"), "orig_ui/BUTTON_HOME.png");
 	}
@@ -427,15 +434,15 @@ void AddStockLayout2Items(std::vector<OpacityItem> &items, bool gow, bool warrio
 
 	// Combo buttons (same defaults as GamepadEmuView).
 	auto addCombo = [&](const ConfigTouchPos &pos, const char *key, const char *label,
-			const char *art, float defX, float defY) {
+			const char *art, float defX, float defY, float defScale = 1.15f) {
 		// A hidden Warriors combo is not in game, so it is not in
 		// the opacity example either (example = in-game pad).
-		if ((warriors || tekken6) && !pos.show) {
+		if ((warriors || tekken6 || guitarHero) && !pos.show) {
 			return;
 		}
 		const bool moved = pos.x != -1.0f;
 		AddStockItem(items, key, label, moved ? pos.x : defX, moved ? pos.y : defY,
-			moved ? pos.scale : 1.15f, roundImage, ImageID::invalid(), art);
+			moved ? pos.scale : defScale, roundImage, ImageID::invalid(), art);
 	};
 	if (warriors) {
 		addCombo(touch.touchWarriorsSquareSquareCross, "Warriors Square Square Cross combo", "Square Square Cross", "warriors_ui/SQUARE_SQUARE_CROSS.png", 0.4639f, 0.3694f);
@@ -446,6 +453,12 @@ void AddStockLayout2Items(std::vector<OpacityItem> &items, bool gow, bool warrio
 		addCombo(touch.touchWarriorsShoulder, "Warriors Shoulder L+Cross combo", "Shoulder L+Cross", "warriors_ui/SHOULDER.png", 0.6201f, 0.5568f);
 		addCombo(touch.touchWarriorsSpray, "Warriors Spray Triangle+Circle combo", "Spray Triangle+Circle", "warriors_ui/SPRAY.png", 0.6982f, 0.5568f);
 		addCombo(touch.touchWarriorsGrapple, "Warriors Grapple Cross+Circle combo", "Grapple Cross+Circle", "warriors_ui/GRAPPLE.png", 0.6201f, 0.7442f);
+	} else if (guitarHero) {
+		addCombo(touch.touchGuitarHeroGreen, "GuitarHero Green fret", "Green", "guitarhero_ui/GREEN.png", 0.3125f, 0.7100f, 1.25f);
+		addCombo(touch.touchGuitarHeroRed, "GuitarHero Red fret", "Red", "guitarhero_ui/RED.png", 0.4063f, 0.7100f, 1.25f);
+		addCombo(touch.touchGuitarHeroYellow, "GuitarHero Yellow fret", "Yellow", "guitarhero_ui/YELLOW.png", 0.5000f, 0.7100f, 1.25f);
+		addCombo(touch.touchGuitarHeroBlue, "GuitarHero Blue fret", "Blue", "guitarhero_ui/BLUE.png", 0.5938f, 0.7100f, 1.25f);
+		addCombo(touch.touchGuitarHeroOrange, "GuitarHero Orange fret", "Orange", "guitarhero_ui/ORANGE.png", 0.6875f, 0.7100f, 1.25f);
 	} else if (tekken6) {
 		addCombo(touch.touchTekken6Combo1, "Tekken6 Combo1 Square+Triangle combo", "Combo 1", "tekken6_ui/COMBO1.png", 0.4250f, 0.3694f);
 		addCombo(touch.touchTekken6Combo2, "Tekken6 Combo2 Cross+Circle combo", "Combo 2", "tekken6_ui/COMBO2.png", 0.5030f, 0.3694f);
@@ -461,7 +474,7 @@ void AddStockLayout2Items(std::vector<OpacityItem> &items, bool gow, bool warrio
 	}
 
 	// Shown custom buttons only (hidden ones would clutter).
-	for (int i = 0; i < TouchControlConfig::CUSTOM_BUTTON_COUNT; i++) {
+	for (int i = 0; !guitarHero && i < TouchControlConfig::CUSTOM_BUTTON_COUNT; i++) {
 		if (!touch.touchCustom[i].show) {
 			continue;
 		}
@@ -847,6 +860,10 @@ private:
 			for (const char *path : {"tekken6_ui/COMBO1.png", "tekken6_ui/COMBO2.png", "tekken6_ui/COMBO3.png", "tekken6_ui/COMBO4.png", "tekken6_ui/SQUARE.png", "tekken6_ui/TRIANGLE.png", "tekken6_ui/CROSS.png", "tekken6_ui/CIRCLE.png"}) {
 				PreloadCachedTouchArtTexture(draw, path);
 			}
+		} else if (IsGuitarHeroGame()) {
+			for (const char *path : {"guitarhero_ui/GREEN.png", "guitarhero_ui/RED.png", "guitarhero_ui/YELLOW.png", "guitarhero_ui/BLUE.png", "guitarhero_ui/ORANGE.png"}) {
+				PreloadCachedTouchArtTexture(draw, path);
+			}
 		} else if (IsFFType0GameForOpacity()) {
 			PreloadCachedTouchArtTexture(draw, "ff_ui/COMBO_LR.png");
 		} else if (IsGodOfWarGame()) {
@@ -980,7 +997,7 @@ void OpacityLayout2Screen::CreateViews() {
 		// same way the game and the layout editor do.
 		TouchControlConfig &touch2 = g_Config.GetTouchControlsConfig2(orientation);
 		InitPadLayout(&touch2, orientation, bounds.w, bounds.h);
-		AddStockLayout2Items(items, IsGodOfWarGame(), IsTheWarriorsGame(), IsTekken6Game(), touch2, bounds.w, bounds.h);
+		AddStockLayout2Items(items, IsGodOfWarGame(), IsTheWarriorsGame(), IsTekken6Game(), IsGuitarHeroGame(), touch2, bounds.w, bounds.h);
 	}
 	AddUISwitchItem(items, bounds.w, bounds.h);
 
