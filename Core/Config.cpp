@@ -1888,7 +1888,7 @@ const size_t numSections = ARRAY_SIZE(g_sectionMeta);
 // ini. The global TouchControls2.Landscape/Portrait sections keep
 // their existing per-game behaviour unchanged.
 static bool IsSpecialLayout2Section(std::string_view section) {
-	return section.starts_with("TouchControls2.") &&
+	return section.size() >= 15 && section.substr(0, 15) == "TouchControls2." &&
 		section != "TouchControls2.Landscape" &&
 		section != "TouchControls2.Portrait";
 }
@@ -1899,7 +1899,7 @@ static bool IsSpecialLayout2Section(std::string_view section) {
 // already arranged (which used to leak between special games) are
 // kept as each game's starting point instead of being reset. Once
 // saved, each profile evolves independently.
-static void MigrateSpecialLayout2Profiles(Config &config, const IniFile &iniFile) {
+static void MigrateSpecialLayout2Profiles(Config &config, IniFile &iniFile) {
 	struct Profile { TouchControlConfig *landscape; TouchControlConfig *portrait; const char *name; };
 	const Profile profiles[] = {
 		{ &config.touchControls2WarriorsLandscape, &config.touchControls2WarriorsPortrait, "Warriors" },
