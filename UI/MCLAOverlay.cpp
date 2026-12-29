@@ -58,8 +58,8 @@
 // Layout 2 race buttons all share the same silver edge (owner
 // 2026-12-27: warna sama semua) - accent flags in g_raceButtons are
 // all false so even the procedural fallback never shows a cyan ring.
-static const uint32_t MCLA_FILL = 0xB818161A;
-static const uint32_t MCLA_FILL_DOWN = 0xD818161A;
+static const uint32_t MCLA_FILL = 0x0018161A;
+static const uint32_t MCLA_FILL_DOWN = 0x0018161A;
 static const uint32_t MCLA_EDGE = 0xFFF5F5F8;
 static const uint32_t MCLA_EDGE_DOWN = 0xFFFFFFFF;
 static const uint32_t MCLA_ACCENT = 0xFF7DD3FC;

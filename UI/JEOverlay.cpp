@@ -57,8 +57,8 @@
 
 // Colors are 0xAARRGGBB, matching the art package: dark fill at ~70%
 // alpha, near-white symbols/edges, flat ice-blue accent (no glow).
-static const uint32_t JE_FILL = 0xB818161A;
-static const uint32_t JE_FILL_DOWN = 0xD818161A;
+static const uint32_t JE_FILL = 0x0018161A;
+static const uint32_t JE_FILL_DOWN = 0x0018161A;
 static const uint32_t JE_EDGE = 0xFFF5F5F8;
 static const uint32_t JE_EDGE_DOWN = 0xFFFFFFFF;
 static const uint32_t JE_ACCENT = 0xFF7DD3FC;
