@@ -242,7 +242,9 @@ void CheckBoxChoice::HandleClick(UI::EventParams &e) {
 // (owner Warriors preview, now FF Type-0 / God of War / The
 // Warriors / Tekken 6 / Guitar Hero). Cards in preview order, icon
 // + symbol pill + toggle switch only, no names: the combos/frets,
-// then the face buttons that are not doubled. Tapping a card flips
+// then the face buttons that are not doubled, then L, R and the
+// left analog stick (owner order 2026-12-30, every combo/fret
+// game). Tapping a card flips
 // its show flag; a hidden button is not created in-game and is
 // absent from the opacity example and the layout editor until it
 // is switched back on here. Symbol glyphs are drawn as shapes
@@ -304,6 +306,10 @@ float WCTokenWidth(const std::string &symbol, size_t &i, float u) {
 		i += 4;
 		return 44.0f * u;
 	}
+	if (symbol.compare(i, 6, "analog") == 0) {
+		i += 6;
+		return 52.0f * u;
+	}
 	const char c = symbol[i++];
 	switch (c) {
 	case 'S': case 'X': case 'T': case 'O': case '<': case '^': return 18.0f * u;
@@ -338,6 +344,12 @@ void WCDrawSymbol(UIContext &dc, const std::string &symbol, float x, float cy, f
 			i += 4;
 			WCText(dc, "D-PAD", x, cy, 0.85f * u, WC_INK, false);
 			x += 44.0f * u + 4.0f * u;
+			continue;
+		}
+		if (symbol.compare(i, 6, "analog") == 0) {
+			i += 6;
+			WCText(dc, "analog", x, cy, 0.85f * u, WC_INK, false);
+			x += 52.0f * u + 4.0f * u;
 			continue;
 		}
 		const char c = symbol[i++];
@@ -407,6 +419,8 @@ struct SpecialCustomEntry {
 	const char *art;
 	const char *symbol;
 	bool *show;
+	const char *art2 = nullptr;  // second layer (analog base + nub)
+	GamepadArtTexture tex2;
 	GamepadArtTexture tex;
 	Bounds card = Bounds(0.0f, 0.0f, 0.0f, 0.0f);
 };
@@ -450,6 +464,9 @@ public:
 		const float margin = std::max(14.0f * k, W * 0.02f);
 		for (auto &entry : entries_) {
 			PreloadCachedTouchArtTexture(dc.GetDrawContext(), entry.art);
+			if (entry.art2) {
+				PreloadCachedTouchArtTexture(dc.GetDrawContext(), entry.art2);
+			}
 		}
 		WCFill(dc, WC_BG, bounds_);
 
@@ -483,6 +500,9 @@ public:
 			const float icon = std::min(card.h * 0.8f, card.w * 0.44f);
 			const float iconCx = card.x + 14.0f * k + icon * 0.5f;
 			entry.tex.Draw(dc, entry.art, iconCx, card.centerY(), icon, icon, 0xFFFFFFFF);
+			if (entry.art2) {
+				entry.tex2.Draw(dc, entry.art2, iconCx, card.centerY(), icon, icon, 0xFFFFFFFF);
+			}
 
 			// Symbol pill, top area right of the icon.
 			const float pillX = card.x + 22.0f * k + icon;
@@ -537,6 +557,9 @@ void SpecialLayout2CustomScreen::CreateViews() {
 			{ "orig_ui/BUTTON_X.png", "X", &touch.bShowTouchCross },
 			{ "orig_ui/BUTTON_TRIANGLE.png", "T", &touch.bShowTouchTriangle },
 			{ "orig_ui/BUTTON_O.png", "O", &touch.bShowTouchCircle },
+			{ "orig_ui/BUTTON_L.png", "L", &touch.touchLKey.show },
+			{ "orig_ui/BUTTON_R.png", "R", &touch.touchRKey.show },
+			{ "orig_ui/STICK_BASE.png", "analog", &touch.touchAnalogStick.show, "orig_ui/STICK_NUB.png" },
 		};
 	} else if (IsGodOfWarGame()) {
 		subtitle = "God of War - Layout 2";
@@ -549,6 +572,9 @@ void SpecialLayout2CustomScreen::CreateViews() {
 			{ "gow2_ui/JUMP.png", "X", &touch.bShowTouchCross },
 			{ "gow2_ui/HEAVY.png", "T", &touch.bShowTouchTriangle },
 			{ "gow2_ui/GRAB.png", "O", &touch.bShowTouchCircle },
+			{ "gow2_ui/BLOCK.png", "L", &touch.touchLKey.show },
+			{ "gow2_ui/THERA.png", "R", &touch.touchRKey.show },
+			{ "orig_ui/STICK_BASE.png", "analog", &touch.touchAnalogStick.show, "orig_ui/STICK_NUB.png" },
 		};
 	} else if (IsTekken6Game()) {
 		subtitle = "Tekken 6 - Layout 2";
@@ -561,6 +587,9 @@ void SpecialLayout2CustomScreen::CreateViews() {
 			{ "tekken6_ui/CROSS.png", "X", &touch.bShowTouchCross },
 			{ "tekken6_ui/TRIANGLE.png", "T", &touch.bShowTouchTriangle },
 			{ "tekken6_ui/CIRCLE.png", "O", &touch.bShowTouchCircle },
+			{ "orig_ui/BUTTON_L.png", "L", &touch.touchLKey.show },
+			{ "orig_ui/BUTTON_R.png", "R", &touch.touchRKey.show },
+			{ "orig_ui/STICK_BASE.png", "analog", &touch.touchAnalogStick.show, "orig_ui/STICK_NUB.png" },
 		};
 	} else if (IsGuitarHeroGame()) {
 		subtitle = "Guitar Hero - Layout 2";
@@ -572,9 +601,12 @@ void SpecialLayout2CustomScreen::CreateViews() {
 			{ "guitarhero_ui/ORANGE.png", "R", &touch.touchGuitarHeroOrange.show },
 			{ "orig_ui/BUTTON_SQUARE.png", "S", &touch.bShowTouchSquare },
 			{ "orig_ui/BUTTON_X.png", "X", &touch.bShowTouchCross },
+			{ "orig_ui/BUTTON_L.png", "L", &touch.touchLKey.show },
+			{ "orig_ui/BUTTON_R.png", "R", &touch.touchRKey.show },
+			{ "orig_ui/STICK_BASE.png", "analog", &touch.touchAnalogStick.show, "orig_ui/STICK_NUB.png" },
 		};
 	} else {
-		// The Warriors (owner preview order, unchanged).
+		// The Warriors (owner preview order, L/R/analog appended).
 		subtitle = "The Warriors - Layout 2";
 		entries = {
 			{ "warriors_ui/DIVE.png", "L+S", &touch.touchWarriorsDive.show },
@@ -589,6 +621,9 @@ void SpecialLayout2CustomScreen::CreateViews() {
 			{ "orig_ui/BUTTON_X.png", "X", &touch.bShowTouchCross },
 			{ "orig_ui/BUTTON_TRIANGLE.png", "T", &touch.bShowTouchTriangle },
 			{ "orig_ui/BUTTON_O.png", "O", &touch.bShowTouchCircle },
+			{ "orig_ui/BUTTON_L.png", "L", &touch.touchLKey.show },
+			{ "orig_ui/BUTTON_R.png", "R", &touch.touchRKey.show },
+			{ "orig_ui/STICK_BASE.png", "analog", &touch.touchAnalogStick.show, "orig_ui/STICK_NUB.png" },
 		};
 	}
 	root_ = new SpecialCustomView(std::move(entries), subtitle,
