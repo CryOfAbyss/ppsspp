@@ -1345,6 +1345,12 @@ void TouchControlConfig::ResetLayout() {
 	reset(&touchGoWHyperion);
 	reset(&touchGoWCyclone);
 	reset(&touchGoWTartarus);
+	// Kustomisasi Khusus combos shown again on reset, like Warriors.
+	touchFFComboLR.show = true;
+	touchGoWEvade.show = true;
+	touchGoWHyperion.show = true;
+	touchGoWCyclone.show = true;
+	touchGoWTartarus.show = true;
 	// PPSSPP Classic fork: The Warriors combos back to their default
 	// spots, shown again (reset restores the whole Layout 2 pad).
 	reset(&touchWarriorsDive);
@@ -1463,11 +1469,11 @@ static constexpr ConfigSetting touchControlSettings[] = {
 	// PPSSPP Classic fork: Layout 2 special combo positions (see
 	// TouchControlConfig). No show key: the combos are part of the
 	// special Layout 2 and always show there.
-	ConfigSetting("FFComboLRX", "FFComboLRY", "FFComboLRScale", nullptr, SETTING(g_Config.touchControlsLandscape, touchFFComboLR), defaultTouchPosShow, CfgFlag::PER_GAME),
-	ConfigSetting("GoWEvadeX", "GoWEvadeY", "GoWEvadeScale", nullptr, SETTING(g_Config.touchControlsLandscape, touchGoWEvade), defaultTouchPosShow, CfgFlag::PER_GAME),
-	ConfigSetting("GoWHyperionX", "GoWHyperionY", "GoWHyperionScale", nullptr, SETTING(g_Config.touchControlsLandscape, touchGoWHyperion), defaultTouchPosShow, CfgFlag::PER_GAME),
-	ConfigSetting("GoWCycloneX", "GoWCycloneY", "GoWCycloneScale", nullptr, SETTING(g_Config.touchControlsLandscape, touchGoWCyclone), defaultTouchPosShow, CfgFlag::PER_GAME),
-	ConfigSetting("GoWTartarusX", "GoWTartarusY", "GoWTartarusScale", nullptr, SETTING(g_Config.touchControlsLandscape, touchGoWTartarus), defaultTouchPosShow, CfgFlag::PER_GAME),
+	ConfigSetting("FFComboLRX", "FFComboLRY", "FFComboLRScale", "ShowFFComboLR", SETTING(g_Config.touchControlsLandscape, touchFFComboLR), defaultTouchPosShow, CfgFlag::PER_GAME),
+	ConfigSetting("GoWEvadeX", "GoWEvadeY", "GoWEvadeScale", "ShowGoWEvade", SETTING(g_Config.touchControlsLandscape, touchGoWEvade), defaultTouchPosShow, CfgFlag::PER_GAME),
+	ConfigSetting("GoWHyperionX", "GoWHyperionY", "GoWHyperionScale", "ShowGoWHyperion", SETTING(g_Config.touchControlsLandscape, touchGoWHyperion), defaultTouchPosShow, CfgFlag::PER_GAME),
+	ConfigSetting("GoWCycloneX", "GoWCycloneY", "GoWCycloneScale", "ShowGoWCyclone", SETTING(g_Config.touchControlsLandscape, touchGoWCyclone), defaultTouchPosShow, CfgFlag::PER_GAME),
+	ConfigSetting("GoWTartarusX", "GoWTartarusY", "GoWTartarusScale", "ShowGoWTartarus", SETTING(g_Config.touchControlsLandscape, touchGoWTartarus), defaultTouchPosShow, CfgFlag::PER_GAME),
 	// PPSSPP Classic fork: The Warriors Layout 2 combos. Unlike the
 	// GoW/FF combos these carry a show key, so each combo can be
 	// hidden/shown from the visibility screen (default shown).

@@ -35,7 +35,9 @@
 
 #include "UI/TouchControlVisibilityScreen.h"
 #include "UI/CustomButtonMappingScreen.h"
-#include "UI/GamepadEmu.h"  // IsTheWarriorsGame() + art textures
+#include "Core/ELF/ParamSFO.h"
+#include "UI/GamepadEmu.h"  // IsTheWarriorsGame()/IsTekken6Game()/IsGuitarHeroGame() + art textures
+#include "UI/GOWOverlay.h"  // IsGodOfWarGame()
 
 static const int leftColumnWidth = 140;
 
@@ -123,8 +125,8 @@ void TouchControlVisibilityScreen::CreateDialogViews(UI::ViewGroup *parent) {
 	// dual layout and in every special overlay (RACE/MENU) alike.
 	// The layout editor still shows it so it can be moved/resized.
 	toggles_.push_back({ "UI", &g_Config.touchLayoutSwitchKey.show, ImageID::invalid(), nullptr });
-	// PPSSPP Classic fork: The Warriors Layout 2 combo/face show
-	// toggles live in Kustomisasi Khusus (TheWarriorsCustomScreen
+	// PPSSPP Classic fork: Layout 2 khusus combo/fret + face show
+	// toggles live in Kustomisasi Khusus (SpecialLayout2CustomScreen
 	// below), not in this general list.
 
 	for (int i = 0; i < TouchControlConfig::CUSTOM_BUTTON_COUNT; i++) {
@@ -235,14 +237,16 @@ void CheckBoxChoice::HandleClick(UI::EventParams &e) {
 
 
 // ---------------------------------------------------------------------------
-// PPSSPP Classic fork: The Warriors Layout 2 "Kustomisasi Khusus"
-// (owner final preview). Cards in preview order, icon + symbol pill
-// + toggle switch only, no names: the 8 combos, then Square, Cross,
-// Triangle, Circle. Tapping a card flips its show flag; a hidden
-// button is not created in-game and is absent from the opacity
-// example and the layout editor until it is switched back on here.
-// Symbol glyphs are drawn as shapes (square/cross/triangle/circle),
-// never as font characters, so they cannot render as tofu.
+// PPSSPP Classic fork: Layout 2 khusus "Kustomisasi Khusus"
+// (owner Warriors preview, now FF Type-0 / God of War / The
+// Warriors / Tekken 6 / Guitar Hero). Cards in preview order, icon
+// + symbol pill + toggle switch only, no names: the combos/frets,
+// then the face buttons that are not doubled. Tapping a card flips
+// its show flag; a hidden button is not created in-game and is
+// absent from the opacity example and the layout editor until it
+// is switched back on here. Symbol glyphs are drawn as shapes
+// (square/cross/triangle/circle/arrows), never as font characters,
+// so they cannot render as tofu.
 // ---------------------------------------------------------------------------
 namespace {
 
@@ -295,9 +299,13 @@ float WCTokenWidth(const std::string &symbol, size_t &i, float u) {
 		i += 5;
 		return 46.0f * u;
 	}
+	if (symbol.compare(i, 4, "dpad") == 0) {
+		i += 4;
+		return 44.0f * u;
+	}
 	const char c = symbol[i++];
 	switch (c) {
-	case 'S': case 'X': case 'T': case 'O': return 18.0f * u;
+	case 'S': case 'X': case 'T': case 'O': case '<': case '^': return 18.0f * u;
 	case '+': return 13.0f * u;
 	case ' ': return 6.0f * u;
 	default: return 13.0f * u;  // L, R
@@ -323,6 +331,12 @@ void WCDrawSymbol(UIContext &dc, const std::string &symbol, float x, float cy, f
 			i += 5;
 			WCText(dc, "tahan", x, cy, 0.85f * u, WC_INK, false);
 			x += 46.0f * u + 4.0f * u;
+			continue;
+		}
+		if (symbol.compare(i, 4, "dpad") == 0) {
+			i += 4;
+			WCText(dc, "D-PAD", x, cy, 0.85f * u, WC_INK, false);
+			x += 44.0f * u + 4.0f * u;
 			continue;
 		}
 		const char c = symbol[i++];
@@ -357,6 +371,20 @@ void WCDrawSymbol(UIContext &dc, const std::string &symbol, float x, float cy, f
 			WCDisc(dc, x + box * 0.5f, cy, box * 0.5f - t, WC_BADGE);
 			x += box + 4.0f * u;
 			break;
+		case '<': case '^': {
+			// D-pad direction chevron (Guitar Hero Green/Red frets).
+			for (int s2 = 0; s2 <= 8; s2++) {
+				const float f = (float)s2 / 8.0f;
+				const float d = std::fabs(f - 0.5f) * 2.0f;  // 1 at ends, 0 mid
+				if (c == '<') {
+					WCFill(dc, WC_INK, Bounds(x + d * (box - t), top + f * (box - t), t, t));
+				} else {
+					WCFill(dc, WC_INK, Bounds(x + f * (box - t), top + d * (box - t), t, t));
+				}
+			}
+			x += box + 4.0f * u;
+			break;
+		}
 		case '+':
 			WCFill(dc, WC_INK, Bounds(x, cy - t * 0.5f, 13.0f * u, t));
 			WCFill(dc, WC_INK, Bounds(x + 6.5f * u - t * 0.5f, cy - 6.5f * u, t, 13.0f * u));
@@ -374,7 +402,7 @@ void WCDrawSymbol(UIContext &dc, const std::string &symbol, float x, float cy, f
 	}
 }
 
-struct WarriorsCustomEntry {
+struct SpecialCustomEntry {
 	const char *art;
 	const char *symbol;
 	bool *show;
@@ -382,10 +410,10 @@ struct WarriorsCustomEntry {
 	Bounds card = Bounds(0.0f, 0.0f, 0.0f, 0.0f);
 };
 
-class WarriorsCustomView : public UI::ViewGroup {
+class SpecialCustomView : public UI::ViewGroup {
 public:
-	WarriorsCustomView(std::vector<WarriorsCustomEntry> entries, std::function<void()> onBack, UI::LayoutParams *layoutParams)
-		: UI::ViewGroup(layoutParams), entries_(std::move(entries)), onBack_(std::move(onBack)) {
+	SpecialCustomView(std::vector<SpecialCustomEntry> entries, const char *subtitle, std::function<void()> onBack, UI::LayoutParams *layoutParams)
+		: UI::ViewGroup(layoutParams), entries_(std::move(entries)), subtitle_(subtitle), onBack_(std::move(onBack)) {
 	}
 
 	void Measure(const UIContext &dc, UI::MeasureSpec horiz, UI::MeasureSpec vert) override {
@@ -431,7 +459,7 @@ public:
 		dc.Draw()->DrawRoundRect(back_, 14.0f * k, WC_BORDER, RoundRectStyle::OutlineThin);
 		WCText(dc, "<", back_.centerX(), back_.centerY(), 1.3f * k, WC_TEXT, true);
 		WCText(dc, "Kustomisasi Khusus", back_.x2() + 18.0f * k, bounds_.y + H * 0.055f, 1.5f * k, WC_TEXT, false);
-		WCText(dc, "The Warriors - Layout 2", back_.x2() + 18.0f * k, bounds_.y + H * 0.105f, 0.85f * k, WC_MUTED, false);
+		WCText(dc, subtitle_, back_.x2() + 18.0f * k, bounds_.y + H * 0.105f, 0.85f * k, WC_MUTED, false);
 
 		// Card grid: 4 columns landscape (preview), 2 portrait.
 		const int cols = W > H ? 4 : 2;
@@ -442,7 +470,7 @@ public:
 		const float cardW = (W - margin * 2.0f - gap * (cols - 1)) / cols;
 		const float cardH = (gridH - gap * (rows - 1)) / rows;
 		for (size_t idx = 0; idx < entries_.size(); idx++) {
-			WarriorsCustomEntry &entry = entries_[idx];
+			SpecialCustomEntry &entry = entries_[idx];
 			const int col = (int)idx % cols;
 			const int row = (int)idx / cols;
 			entry.card = Bounds(bounds_.x + margin + col * (cardW + gap), gridY + row * (cardH + gap), cardW, cardH);
@@ -480,34 +508,89 @@ public:
 	}
 
 private:
-	std::vector<WarriorsCustomEntry> entries_;
+	std::vector<SpecialCustomEntry> entries_;
+	const char *subtitle_;
 	std::function<void()> onBack_;
 	Bounds back_ = Bounds(0.0f, 0.0f, 0.0f, 0.0f);
 };
 
 }  // namespace
 
-void TheWarriorsCustomScreen::CreateViews() {
+void SpecialLayout2CustomScreen::CreateViews() {
 	using namespace UI;
 	TouchControlConfig &touch = layoutSlot_ == 2
 		? g_Config.GetTouchControlsConfig2(GetDeviceOrientation())
 		: g_Config.GetTouchControlsConfig(GetDeviceOrientation());
-	// Preview order: combos first, then Square/Cross/Triangle/Circle.
-	std::vector<WarriorsCustomEntry> entries = {
-		{ "warriors_ui/DIVE.png", "L+S", &touch.touchWarriorsDive.show },
-		{ "warriors_ui/STRONG.png", "S+X", &touch.touchWarriorsStrong.show },
-		{ "warriors_ui/HOLD_CIRCLE.png", "O tahan", &touch.touchWarriorsHoldCircle.show },
-		{ "warriors_ui/RAGE.png", "L+R", &touch.touchWarriorsRage.show },
-		{ "warriors_ui/SHOULDER.png", "L+X", &touch.touchWarriorsShoulder.show },
-		{ "warriors_ui/SPRAY.png", "T+O", &touch.touchWarriorsSpray.show },
-		{ "warriors_ui/GRAPPLE.png", "X+O", &touch.touchWarriorsGrapple.show },
-		{ "warriors_ui/SQUARE_SQUARE_CROSS.png", "SSX", &touch.touchWarriorsSquareSquareCross.show },
-		{ "orig_ui/BUTTON_SQUARE.png", "S", &touch.bShowTouchSquare },
-		{ "orig_ui/BUTTON_X.png", "X", &touch.bShowTouchCross },
-		{ "orig_ui/BUTTON_TRIANGLE.png", "T", &touch.bShowTouchTriangle },
-		{ "orig_ui/BUTTON_O.png", "O", &touch.bShowTouchCircle },
-	};
-	root_ = new WarriorsCustomView(std::move(entries),
+	// Preview order per game: combos/frets first, then Square,
+	// Cross, Triangle, Circle (only the face buttons that are not
+	// doubled by a fret - Guitar Hero keeps Square/Cross only).
+	std::vector<SpecialCustomEntry> entries;
+	const char *subtitle = "Layout 2";
+	const std::string discId = g_paramSFO.IsValid() ? g_paramSFO.GetValueString("DISC_ID") : std::string();
+	const bool ffType0 = discId == "NPJH50443" || discId == "NPJH50444" || discId == "ULJM05900" || discId == "ULJM05901";
+	if (ffType0) {
+		subtitle = "Final Fantasy Type-0 - Layout 2";
+		entries = {
+			{ "ff_ui/COMBO_LR.png", "L+R", &touch.touchFFComboLR.show },
+			{ "orig_ui/BUTTON_SQUARE.png", "S", &touch.bShowTouchSquare },
+			{ "orig_ui/BUTTON_X.png", "X", &touch.bShowTouchCross },
+			{ "orig_ui/BUTTON_TRIANGLE.png", "T", &touch.bShowTouchTriangle },
+			{ "orig_ui/BUTTON_O.png", "O", &touch.bShowTouchCircle },
+		};
+	} else if (IsGodOfWarGame()) {
+		subtitle = "God of War - Layout 2";
+		entries = {
+			{ "gow2_ui/EVADE.png", "L+R", &touch.touchGoWEvade.show },
+			{ "gow2_ui/HYPERION.png", "L+O", &touch.touchGoWHyperion.show },
+			{ "gow2_ui/CYCLONE.png", "L+S", &touch.touchGoWCyclone.show },
+			{ "gow2_ui/TARTARUS.png", "L+T", &touch.touchGoWTartarus.show },
+			{ "gow2_ui/LIGHT.png", "S", &touch.bShowTouchSquare },
+			{ "gow2_ui/JUMP.png", "X", &touch.bShowTouchCross },
+			{ "gow2_ui/HEAVY.png", "T", &touch.bShowTouchTriangle },
+			{ "gow2_ui/GRAB.png", "O", &touch.bShowTouchCircle },
+		};
+	} else if (IsTekken6Game()) {
+		subtitle = "Tekken 6 - Layout 2";
+		entries = {
+			{ "tekken6_ui/COMBO1.png", "S+T", &touch.touchTekken6Combo1.show },
+			{ "tekken6_ui/COMBO2.png", "X+O", &touch.touchTekken6Combo2.show },
+			{ "tekken6_ui/COMBO3.png", "S+X", &touch.touchTekken6Combo3.show },
+			{ "tekken6_ui/COMBO4.png", "T+O", &touch.touchTekken6Combo4.show },
+			{ "tekken6_ui/SQUARE.png", "S", &touch.bShowTouchSquare },
+			{ "tekken6_ui/CROSS.png", "X", &touch.bShowTouchCross },
+			{ "tekken6_ui/TRIANGLE.png", "T", &touch.bShowTouchTriangle },
+			{ "tekken6_ui/CIRCLE.png", "O", &touch.bShowTouchCircle },
+		};
+	} else if (IsGuitarHeroGame()) {
+		subtitle = "Guitar Hero - Layout 2";
+		entries = {
+			{ "guitarhero_ui/GREEN.png", "dpad<", &touch.touchGuitarHeroGreen.show },
+			{ "guitarhero_ui/RED.png", "dpad^", &touch.touchGuitarHeroRed.show },
+			{ "guitarhero_ui/YELLOW.png", "T", &touch.touchGuitarHeroYellow.show },
+			{ "guitarhero_ui/BLUE.png", "O", &touch.touchGuitarHeroBlue.show },
+			{ "guitarhero_ui/ORANGE.png", "R", &touch.touchGuitarHeroOrange.show },
+			{ "orig_ui/BUTTON_SQUARE.png", "S", &touch.bShowTouchSquare },
+			{ "orig_ui/BUTTON_X.png", "X", &touch.bShowTouchCross },
+		};
+	} else {
+		// The Warriors (owner preview order, unchanged).
+		subtitle = "The Warriors - Layout 2";
+		entries = {
+			{ "warriors_ui/DIVE.png", "L+S", &touch.touchWarriorsDive.show },
+			{ "warriors_ui/STRONG.png", "S+X", &touch.touchWarriorsStrong.show },
+			{ "warriors_ui/HOLD_CIRCLE.png", "O tahan", &touch.touchWarriorsHoldCircle.show },
+			{ "warriors_ui/RAGE.png", "L+R", &touch.touchWarriorsRage.show },
+			{ "warriors_ui/SHOULDER.png", "L+X", &touch.touchWarriorsShoulder.show },
+			{ "warriors_ui/SPRAY.png", "T+O", &touch.touchWarriorsSpray.show },
+			{ "warriors_ui/GRAPPLE.png", "X+O", &touch.touchWarriorsGrapple.show },
+			{ "warriors_ui/SQUARE_SQUARE_CROSS.png", "SSX", &touch.touchWarriorsSquareSquareCross.show },
+			{ "orig_ui/BUTTON_SQUARE.png", "S", &touch.bShowTouchSquare },
+			{ "orig_ui/BUTTON_X.png", "X", &touch.bShowTouchCross },
+			{ "orig_ui/BUTTON_TRIANGLE.png", "T", &touch.bShowTouchTriangle },
+			{ "orig_ui/BUTTON_O.png", "O", &touch.bShowTouchCircle },
+		};
+	}
+	root_ = new SpecialCustomView(std::move(entries), subtitle,
 		[this]() {
 			UI::EventParams e{};
 			OnBack(e);
@@ -515,16 +598,16 @@ void TheWarriorsCustomScreen::CreateViews() {
 		new LayoutParams(FILL_PARENT, FILL_PARENT));
 }
 
-void TheWarriorsCustomScreen::resized() {
+void SpecialLayout2CustomScreen::resized() {
 	UIBaseDialogScreen::resized();
 	RecreateViews();
 }
 
-void TheWarriorsCustomScreen::onFinish(DialogResult reason) {
-	g_Config.Save("TheWarriorsCustomScreen::onFinish");
+void SpecialLayout2CustomScreen::onFinish(DialogResult reason) {
+	g_Config.Save("SpecialLayout2CustomScreen::onFinish");
 	UIBaseDialogScreen::onFinish(reason);
 }
 
-ViewLayoutMode TheWarriorsCustomScreen::LayoutMode() const {
+ViewLayoutMode SpecialLayout2CustomScreen::LayoutMode() const {
 	return TouchControlsLayoutMode();
 }

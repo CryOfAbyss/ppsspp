@@ -2142,12 +2142,11 @@ GamepadEmuView::GamepadEmuView(const TouchControlConfig &config, float xres, flo
 	// then it sits at the built-in default spot below, exactly as
 	// before editor support existed.
 	auto addComboButton = [this, roundImage, xres, yres, special](int bits, const char *key, const char *art, const ConfigTouchPos &pos, float defX, float defY, int firstBit = 0, int holdFrames = 0, bool simultaneous = false, const int *sequence = nullptr, int sequenceCount = 0, float defScale = 1.15f, bool visualOwnTouch = false) {
-		// The Warriors combos carry a persisted show flag; a hidden
-		// combo is not created in-game at all, and is absent from
-		// the editor and opacity example too - Kustomisasi Khusus
-		// brings it back.
-		// GoW/FF combo entries have no show key and always show.
-		if ((special == SpecialLayout2::TheWarriors || special == SpecialLayout2::Tekken6 || special == SpecialLayout2::GuitarHero) && !pos.show) {
+		// Every Layout 2 khusus combo/fret carries a persisted show
+		// flag (Kustomisasi Khusus); a hidden one is not created
+		// in-game at all, and is absent from the editor and opacity
+		// example too - Kustomisasi Khusus brings it back.
+		if (!pos.show) {
 			return;
 		}
 		const bool moved = pos.x != -1.0f;

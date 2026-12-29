@@ -1120,7 +1120,7 @@ void ControlLayoutView::CreateViews() {
 			controls_.push_back(b);
 		};
 		if (ffLayout2) {
-			addComboControl(ffCombo);
+			if (ffCombo.pos.show) addComboControl(ffCombo);
 		} else if (guitarHeroLayout2) {
 			for (const ComboDef &def : guitarHeroFrets) { if (def.pos.show) addComboControl(def); }
 		} else if (tekken6Layout2) {
@@ -1133,7 +1133,7 @@ void ControlLayoutView::CreateViews() {
 			}
 		} else {
 			for (const ComboDef &def : gowCombos) {
-				addComboControl(def);
+				if (def.pos.show) addComboControl(def);
 			}
 		}
 	}
@@ -1419,13 +1419,15 @@ void TouchControlLayoutScreen::CreateViews() {
 	leftColumn->Add(new Choice(co->T("Customize")))->OnClick.Add([this](UI::EventParams &e) {
 		screenManager()->push(new TouchControlVisibilityScreen(gamePath_, layoutSlot_));
 	});
-	// PPSSPP Classic fork: The Warriors Layout 2 only - the
-	// special customization (8 combos + Square/Cross/Triangle/
-	// Circle show toggles, icon + symbol, no names) right below
-	// Customize, exactly as the owner's final preview.
-	if (layoutSlot_ == 2 && IsTheWarriorsGame()) {
+	// PPSSPP Classic fork: every Layout 2 khusus combo/fret game
+	// (FF Type-0, God of War, The Warriors, Tekken 6, Guitar Hero)
+	// gets Kustomisasi Khusus right below Customize - combo/fret +
+	// face show toggles, icon + symbol, no names, exactly as the
+	// owner's Warriors preview. Racing overlays keep their own
+	// editor/store and are not here.
+	if (layoutSlot_ == 2 && (IsTheWarriorsGame() || IsTekken6Game() || IsGuitarHeroGame() || IsGodOfWarGame() || IsFFType0GameForEditor())) {
 		leftColumn->Add(new Choice("Kustomisasi Khusus"))->OnClick.Add([this](UI::EventParams &e) {
-			screenManager()->push(new TheWarriorsCustomScreen(gamePath_, layoutSlot_));
+			screenManager()->push(new SpecialLayout2CustomScreen(gamePath_, layoutSlot_));
 		});
 	}
 

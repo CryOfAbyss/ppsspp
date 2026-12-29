@@ -439,9 +439,9 @@ void AddStockLayout2Items(std::vector<OpacityItem> &items, bool gow, bool warrio
 	// Combo buttons (same defaults as GamepadEmuView).
 	auto addCombo = [&](const ConfigTouchPos &pos, const char *key, const char *label,
 			const char *art, float defX, float defY, float defScale = 1.15f) {
-		// A hidden Warriors combo is not in game, so it is not in
-		// the opacity example either (example = in-game pad).
-		if ((warriors || tekken6 || guitarHero) && !pos.show) {
+		// A hidden Kustomisasi Khusus combo/fret is not in game, so
+		// it is not in the opacity example either (example = pad).
+		if (!pos.show) {
 			return;
 		}
 		const bool moved = pos.x != -1.0f;
